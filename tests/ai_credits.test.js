@@ -268,7 +268,7 @@ test('usage history shows the job of a question: optional pointer in the ledger,
   const q = read('supabase/functions/ai-questions/index.ts');
   assert.match(q, /rpc\("ai_set_usage_flow", \{ p_workspace_id: workspaceId, p_source_id: requestId, p_flow_id: flowId \}\)/);
   assert.match(read('backend.js'), /\.\.\.\(flowId \? \{ flowId \} : \{\}\)/);
-  assert.match(read('builder.js'), /generateInterviewQuestion\(\{ workspaceId: workspace\.id, flowId: flow\.id,/);
+  assert.match(read('builder.js'), /generateInterviewQuestion\(\{ workspaceId: workspace\.id, flowId: flow\.cloudId,/, 'the database id of the job (flow.cloudId), not the id the browser makes up');
 });
 
 test('usage history keeps the job NAME after the job is deleted: a short snapshot in the ledger, filled by a trigger, no candidate name kept', () => {

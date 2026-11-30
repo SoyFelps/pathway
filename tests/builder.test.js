@@ -208,7 +208,7 @@ test('AI interview questions in the job editor are a draft: they only reach the 
   assert.match(field, /Lines shorter than 3 characters were left out\./, 'the person is told what was left out');
   assert.match(field, /list = padded\(clean\(getList\(\) \|\| \[\]\)\); paint\(\);/, 'Revert goes back to the saved list');
   const questionsBlock = src.slice(src.indexOf('const questionsOptions = {'), src.indexOf("panel.querySelector('#expand-ai-questions')"));
-  assert.ok(questionsBlock.includes('saveButtons: true,') && questionsBlock.includes("generate: others => window.PathwayBackend.generateInterviewQuestion({ workspaceId: workspace.id, flowId: flow.id, jobTitle: flow.jobTitle, description: panel.querySelector('#role-description')?.value ?? flow.jobDescription, existing: others })"));
+  assert.ok(questionsBlock.includes('saveButtons: true,') && questionsBlock.includes("generate: others => window.PathwayBackend.generateInterviewQuestion({ workspaceId: workspace.id, flowId: flow.cloudId, jobTitle: flow.jobTitle, description: panel.querySelector('#role-description')?.value ?? flow.jobDescription, existing: others })"));
   assert.ok(questionsBlock.includes("mountInterviewQuestionsField(panel.querySelector('#role-ai-questions'), questionsGet, questionsSet, questionsOptions)"), 'the panel field and the large window share the same options');
   assert.equal(src.includes('#new-ai-questions'), false, 'the new-job form has no questions field');
 });
