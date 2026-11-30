@@ -166,6 +166,13 @@
     if (error) throw translatedError(error);
     return data;
   }
+  // Where the AI credits of the running period went (the owner only; the database checks): one row per use, newest first. Credits only.
+  async function getAiUsageHistory(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.rpc('get_ai_usage_history', { p_workspace_id: workspaceId || currentWorkspaceId });
+    if (error) throw translatedError(error);
+    return data || { periodStart: null, periodEnd: null, rows: [] };
+  }
   // Bell notices for finished interviews (one per interview and person; each person marks it seen on their own).
   async function listAiInterviewNotices(workspaceId) {
     await requireSession();
@@ -1374,6 +1381,7 @@
     listAiInterviewNotices,
     getAiCreditSummary,
     setAiSettings,
+    getAiUsageHistory,
     markAiInterviewNoticeSeen,
     acceptTeamInvitation,
     acceptPendingTeamInvitation,

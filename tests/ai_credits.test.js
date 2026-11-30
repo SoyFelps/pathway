@@ -244,3 +244,17 @@ test('reserve release: a meeting stops reserving when its transcript is in a fin
   assert.match(r, /revoke all on function public\.ai_reserved_nano_usd\(uuid\) from public, anon, authenticated;\s*grant execute on function public\.ai_reserved_nano_usd\(uuid\) to service_role;/);
   assert.doesNotMatch(r, /create table|drop |delete from|alter table/i, 'only a function is replaced');
 });
+
+test('usage history: owner-only read function, credits only, My Plan button with a window and a CSV download', () => {
+  const h = read('supabase/migrations/20261130200000_ai_usage_history.sql');
+  assert.match(h, /w\.owner_id = auth\.uid\(\)/, 'only the owner');
+  assert.match(h, /revoke all on function public\.get_ai_usage_history\(uuid\) from public, anon;\s*grant execute on function public\.get_ai_usage_history\(uuid\) to authenticated;/);
+  assert.match(h, /security definer\s+set search_path to ''/);
+  assert.doesNotMatch(h, /'costNano|input_text_tokens|output_tokens|insert into|update public|delete from/i, 'no dollars, no tokens, read only');
+  const builder = read('builder.js');
+  assert.match(builder, /\(owner \? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>'/, 'only the owner sees the button (the Workspace page mounts with owner: false)');
+  assert.match(builder, /card\.querySelector\('\[data-ai-usage\]'\)\?\.addEventListener\('click', openAiUsage\)/);
+  assert.match(builder, /getAiUsageHistory\(workspace\.id\)/);
+  assert.match(builder, /downloadTextFile\('nellio-ai-credits-'/);
+  assert.match(read('backend.js'), /client\.rpc\('get_ai_usage_history'/);
+});

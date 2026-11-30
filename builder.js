@@ -1511,7 +1511,7 @@
   }
   function setModal(html) {
     const applicantReview = html.includes('applicant-review-layout');
-    const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"');
+    const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"') || html.includes('id="ai-usage-modal"');
     modalRoot.innerHTML = `<div class="modal-backdrop${applicantReview ? ' applicant-review-backdrop' : ''}" role="presentation"><section class="modal${applicantReview ? ' applicant-review-shell' : ''}${wideModal ? ' modal-wide' : ''}" role="dialog" aria-modal="true">${html}</section></div>`;
     modalRoot.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); });
     modalRoot.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeModal));
@@ -3678,7 +3678,29 @@
     return icon + '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
       + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
-      + reservedNote + note + switches;
+      + reservedNote + note + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button></div>' : '') + switches;
+  }
+  // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.
+  const AI_USAGE_KIND = { question: 'Interview question written with AI', interview: 'AI interview', meeting_transcript: 'Meeting transcription', meeting_minutes: 'Meeting minutes' };
+  const aiUsageWhen = value => window.PathwayI18n.formatDate(value, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  async function openAiUsage() {
+    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Usage') + '</div><h2>' + t('AI credits usage') + '</h2><p class="field-help" id="ai-usage-period"></p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="ai-usage-modal"><p class="field-help">' + t('Loading…') + '</p></div><div class="modal-actions"><button class="btn" data-close type="button">' + t('Close') + '</button><button class="btn btn-primary" id="ai-usage-download" type="button" disabled>' + t('Download CSV') + '</button></div>');
+    const body = modalRoot.querySelector('#ai-usage-modal'), download = modalRoot.querySelector('#ai-usage-download');
+    let history;
+    try { history = await window.PathwayBackend.getAiUsageHistory(workspace.id); }
+    catch (_) { if (body.isConnected) body.innerHTML = '<p class="field-help">' + t('Could not load the usage. Try again.') + '</p>'; return; }
+    if (!body.isConnected) return;
+    const rows = Array.isArray(history && history.rows) ? history.rows : [];
+    if (history && history.periodStart) modalRoot.querySelector('#ai-usage-period').textContent = t('Period: {from} to {to}', { from: teamDate(history.periodStart), to: teamDate(history.periodEnd) });
+    if (!rows.length) { body.innerHTML = '<p class="field-help">' + t('No AI usage in this period yet.') + '</p>'; return; }
+    body.innerHTML = '<div class="rpt-table-wrap ai-usage-wrap"><table class="rpt-table ai-usage-table"><thead><tr><th scope="col">' + t('Date') + '</th><th scope="col">' + t('What') + '</th><th scope="col">' + t('Job') + '</th><th scope="col">' + t('Candidate') + '</th><th scope="col">' + t('Credits') + '</th></tr></thead><tbody>'
+      + rows.map(row => '<tr><td>' + esc(aiUsageWhen(row.at)) + '</td><td>' + esc(t(AI_USAGE_KIND[row.kind] || row.kind)) + '</td><td>' + esc(row.jobTitle || '—') + '</td><td>' + esc(row.candidate || '—') + '</td><td>' + esc(window.PathwayI18n.formatNumber(Number(row.credits) || 0)) + '</td></tr>').join('')
+      + '</tbody></table></div><p class="field-help">' + t('Each line is rounded to whole credits.') + '</p>';
+    download.disabled = false;
+    download.addEventListener('click', () => {
+      const csv = rowsToCsv([[t('Date'), t('What'), t('Job'), t('Candidate'), t('Credits')]].concat(rows.map(row => [row.at, t(AI_USAGE_KIND[row.kind] || row.kind), row.jobTitle || '', row.candidate || '', Number(row.credits) || 0])));
+      downloadTextFile('nellio-ai-credits-' + String(history.periodStart || '').slice(0, 10) + '.csv', csv);
+    });
   }
   async function mountAiCredits(anchor, options) {
     const owner = Boolean(options && options.owner);
@@ -3690,6 +3712,7 @@
     if (!card) { card = document.createElement('section'); card.id = 'ai-credits-card'; card.className = 'plan-management-card ai-credits-card'; anchor.insertAdjacentElement('afterend', card); }
     const paint = () => {
       card.innerHTML = aiCreditsHtml(summary, owner);
+      card.querySelector('[data-ai-usage]')?.addEventListener('click', openAiUsage);
       card.querySelectorAll('[data-ai-setting]').forEach(input => input.addEventListener('change', async () => {
         const patch = { [input.dataset.aiSetting]: input.checked };
         card.querySelectorAll('[data-ai-setting]').forEach(item => { item.disabled = true; });
