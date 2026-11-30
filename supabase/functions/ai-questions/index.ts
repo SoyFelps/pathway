@@ -87,8 +87,10 @@ Deno.serve(async (req: Request) => {
     if (aiStatusError) throw aiStatusError;
     if (aiStatus?.canUse?.questions !== true) {
       const off = aiStatus?.settings?.aiEnabled === false || aiStatus?.settings?.questionsEnabled === false;
-      return off
-        ? fail(req, 403, "ai_disabled", "AI features are turned off for this workspace.")
+      if (off) return fail(req, 403, "ai_disabled", "AI features are turned off for this workspace.");
+      // The rest of the credits may be reserved for interviews already created (reserve, 2026-11-30): a different message, the same refusal.
+      return aiStatus?.blockedBy?.questions === "credits_reserved"
+        ? fail(req, 402, "ai_credits_reserved", "The AI credits left are reserved for interviews already created.")
         : fail(req, 402, "ai_credits_exhausted", "You have used all your AI credits for this period.");
     }
     // AI credits (plano-creditos-ia.md, phase 1): every Gemini answer of this request goes to the usage ledger (tokens and cost, never the job text).

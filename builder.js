@@ -695,7 +695,8 @@
         field('iv-ai-transcript').disabled = true; field('iv-ai-minutes').disabled = true;
         field('iv-ai').classList.add('is-ai-blocked');
         const hint = field('iv-ai').querySelector('.team-permission-hint');
-        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : t('You have used all your AI credits for this period.') + ' ' + t('Transcription and minutes are off.');
+        const reserved = !off && summary.blockedBy && summary.blockedBy.meetings === 'credits_reserved';
+        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : (reserved ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.')) + ' ' + t('Transcription and minutes are off.');
       }).catch(() => {});
       nellio.addEventListener('click', async () => {
         error.hidden = true;
@@ -1114,6 +1115,7 @@
     no_company_name: ['Company name missing', 'The company needs a name before the interview can be sent.'],
     no_language: ['Choose the interview language', 'Choose the language of this job in the job details (first step). The interview goes out by itself once it is set.'],
     no_credits: ['AI credits used up', 'This workspace has used all its AI credits for this period, so the AI interview was not sent. Once credits are available again, use "Check again now" to send it.'],
+    credits_reserved: ['AI credits reserved', 'The AI credits left in this period are reserved for interviews already created, so the AI interview was not sent. Cancel an interview you no longer need to free credits, or wait for the period to renew; then use "Check again now" to send it.'],
     ai_disabled: ['AI is turned off', 'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.']
   };
   // [label, tone] of the small tag on a candidate's card
@@ -1417,7 +1419,7 @@
           else if (!result || !result.generated) showToast(t('We couldn’t generate a question from the job description. Add more detail about the role and try again.'), 6500);
         } catch (error) {
           const code = error && error.code;
-          if (code === 'ai_credits_exhausted' || code === 'ai_disabled') { showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : t('You have used all your AI credits for this period.'), 6000, 'error'); return; }
+          if (code === 'ai_credits_exhausted' || code === 'ai_credits_reserved' || code === 'ai_disabled') { showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : code === 'ai_credits_reserved' ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.'), 6000, 'error'); return; }
           showToast(code === 'premium_required' ? t('Writing questions with AI needs a paid plan.') : code === 'forbidden' ? t('You are not allowed to edit jobs in this workspace.') : code === 'signed_out' ? t('Your session expired. Sign in again.') : t('AI is unavailable right now. Try again in a moment.'), 5000);
         } finally {
           if (button.isConnected) { button.disabled = false; button.classList.remove('is-working'); button.removeAttribute('aria-busy'); }
@@ -3658,21 +3660,23 @@
   const aiCreditsNumber = value => window.PathwayI18n.formatNumber(Number(value || 0), { notation: 'compact', maximumFractionDigits: 1 });
   function aiCreditsHtml(summary, owner) {
     const percent = Math.max(0, Math.min(100, Number(summary.percent) || 0));
+    const reservedPercent = Math.max(0, Math.min(100 - percent, Number(summary.reservedPercent) || 0));
     const full = Number(summary.remaining) <= 0;
-    const warn = !full && percent >= 80;
+    const warn = !full && percent + reservedPercent >= 80;
     const renews = summary.periodEnd ? teamDate(summary.periodEnd) : '';
     const settings = summary.settings || {};
     const off = AI_FEATURE_SWITCHES.filter(([key]) => settings[key] === false).map(([, label]) => t(label));
     const note = full
       ? '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits for this period.') + (renews ? ' ' + t('AI features are paused until {date}.', { date: esc(renews) }) : '') + '</p>'
       : warn ? '<p class="ai-credits-note is-warn" role="status">' + t('You have used {percent}% of your AI credits for this period.', { percent }) + '</p>' : '';
+    const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
     const switches = owner
       ? '<div class="ai-credits-switches"><h3>' + t('AI features') + '</h3><p class="field-help">' + t('Turning a feature off stops new uses. What already started finishes.') + '</p>' + AI_FEATURE_SWITCHES.map(([key, label], index) => '<label class="iv-switch' + (index > 0 && settings.aiEnabled === false ? ' is-dim' : '') + '"><input type="checkbox" role="switch" data-ai-setting="' + key + '"' + (settings[key] !== false ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t(label) + '</span></label>').join('') + '</div>'
       : (off.length ? '<p class="ai-credits-note">' + t('Turned off by the owner: {features}.', { features: esc(off.join(', ')) }) + '</p>' : '');
     return '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
-      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span style="width:' + percent + '%"></span></div>'
-      + note + switches;
+      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + percent + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
+      + reservedNote + note + switches;
   }
   async function mountAiCredits(anchor, options) {
     const owner = Boolean(options && options.owner);

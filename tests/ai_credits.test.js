@@ -115,7 +115,9 @@ test('an AI interview is blocked for credits or for the owner\'s switch, after t
   assert.deepEqual(logic.checkSendable({ ...base, premium: false, aiBlock: 'no_credits' }), { ok: false, action: 'block', reason: 'no_plan' }, 'no plan is told first');
   assert.deepEqual(logic.checkSendable({ ...base, questions: [], aiBlock: 'ai_disabled' }), { ok: false, action: 'block', reason: 'no_questions' }, 'a job with no questions is told first');
   assert.deepEqual(logic.checkSendable({ ...base, stillInColumn: false, aiBlock: 'no_credits' }), { ok: false, action: 'drop' }, 'a card that left the column is dropped');
-  assert.deepEqual([...logic.BLOCKED_UNTIL_THE_TEAM_ASKS].sort(), ['ai_disabled', 'no_credits']);
+  assert.deepEqual([...logic.BLOCKED_UNTIL_THE_TEAM_ASKS].sort(), ['ai_disabled', 'credits_reserved', 'no_credits']);
+  assert.equal(logic.aiInterviewBlock({ canUse: { interviews: false }, blockedBy: { interviews: 'credits_reserved' }, settings: {} }), 'credits_reserved', 'the database says why');
+  assert.deepEqual(logic.checkSendable({ ...base, aiBlock: 'credits_reserved' }), { ok: false, action: 'block', reason: 'credits_reserved' });
 });
 
 test('the worker holds a credit block until the team asks, and the migration accepts the two reasons', () => {
@@ -137,22 +139,18 @@ test('ai-questions refuses before asking Gemini, with a code for each reason', (
   assert.match(questions, /fail\(req, 402, "ai_credits_exhausted", "You have used all your AI credits for this period\."\)/);
 });
 
-test('meetings: no transcript starts without AI credits, one that started goes on, and only the team is told', () => {
+test('meetings: a meeting created with the transcription on keeps it whatever the credits or the switches do later; nothing is asked in the room', () => {
   const meetings = read('supabase/functions/meetings/index.ts');
-  assert.match(meetings, /const aiBlocked = transcription && !tr \? await transcriptionBlock\(ctx\.iv\.workspace_id\) : null;/, 'asked only while no transcript exists');
-  assert.match(meetings, /\.\.\.\(aiBlocked && role === "team" \? \{ aiBlocked \} : \{\}\)/, 'the candidate is never told');
-  assert.match(meetings, /if \(!tr && await transcriptionBlock\(ctx\.iv\.workspace_id\)\) return \{ error: fail\(req, 409, "This meeting is not transcribed\."\) \};/, 'no audio is accepted to start one');
-  const finalize = meetings.slice(meetings.indexOf('async function finalize('), meetings.indexOf('async function actionTick('));
-  assert.doesNotMatch(finalize, /transcriptionBlock/, 'the minutes of a meeting that started are always written');
-  assert.match(meetings, /catch \(error\) \{[\s\S]{0,200}return null;\s*\}\s*\}/, 'a failed check never stops a meeting');
-  const meeting = read('meeting.js');
-  assert.match(meeting, /view\.aiBlocked && view\.role === 'team'/);
+  assert.doesNotMatch(meetings, /transcriptionBlock/, 'the room never asks for credits (owner decision, 2026-11-30)');
+  assert.doesNotMatch(meetings, /ai_credit_status/);
+  assert.doesNotMatch(read('meeting.js'), /view\.aiBlocked/);
 });
 
 test('the screens show the refusal in red, the new waiting texts, and the schedule switches turned off with the reason', () => {
   const builder = read('builder.js');
   assert.match(builder, /function showToast\(message, duration = 2400, kind\)/);
-  assert.match(builder, /code === 'ai_credits_exhausted' \|\| code === 'ai_disabled'[\s\S]{0,260}'error'\); return; \}/);
+  assert.match(builder, /code === 'ai_credits_exhausted' \|\| code === 'ai_credits_reserved' \|\| code === 'ai_disabled'[\s\S]{0,420}'error'\); return; \}/);
+  assert.match(builder, /summary\.blockedBy\.meetings === 'credits_reserved'/);
   assert.match(builder, /no_credits: \['AI credits used up'/);
   assert.match(builder, /ai_disabled: \['AI is turned off'/);
   assert.match(builder, /summary\.canUse\.meetings !== false/);
@@ -202,9 +200,34 @@ test('phase 4 screens: bar and owner switches use the shared card, the saved swi
   const builder = read('builder.js');
   assert.match(builder, /mountAiCredits\(root\.querySelector\('\.my-team-heading'\), \{ owner: false \}\)/);
   assert.match(builder, /if \(premium\) void mountAiCredits\(root\.querySelector\('\.plan-overview-card'\), \{ owner: true \}\)/);
-  assert.match(builder, /const warn = !full && percent >= 80;/);
+  assert.match(builder, /const warn = !full && percent \+ reservedPercent >= 80;/);
   assert.match(builder, /data-ai-setting/);
   assert.match(builder, /Turned off by the owner: \{features\}\./);
   assert.match(read('backend.js'), /client\.rpc\('set_ai_settings'/);
-  assert.match(read('styles.css'), /\.ai-credits-bar\.is-full span/);
+  assert.match(read('styles.css'), /\.ai-credits-bar\.is-full \.ai-credits-used/);
+});
+
+// ---- Reserved credits (owner decision, 2026-11-30): what is created keeps its AI; new ones need used + reserved + the average to fit ----
+test('reserve migration: counted from the interviews, never stored; the estimates are closed to the browser; one reason more', () => {
+  const r = read('supabase/migrations/20261130180000_ai_credits_reserve.sql');
+  assert.match(r, /alter table public\.ai_reserve_estimates enable row level security;\s*revoke all on public\.ai_reserve_estimates from public, anon, authenticated;\s*grant all on public\.ai_reserve_estimates to service_role;/);
+  assert.match(r, /i\.state in \('invited', 'in_progress'\)/, 'AI interviews sent and not over');
+  assert.match(r, /c\.state in \('invited', 'confirmed', 'reschedule_requested'\)/);
+  assert.match(r, /c\.transcription_enabled is true or c\.minutes_enabled is true/, 'only meetings that use AI');
+  assert.match(r, /c\.starts_at \+ interval '2 hours' > now\(\)/, 'released 2 hours after the start (owner decision)');
+  assert.match(r, /\('interview', '2027-01-01', 24000000/, 'the estimates follow the Google price rise');
+  assert.match(r, /v_can_i := v_ai and v_interviews and v_free >= v_est_interview;/);
+  assert.match(r, /v_can_m := v_ai and v_meetings and v_free >= v_est_meeting;/);
+  assert.match(r, /'no_credits', 'ai_disabled', 'credits_reserved'/);
+  for (const fn of ['ai_reserve_estimate_nano_usd(text)', 'ai_reserved_nano_usd(uuid)', 'ai_credit_status(uuid)']) assert.ok(r.includes(`revoke all on function public.${fn} from public, anon, authenticated;`), fn);
+  assert.equal((r.match(/security definer/g) || []).length, (r.match(/security definer\s+set search_path to ''/g) || []).length);
+});
+
+test('reserve screens: grey part after the used part, a note with the reserved amount, texts for both new reasons', () => {
+  const builder = read('builder.js');
+  assert.match(builder, /class="ai-credits-reserved" style="width:' \+ reservedPercent/);
+  assert.match(builder, /credits_reserved: \['AI credits reserved'/);
+  assert.match(read('styles.css'), /\.ai-credits-bar \.ai-credits-reserved\{/);
+  const ai = read('supabase/functions/ai-questions/index.ts');
+  assert.match(ai, /fail\(req, 402, "ai_credits_reserved"/);
 });

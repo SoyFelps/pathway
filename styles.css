@@ -1512,6 +1512,8 @@ body:has(#canvas-stage) .toast{bottom:80px}
 
 /* AI credits (phase 4): the usage bar and the owner's switches, inside the same card the plan pages use */
 .ai-credits-card{margin:0 0 22px}.ai-credits-figure{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:2px 0 10px}.ai-credits-figure strong{font:700 22px var(--display);letter-spacing:-.4px}.ai-credits-figure span{font-size:13px;font-weight:600;color:var(--text-subtle)}
-.ai-credits-bar{height:10px;border-radius:99px;background:var(--border-subtle);overflow:hidden}.ai-credits-bar span{display:block;height:100%;border-radius:99px;background:var(--green);transition:width .3s}.ai-credits-bar.is-warn span{background:var(--amber)}.ai-credits-bar.is-full span{background:var(--red-fill)}
+.ai-credits-bar{display:flex;height:10px;border-radius:99px;background:var(--border-subtle);overflow:hidden}.ai-credits-bar span{display:block;height:100%;transition:width .3s}.ai-credits-bar .ai-credits-used{background:var(--green)}.ai-credits-bar.is-warn .ai-credits-used{background:var(--amber)}.ai-credits-bar.is-full .ai-credits-used{background:var(--red-fill)}
+/* reserved for interviews already created (grey, right after the used part) */
+.ai-credits-bar .ai-credits-reserved{background:var(--text-subtle);opacity:.45}.ai-credits-key{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px;background:var(--text-subtle);opacity:.45;vertical-align:-1px}
 .ai-credits-note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-subtle)}.ai-credits-note.is-warn{color:var(--amber-text)}.ai-credits-note.is-full{color:var(--red-hover);font-weight:600}
 .ai-credits-switches{margin-top:20px;padding-top:18px;border-top:1px solid var(--border-subtle);display:grid;gap:12px}.ai-credits-switches h3{margin:0;font-size:14px}.ai-credits-switches .field-help{margin:-6px 0 2px}.ai-credits-switches .iv-switch.is-dim{opacity:.55}

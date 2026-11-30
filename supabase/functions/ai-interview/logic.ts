@@ -22,20 +22,22 @@ export function deletionRetryDelaySeconds(attempts: number): number {
   return Math.min(3600, 60 * 2 ** Math.min(Math.max(attempts, 1) - 1, 6));
 }
 
-export type BlockReason = "no_questions" | "no_plan" | "no_company_name" | "no_language" | "no_credits" | "ai_disabled";
+export type BlockReason = "no_questions" | "no_plan" | "no_company_name" | "no_language" | "no_credits" | "ai_disabled" | "credits_reserved";
 
 /** Why AI may not be used now (AI credits, plano-creditos-ia.md phase 3): the owner turned it off, or the period's credits are used up. */
-export type AiBlockReason = "ai_disabled" | "no_credits";
+export type AiBlockReason = "ai_disabled" | "no_credits" | "credits_reserved";
 
 /** From the answer of the database function ai_credit_status: why an AI interview may not START now, or null when it may. */
 export function aiInterviewBlock(status: unknown): AiBlockReason | null {
-  const s = (status && typeof status === "object" ? status : {}) as { canUse?: { interviews?: unknown }; settings?: { aiEnabled?: unknown; interviewsEnabled?: unknown } };
+  const s = (status && typeof status === "object" ? status : {}) as { canUse?: { interviews?: unknown }; blockedBy?: { interviews?: unknown }; settings?: { aiEnabled?: unknown; interviewsEnabled?: unknown } };
   if (s.canUse?.interviews === true) return null;
+  const by = s.blockedBy?.interviews; // the database says why: the owner turned it off, the credits are used up, or what is left is reserved for interviews already created
+  if (by === "ai_disabled" || by === "no_credits" || by === "credits_reserved") return by;
   return s.settings?.aiEnabled === false || s.settings?.interviewsEnabled === false ? "ai_disabled" : "no_credits";
 }
 
 /** An interview blocked for one of these waits for the team to click "Check again now": it is NOT sent again by itself when credits come back. */
-export const BLOCKED_UNTIL_THE_TEAM_ASKS: readonly BlockReason[] = ["no_credits", "ai_disabled"];
+export const BLOCKED_UNTIL_THE_TEAM_ASKS: readonly BlockReason[] = ["no_credits", "ai_disabled", "credits_reserved"];
 
 /** The languages an AI interview can be held in (Witcher supports exactly these). */
 export const INTERVIEW_LANGUAGES = ["en", "pt", "es"] as const;
