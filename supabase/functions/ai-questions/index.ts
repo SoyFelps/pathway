@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createQuestion, type UsageReport } from "./gemini.ts";
+import { createQuestion, type CreateResult, type UsageReport } from "./gemini.ts";
 
 // Writes ONE AI interview question from the job description, for the signed-in person who edits the job. The browser sends the description and the
 // questions that are in the field right now (the draft); this function never reads or writes a job. The Gemini key lives only here, in the project
@@ -82,11 +82,27 @@ Deno.serve(async (req: Request) => {
   try {
     if (!(await mayEditJobs(authData.user.id, workspaceId))) return fail(req, 403, "forbidden", "You are not allowed to edit jobs in this workspace.");
     if (!(await premiumActive(workspaceId))) return fail(req, 403, "premium_required", "Writing questions with AI needs a paid plan.");
-    // TEMPORARY, for measuring the cost of AI before the credits exist (2026-11-30): the tokens of this request come back in `usage`
-    // (numbers only; the page ignores them). The credits version will save them in the usage ledger instead and stop returning them.
+    // AI credits (plano-creditos-ia.md, phase 1): every Gemini answer of this request goes to the usage ledger (tokens and cost, never the job text).
+    // Best effort and AFTER the work: the person gets the question even if the ledger cannot be written.
     const reports: UsageReport[] = [];
-    const result = await createQuestion({ jobTitle: body.jobTitle, description: body.description, existing: body.existing }, { apiKey: geminiKey, onUsage: (report) => reports.push(report) });
-    return response(req, 200, { ...result, usage: reports });
+    let result: CreateResult;
+    try {
+      result = await createQuestion({ jobTitle: body.jobTitle, description: body.description, existing: body.existing }, { apiKey: geminiKey, onUsage: (report) => reports.push(report) });
+    } finally {
+      const requestId = crypto.randomUUID();
+      for (const [index, report] of reports.entries()) {
+        try {
+          const { error: usageError } = await admin.rpc("ai_record_usage", {
+            p_workspace_id: workspaceId, p_feature: "question", p_source_id: requestId, p_part: String(index + 1), p_model: report.model,
+            p_input_text: report.inputText, p_input_audio: report.inputAudio, p_output: report.output,
+          });
+          if (usageError) console.error("ai-questions: usage not recorded", usageError.message);
+        } catch (usageError) {
+          console.error("ai-questions: usage not recorded", usageError instanceof Error ? usageError.message : "unknown error");
+        }
+      }
+    }
+    return response(req, 200, result);
   } catch (error) {
     console.error("ai-questions failed:", error instanceof Error ? error.message : "unknown error"); // never the job text, the key or Google's reply
     return fail(req, 502, "ai_unavailable", "The AI could not answer right now.");

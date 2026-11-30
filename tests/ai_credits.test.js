@@ -1,0 +1,72 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const sql = read('supabase/migrations/20261130130000_ai_credits.sql');
+
+test('the AI credits tables are closed to the browser and open to the edge functions only', () => {
+  for (const table of ['ai_plan_config', 'ai_model_prices', 'workspace_ai_settings', 'workspace_ai_periods', 'ai_usage_events']) {
+    assert.match(sql, new RegExp(`alter table public\.${table} enable row level security;`), `${table} has RLS on`);
+    assert.match(sql, new RegExp(`revoke all on public\.${table} from public, anon, authenticated;`), `${table} is closed to the browser`);
+    assert.match(sql, new RegExp(`grant all on public\.${table} to service_role;`), `${table} is open to the edge functions`);
+  }
+  assert.doesNotMatch(sql, /grant [^;]*on public\.(ai_plan_config|ai_model_prices|workspace_ai_settings|workspace_ai_periods|ai_usage_events) to (anon|authenticated)/);
+});
+
+test('only the two screen functions are open to signed-in people; the rest is for service_role', () => {
+  for (const fn of ['ai_model_cost_nano_usd', 'ai_ensure_period', 'ai_record_usage', 'ai_credit_status']) {
+    assert.ok(new RegExp(String.raw`revoke all on function public\.${fn}\([^)]*\) from public, anon, authenticated;`).test(sql), `${fn} is closed`);
+    assert.ok(new RegExp(String.raw`grant execute on function public\.${fn}\([^)]*\) to service_role;`).test(sql), `${fn} is for service_role`);
+  }
+  assert.match(sql, /revoke all on function public\.get_ai_credit_summary\(uuid\) from public, anon;\s*grant execute on function public\.get_ai_credit_summary\(uuid\) to authenticated;/);
+  assert.match(sql, /revoke all on function public\.set_ai_settings\(uuid, jsonb\) from public, anon;\s*grant execute on function public\.set_ai_settings\(uuid, jsonb\) to authenticated;/);
+  // every security definer function pins its search_path
+  const definers = sql.match(/security definer\s+set search_path to ''/g) || [];
+  assert.equal(definers.length, (sql.match(/security definer/g) || []).length);
+});
+
+test('the plan limits and the credit value follow the owner decisions of 2026-11-30', () => {
+  assert.match(sql, /\('business', 1000000, 24\.90, 20\)/);
+  assert.match(sql, /\('agency', 10000000, 200\.00, 24\.9\)/);
+  const value = (price, percent, limit) => (price * percent / 100) * 1e9 / limit;
+  assert.equal(Math.round(value(24.9, 20, 1000000)), 4980);
+  assert.equal(Math.round(value(200, 24.9, 10000000)), 4980);
+  assert.match(sql, /\(v_cfg\.price_usd \* v_cfg\.ai_percent \/ 100\) \* 1000000000 \/ v_cfg\.credit_limit/);
+});
+
+test('the Gemini prices are the ones read from Google on 2026-11-30, with the 2027 rise', () => {
+  assert.match(sql, /\('gemini-3\.6-flash', '2000-01-01', 0\.75, 0\.75, 3\.75/);
+  assert.match(sql, /\('gemini-3\.6-flash', '2027-01-01', 1\.50, 1\.50, 7\.50/);
+  assert.match(sql, /\('gemini-3\.8-flash', '2000-01-01', 0\.75, 0\.75, 3\.75/);
+  assert.match(sql, /\('gemini-3\.5-flash-lite', '2000-01-01', 0\.30, 0\.30, 2\.50/);
+});
+
+test('the ledger keeps numbers only and refuses a second row for the same use', () => {
+  const table = sql.slice(sql.indexOf('create table public.ai_usage_events'), sql.indexOf('create index ai_usage_events_workspace_period'));
+  assert.match(table, /unique \(feature, source_id, part\)/);
+  assert.match(table, /feature text not null check \(feature in \('question', 'interview', 'interview_reevaluate', 'meeting_transcript', 'meeting_minutes'\)\)/);
+  assert.doesNotMatch(table, /\b(transcript|body|text_content|prompt|answer|description)\b\s+(text|jsonb)/);
+  assert.match(sql, /on conflict \(feature, source_id, part\) do nothing/);
+});
+
+test('the Stripe period start comes from the renewals already written, with no function change', () => {
+  assert.match(sql, /add column if not exists current_period_start timestamptz/);
+  assert.match(sql, /before insert or update on public\.workspace_subscriptions/);
+  assert.match(sql, /new\.current_period_start := old\.current_period_end;/);
+});
+
+test('ai-questions and meetings write each Gemini answer to the ledger, after the work and without ever failing it', () => {
+  const questions = read('supabase/functions/ai-questions/index.ts');
+  assert.match(questions, /admin\.rpc\("ai_record_usage"/);
+  assert.match(questions, /p_feature: "question"/);
+  assert.match(questions, /finally \{[\s\S]*ai_record_usage/, 'recorded even when the second attempt fails');
+  assert.doesNotMatch(questions, /usage: reports/, 'the temporary usage list is gone from the reply');
+  const meetings = read('supabase/functions/meetings/index.ts');
+  assert.match(meetings, /admin!\.rpc\("ai_record_usage"/);
+  assert.match(meetings, /recordUsage\(seg\.workspace_id, "meeting_transcript", seg\.id, String\(seg\.attempts \+ 1\), model, usage\)/);
+  assert.match(meetings, /recordUsage\(ctx\.iv\.workspace_id, "meeting_minutes", interviewId, "", model, usage\)/);
+  assert.ok(meetings.indexOf('recordUsage(seg.workspace_id') < meetings.indexOf('parseUtterances(answer'), 'a piece is recorded before it is parsed (Google billed it anyway)');
+});

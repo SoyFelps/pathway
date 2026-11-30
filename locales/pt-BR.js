@@ -1921,6 +1921,8 @@
   'You do not have access to this candidate.': 'Você não tem acesso a este candidato.',
   'You do not have access to this job flow.': 'Você não tem acesso a esta vaga.',
   'You do not have access to this workspace.': 'Você não tem acesso a este workspace.',
+  'Only the owner of the workspace can change the AI settings.': 'Somente o dono do workspace pode alterar as configurações de IA.',
+  'Send the settings as an object.': 'Envie as configurações em um formato válido.',
   'You do not have active Flow access to this workspace.': 'Você não tem acesso ativo às vagas deste workspace.',
   'You do not have permission to customize the stages.': 'Você não tem permissão para personalizar as etapas.',
   'You do not have permission to delete this company.': 'Você não tem permissão para excluir esta empresa.',

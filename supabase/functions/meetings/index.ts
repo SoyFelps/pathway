@@ -345,6 +345,18 @@ async function actionEnd(req: Request, body: Record<string, unknown>) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Transcription
+/** Writes one Gemini answer to the AI usage ledger (AI credits, plano-creditos-ia.md): tokens and cost, never any text. Best effort: a failure here never touches the meeting. */
+async function recordUsage(workspaceId: string, feature: "meeting_transcript" | "meeting_minutes", sourceId: string, part: string, model: string, usage: { input: number; output: number }) {
+  try {
+    const { error } = await admin!.rpc("ai_record_usage", {
+      p_workspace_id: workspaceId, p_feature: feature, p_source_id: sourceId, p_part: part, p_model: model, p_input_text: usage.input, p_input_audio: 0, p_output: usage.output,
+    });
+    if (error) console.error("meetings: usage not recorded", error.message);
+  } catch (error) {
+    console.error("meetings: usage not recorded", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
 /** Transcribes one piece (claimed once per attempt, at most 3 attempts); its audio is deleted as soon as it is transcribed, or after the last failure. */
 async function transcribeSegment(id: string) {
   if (!GEMINI_KEY) { console.error("meetings: GEMINI_API_KEY_FOR_MEETINGS is not configured"); return; }
@@ -358,8 +370,9 @@ async function transcribeSegment(id: string) {
     if (error || !file) throw new Error("audio_missing");
     const audio = encodeBase64(new Uint8Array(await file.arrayBuffer()));
     const { answer, model } = await callGemini(buildTranscribeRequest(audio, seg.mime_type, seg.speaker_role), GEMINI_KEY, TRANSCRIBE_MODELS);
-    const utterances = parseUtterances(answer, seg.duration_ms);
     const usage = usageOf(answer);
+    await recordUsage(seg.workspace_id, "meeting_transcript", seg.id, String(seg.attempts + 1), model, usage); // Google billed this answer even if it cannot be read
+    const utterances = parseUtterances(answer, seg.duration_ms);
     await admin!.from("meeting_audio_segments").update({ state: "done", utterances, model, input_tokens: usage.input, output_tokens: usage.output, storage_path: null }).eq("id", id);
     await removeAudio();
   } catch (error) {
@@ -393,8 +406,9 @@ async function finalize(interviewId: string) {
       minutes: null, minutes_input_tokens: null, minutes_output_tokens: null, error: null,
     };
     if (ctx.iv.minutes_enabled && lines.length) {
-      const { answer } = await callGemini(buildMinutesRequest(transcriptText(lines, ctx.language, ctx.iv.time_zone || "UTC"), ctx.language, ctx.jobTitle), GEMINI_KEY, MINUTES_MODELS);
+      const { answer, model } = await callGemini(buildMinutesRequest(transcriptText(lines, ctx.language, ctx.iv.time_zone || "UTC"), ctx.language, ctx.jobTitle), GEMINI_KEY, MINUTES_MODELS);
       const usage = usageOf(answer);
+      await recordUsage(ctx.iv.workspace_id, "meeting_minutes", interviewId, "", model, usage); // before parsing: Google billed it either way
       Object.assign(patch, { minutes: parseMinutes(answer), minutes_input_tokens: usage.input, minutes_output_tokens: usage.output });
     }
     await admin!.from("meeting_transcripts").update({ ...patch, state: "done", processed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("interview_id", interviewId);
