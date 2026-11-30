@@ -135,11 +135,11 @@
   }
   // Asks the AI for ONE interview question from the job description, different from the questions already in the field. Resolves to
   // { generated: true, question } or { generated: false, reason: 'insufficient' | 'similar' }; a real problem rejects with an error whose `code` says which.
-  async function generateInterviewQuestion({ workspaceId, jobTitle, description, existing }) {
+  async function generateInterviewQuestion({ workspaceId, flowId, jobTitle, description, existing }) {
     const session = await requireSession();
     let result;
     try {
-      result = await fetch(AI_QUESTIONS_FUNCTION, { method: 'POST', headers: { apikey: config.publishableKey, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ workspaceId, jobTitle: String(jobTitle || ''), description: String(description || ''), existing: Array.isArray(existing) ? existing : [] }) });
+      result = await fetch(AI_QUESTIONS_FUNCTION, { method: 'POST', headers: { apikey: config.publishableKey, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ workspaceId, ...(flowId ? { flowId } : {}), jobTitle: String(jobTitle || ''), description: String(description || ''), existing: Array.isArray(existing) ? existing : [] }) });
     } catch (_) { const error = new Error('network'); error.code = 'network'; throw translatedError(error); }
     let payload = {};
     try { payload = await result.json(); } catch (_) { /* the code below covers it */ }

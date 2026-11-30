@@ -78,6 +78,7 @@ Deno.serve(async (req: Request) => {
   } catch { return fail(req, 400, "bad_request", "The request could not be read."); }
   const workspaceId = typeof body.workspaceId === "string" && UUID_RE.test(body.workspaceId) ? body.workspaceId : "";
   if (!workspaceId) return fail(req, 400, "bad_request", "The request could not be read.");
+  const flowId = typeof body.flowId === "string" && UUID_RE.test(body.flowId) ? body.flowId : ""; // the job the question is for (only to show it in the usage history)
 
   try {
     if (!(await mayEditJobs(authData.user.id, workspaceId))) return fail(req, 403, "forbidden", "You are not allowed to edit jobs in this workspace.");
@@ -111,6 +112,11 @@ Deno.serve(async (req: Request) => {
         } catch (usageError) {
           console.error("ai-questions: usage not recorded", usageError instanceof Error ? usageError.message : "unknown error");
         }
+      }
+      // The usage history shows the job of each question (best effort; the database accepts only a job of this same workspace).
+      if (flowId && reports.length) {
+        try { await admin.rpc("ai_set_usage_flow", { p_workspace_id: workspaceId, p_source_id: requestId, p_flow_id: flowId }); }
+        catch (flowError) { console.error("ai-questions: job not saved", flowError instanceof Error ? flowError.message : "unknown error"); }
       }
     }
     return response(req, 200, result);

@@ -5970,7 +5970,7 @@
     // Like the responsible people, the questions are never shown to candidates, so editing them does not count as an unpublished change.
     const questionsOptions = {
       saveButtons: true,
-      generate: others => window.PathwayBackend.generateInterviewQuestion({ workspaceId: workspace.id, jobTitle: flow.jobTitle, description: panel.querySelector('#role-description')?.value ?? flow.jobDescription, existing: others })
+      generate: others => window.PathwayBackend.generateInterviewQuestion({ workspaceId: workspace.id, flowId: flow.id, jobTitle: flow.jobTitle, description: panel.querySelector('#role-description')?.value ?? flow.jobDescription, existing: others })
     };
     const questionsGet = () => flow.interviewQuestions || [], questionsSet = list => { flow.interviewQuestions = list; save({ internal: true }); };
     const questionsField = mountInterviewQuestionsField(panel.querySelector('#role-ai-questions'), questionsGet, questionsSet, questionsOptions);

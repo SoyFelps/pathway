@@ -258,3 +258,15 @@ test('usage history: owner-only read function, credits only, My Plan button with
   assert.match(builder, /downloadTextFile\('nellio-ai-credits-'/);
   assert.match(read('backend.js'), /client\.rpc\('get_ai_usage_history'/);
 });
+
+test('usage history shows the job of a question: optional pointer in the ledger, set by ai-questions, same workspace only, emptied when the job is deleted', () => {
+  const m = read('supabase/migrations/20261130210000_ai_usage_question_job.sql');
+  assert.match(m, /add column if not exists flow_id uuid references public\.application_flows \(id\) on delete set null/);
+  assert.match(m, /f\.workspace_id = p_workspace_id/, 'only a job of the same workspace');
+  assert.match(m, /revoke all on function public\.ai_set_usage_flow\(uuid, text, uuid\) from public, anon, authenticated;\s*grant execute on function public\.ai_set_usage_flow\(uuid, text, uuid\) to service_role;/);
+  assert.match(m, /left join public\.application_flows f3 on u\.kind = 'question' and f3\.id = u\.flow_id/);
+  const q = read('supabase/functions/ai-questions/index.ts');
+  assert.match(q, /rpc\("ai_set_usage_flow", \{ p_workspace_id: workspaceId, p_source_id: requestId, p_flow_id: flowId \}\)/);
+  assert.match(read('backend.js'), /\.\.\.\(flowId \? \{ flowId \} : \{\}\)/);
+  assert.match(read('builder.js'), /generateInterviewQuestion\(\{ workspaceId: workspace\.id, flowId: flow\.id,/);
+});
