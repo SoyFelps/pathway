@@ -270,3 +270,13 @@ test('usage history shows the job of a question: optional pointer in the ledger,
   assert.match(read('backend.js'), /\.\.\.\(flowId \? \{ flowId \} : \{\}\)/);
   assert.match(read('builder.js'), /generateInterviewQuestion\(\{ workspaceId: workspace\.id, flowId: flow\.id,/);
 });
+
+test('usage history keeps the job NAME after the job is deleted: a short snapshot in the ledger, filled by a trigger, no candidate name kept', () => {
+  const m = read('supabase/migrations/20261130220000_ai_usage_job_title.sql');
+  assert.match(m, /add column if not exists job_title text check \(job_title is null or char_length\(job_title\) <= 120\)/);
+  assert.match(m, /before insert on public\.ai_usage_events\s+for each row execute function public\.ai_usage_fill_job_title\(\)/);
+  assert.match(m, /coalesce\(f\.job_title, f2\.job_title, f3\.job_title, u\.job_title\) as job_title/, 'the current title when the job exists, the snapshot when it does not');
+  assert.match(m, /revoke all on function public\.ai_usage_fill_job_title\(\) from public, anon, authenticated;/);
+  assert.doesNotMatch(m, /candidate_name\s+text|add column[^;]*candidate/i, 'the candidate name is never copied into the ledger');
+  assert.equal((m.match(/security definer/g) || []).length, (m.match(/security definer\s+set search_path to ''/g) || []).length);
+});
