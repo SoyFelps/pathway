@@ -159,6 +159,13 @@
     if (error) throw translatedError(error);
     return data || null;
   }
+  // The owner's AI switches (only the owner may change them; the database checks). Returns the switches as saved.
+  async function setAiSettings(workspaceId, patch) {
+    await requireSession();
+    const { data, error } = await client.rpc('set_ai_settings', { p_workspace_id: workspaceId || currentWorkspaceId, p_patch: patch });
+    if (error) throw translatedError(error);
+    return data;
+  }
   // Bell notices for finished interviews (one per interview and person; each person marks it seen on their own).
   async function listAiInterviewNotices(workspaceId) {
     await requireSession();
@@ -1366,6 +1373,7 @@
     aiInterviewAction,
     listAiInterviewNotices,
     getAiCreditSummary,
+    setAiSettings,
     markAiInterviewNoticeSeen,
     acceptTeamInvitation,
     acceptPendingTeamInvitation,

@@ -3652,6 +3652,52 @@
     const name = personName(known);
     return name ? '<strong>' + esc(name) + '</strong><span class="team-person-email">' + esc(email) + '</span>' : '<strong>' + esc(email) + '</strong>';
   }
+  // AI credits (plano-creditos-ia.md, phase 4): the usage bar. Everybody on the team sees it (Workspace); the owner also sees the switches (My Plan).
+  // The numbers come from get_ai_credit_summary (the database decides what is left); nothing on this screen is a security boundary.
+  const AI_FEATURE_SWITCHES = [['aiEnabled', 'All AI features'], ['questionsEnabled', 'Writing interview questions'], ['interviewsEnabled', 'AI interviews'], ['meetingsEnabled', 'Meeting transcription and minutes']];
+  const aiCreditsNumber = value => window.PathwayI18n.formatNumber(Number(value || 0), { notation: 'compact', maximumFractionDigits: 1 });
+  function aiCreditsHtml(summary, owner) {
+    const percent = Math.max(0, Math.min(100, Number(summary.percent) || 0));
+    const full = Number(summary.remaining) <= 0;
+    const warn = !full && percent >= 80;
+    const renews = summary.periodEnd ? teamDate(summary.periodEnd) : '';
+    const settings = summary.settings || {};
+    const off = AI_FEATURE_SWITCHES.filter(([key]) => settings[key] === false).map(([, label]) => t(label));
+    const note = full
+      ? '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits for this period.') + (renews ? ' ' + t('AI features are paused until {date}.', { date: esc(renews) }) : '') + '</p>'
+      : warn ? '<p class="ai-credits-note is-warn" role="status">' + t('You have used {percent}% of your AI credits for this period.', { percent }) + '</p>' : '';
+    const switches = owner
+      ? '<div class="ai-credits-switches"><h3>' + t('AI features') + '</h3><p class="field-help">' + t('Turning a feature off stops new uses. What already started finishes.') + '</p>' + AI_FEATURE_SWITCHES.map(([key, label], index) => '<label class="iv-switch' + (index > 0 && settings.aiEnabled === false ? ' is-dim' : '') + '"><input type="checkbox" role="switch" data-ai-setting="' + key + '"' + (settings[key] !== false ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t(label) + '</span></label>').join('') + '</div>'
+      : (off.length ? '<p class="ai-credits-note">' + t('Turned off by the owner: {features}.', { features: esc(off.join(', ')) }) + '</p>' : '');
+    return '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
+      + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
+      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span style="width:' + percent + '%"></span></div>'
+      + note + switches;
+  }
+  async function mountAiCredits(anchor, options) {
+    const owner = Boolean(options && options.owner);
+    if (!anchor || !window.PathwayBackend.getAiCreditSummary) return;
+    let summary;
+    try { summary = await window.PathwayBackend.getAiCreditSummary(workspace.id); } catch (_) { return; }
+    if (!summary || !summary.hasCredits || !anchor.isConnected) return;
+    let card = root.querySelector('#ai-credits-card');
+    if (!card) { card = document.createElement('section'); card.id = 'ai-credits-card'; card.className = 'plan-management-card ai-credits-card'; anchor.insertAdjacentElement('afterend', card); }
+    const paint = () => {
+      card.innerHTML = aiCreditsHtml(summary, owner);
+      card.querySelectorAll('[data-ai-setting]').forEach(input => input.addEventListener('change', async () => {
+        const patch = { [input.dataset.aiSetting]: input.checked };
+        card.querySelectorAll('[data-ai-setting]').forEach(item => { item.disabled = true; });
+        try {
+          const saved = await window.PathwayBackend.setAiSettings(workspace.id, patch);
+          summary = { ...summary, settings: saved };
+          showToast(t('AI settings saved.'));
+        } catch (error) { input.checked = !input.checked; showToast(t('Could not save the AI settings. Try again.'), 5000, 'error'); }
+        paint();
+      }));
+    };
+    paint();
+  }
+
   function renderMyTeamMarkup(data) {
     const manager = Boolean(data.canManage);
     const describe = p => [p.can_flows && t('Flows'), p.can_applicants && t('Candidates'), p.can_manage_team && t('Team'), p.can_customize_stages && t('Customize stages'), p.can_view_reports && t('Reports'), p.can_diversity && t('Diversity')].filter(Boolean).join(' · ') || t('No access');
@@ -3690,6 +3736,7 @@
       if (requestId !== teamRenderRequestId || !root.querySelector('[data-route="my-team"].active')) return;
       root.innerHTML = renderMyTeamMarkup(data);
       bindSidebar(); bindPlanControl();
+      void mountAiCredits(root.querySelector('.my-team-heading'), { owner: false });
       root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); hasPermission('flows') ? renderDashboard() : renderAccessMessage('flows'); });
       
       root.querySelector('#team-upgrade')?.addEventListener('click', showPlanChoice);
@@ -4063,6 +4110,7 @@
     }
     bindSidebar();
     bindPlanControl();
+    if (premium) void mountAiCredits(root.querySelector('.plan-overview-card'), { owner: true });
     root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); renderDashboard(); });
     
     root.querySelector('#my-plan-upgrade')?.addEventListener('click', showPlanChoice);

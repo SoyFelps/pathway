@@ -160,3 +160,51 @@ test('the screens show the refusal in red, the new waiting texts, and the schedu
   assert.match(read('backend.js'), /client\.rpc\('get_ai_credit_summary'/);
   assert.match(read('styles.css'), /\.toast\.is-error\{background:var\(--red-fill\)/);
 });
+
+// ---- Phase 4: usage bars, owner switches, 80% e-mail ----
+test('phase 4 migration: the alert is claimed once per period, closed to the browser, and runs from a job only when something is due', () => {
+  const alerts = read('supabase/migrations/20261130170000_ai_credit_alerts.sql');
+  assert.match(alerts, /credit_alerts_worker_url/);
+  assert.match(alerts, /function public\.ai_credit_alerts_due/);
+  assert.match(alerts, /function public\.ai_credit_alert_claim/);
+  assert.match(alerts, /function public\.ai_credit_alert_release/);
+  assert.match(alerts, /revoke all on function public\.ai_credit_alert_claim[\s\S]{0,200}from public, anon, authenticated/);
+  assert.match(alerts, /grant execute on function public\.ai_credit_alert_claim[\s\S]{0,120}to service_role/);
+});
+
+test('phase 4 e-mail function: claims before sending, gives the period back on failure, sends nothing without a key', () => {
+  const index = read('supabase/functions/ai-credit-alerts/index.ts');
+  assert.ok(index.indexOf('ai_credit_alert_claim') < index.indexOf('sendMail(item.owner_email'), 'claimed first');
+  assert.match(index, /ai_credit_alert_release/);
+  assert.match(index, /if \(!RESEND_API_KEY\) return reply\(200, \{ skipped/);
+});
+
+test('phase 4 e-mail: three languages, escaped names, compact numbers, link to My Plan', async () => {
+  const { buildAlertEmail, languageOf, compactNumber } = await import(require('node:url').pathToFileURL(path.join(root, 'supabase/functions/ai-credit-alerts/email.ts')).href);
+  assert.equal(languageOf('pt-BR'), 'pt');
+  assert.equal(languageOf('es'), 'es');
+  assert.equal(languageOf(null), 'en');
+  assert.equal(compactNumber(1000000, 'en'), '1M');
+  const base = { workspaceName: 'Acme <b>"x"</b>', percent: 81.4, used: 814000, limit: 1000000, periodEnd: '2026-12-15T00:00:00Z', appUrl: 'https://nellio.app' };
+  const en = buildAlertEmail({ ...base, language: 'en' });
+  assert.equal(en.subject, 'Your AI credits are at 81%');
+  assert.ok(en.html.includes('Acme &lt;b&gt;&quot;x&quot;&lt;/b&gt;'), 'name escaped');
+  assert.ok(!en.html.includes('<b>'), 'no raw markup from the name');
+  assert.ok(en.html.includes('https://nellio.app/#my-plan') && en.text.includes('https://nellio.app/#my-plan'));
+  assert.match(en.text, /814K of 1M/);
+  assert.match(buildAlertEmail({ ...base, language: 'pt-BR' }).subject, /Seus créditos de IA chegaram a 81%/);
+  assert.match(buildAlertEmail({ ...base, language: 'es' }).subject, /Tus créditos de IA llegaron al 81%/);
+  const noDate = buildAlertEmail({ ...base, periodEnd: 'x', language: 'en' });
+  assert.ok(!noDate.text.includes('renews on'), 'no date, no broken sentence');
+});
+
+test('phase 4 screens: bar and owner switches use the shared card, the saved switches and the read-only note', () => {
+  const builder = read('builder.js');
+  assert.match(builder, /mountAiCredits\(root\.querySelector\('\.my-team-heading'\), \{ owner: false \}\)/);
+  assert.match(builder, /if \(premium\) void mountAiCredits\(root\.querySelector\('\.plan-overview-card'\), \{ owner: true \}\)/);
+  assert.match(builder, /const warn = !full && percent >= 80;/);
+  assert.match(builder, /data-ai-setting/);
+  assert.match(builder, /Turned off by the owner: \{features\}\./);
+  assert.match(read('backend.js'), /client\.rpc\('set_ai_settings'/);
+  assert.match(read('styles.css'), /\.ai-credits-bar\.is-full span/);
+});
