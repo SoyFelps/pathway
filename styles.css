@@ -26,6 +26,13 @@
   --green-hover:#a9bdaa;
   --green-focus:#6d9275;
   --green-selected:#4f8265;
+  --plan-hero-from:#3c7358;
+  --plan-hero-mid:#27493a;
+  --plan-hero-to:#0f1a14;
+  --plan-hero-border:#2f5a45;
+  --plan-hero-shadow:rgba(15,26,20,.28);
+  --plan-hero-text:#ffffff;
+  --plan-hero-text-soft:rgba(255,255,255,.78);
   --lime:#d2f37a;
   --lime-hover:#c3e869;
   /* Surfaces */
@@ -1517,3 +1524,8 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-credits-bar .ai-credits-reserved{background:var(--text-subtle);opacity:.45}.ai-credits-key{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px;background:var(--text-subtle);opacity:.45;vertical-align:-1px}
 .ai-credits-note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-subtle)}.ai-credits-note.is-warn{color:var(--amber-text)}.ai-credits-note.is-full{color:var(--red-hover);font-weight:600}
 .ai-credits-switches{margin-top:20px;padding-top:18px;border-top:1px solid var(--border-subtle);display:grid;gap:12px}.ai-credits-switches h3{margin:0;font-size:14px}.ai-credits-switches .field-help{margin:-6px 0 2px}.ai-credits-switches .iv-switch.is-dim{opacity:.55}
+/* My Plan: the plan card stands out (primary green fading to black, same in both themes) and the AI credits card sits 24px below it like the other cards */
+.ai-credits-card{margin:24px 0 22px}
+.plan-overview-card.is-premium{background:linear-gradient(100deg,var(--plan-hero-from) 0%,var(--plan-hero-mid) 42%,var(--plan-hero-to) 100%);border-color:var(--plan-hero-border);box-shadow:0 8px 24px var(--plan-hero-shadow)}
+.plan-overview-card.is-premium h2,.plan-overview-card.is-premium .plan-overview-price strong{color:var(--plan-hero-text)}
+.plan-overview-card.is-premium p,.plan-overview-card.is-premium .plan-overview-price span{color:var(--plan-hero-text-soft)}
