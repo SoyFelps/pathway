@@ -231,3 +231,9 @@ test('reserve screens: grey part after the used part, a note with the reserved a
   const ai = read('supabase/functions/ai-questions/index.ts');
   assert.match(ai, /fail\(req, 402, "ai_credits_reserved"/);
 });
+
+test('a little spent still shows a thin purple bar (at least 1%)', () => {
+  const builder = read('builder.js');
+  assert.match(builder, /const usedShown = Number\(summary\.used\) > 0 \? Math\.max\(percent, 1\) : percent;/);
+  assert.match(builder, /class="ai-credits-used" style="width:' \+ usedShown \+ '%"/);
+});

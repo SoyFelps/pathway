@@ -3661,6 +3661,7 @@
   function aiCreditsHtml(summary, owner) {
     const percent = Math.max(0, Math.min(100, Number(summary.percent) || 0));
     const reservedPercent = Math.max(0, Math.min(100 - percent, Number(summary.reservedPercent) || 0));
+    const usedShown = Number(summary.used) > 0 ? Math.max(percent, 1) : percent; // a little spent is still shown: at least a thin purple bar
     const full = Number(summary.remaining) <= 0;
     const warn = !full && percent + reservedPercent >= 80;
     const renews = summary.periodEnd ? teamDate(summary.periodEnd) : '';
@@ -3676,7 +3677,7 @@
     const icon = '<span class="ai-credits-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 6.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9 1.9-5.1z"/><path d="M19 3v4M17 5h4" fill="none"/></svg></span>';
     return icon + '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
-      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + percent + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
+      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
       + reservedNote + note + switches;
   }
   async function mountAiCredits(anchor, options) {
