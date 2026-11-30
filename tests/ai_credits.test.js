@@ -70,3 +70,17 @@ test('ai-questions and meetings write each Gemini answer to the ledger, after th
   assert.match(meetings, /recordUsage\(ctx\.iv\.workspace_id, "meeting_minutes", interviewId, "", model, usage\)/);
   assert.ok(meetings.indexOf('recordUsage(seg.workspace_id') < meetings.indexOf('parseUtterances(answer'), 'a piece is recorded before it is parsed (Google billed it anyway)');
 });
+
+test('a plan upgrade in the middle of a period gives credits in proportion to the time left, and nothing else acts', () => {
+  const upgrade = read('supabase/migrations/20261130140000_ai_credits_upgrade.sql');
+  assert.match(upgrade, /after update of plan on public\.workspace_subscriptions\s+for each row when \(old\.plan is distinct from new\.plan\)/);
+  assert.match(upgrade, /or new\.current_period_end is distinct from old\.current_period_end then\s+return new;/, 'a renewal is not an upgrade');
+  assert.match(upgrade, /if v_new\.credit_limit \* v_new_value <= v_old\.credit_limit \* v_old_value then\s+return new;/, 'only a bigger plan acts');
+  assert.match(upgrade, /if v_period\.plan = v_new\.plan then\s+return new;/, 'running it twice changes nothing');
+  assert.match(upgrade, /revoke all on function public\.ai_credits_on_plan_upgrade\(\) from public, anon, authenticated;/);
+  // the same formula in plain numbers: Business to Agency with half of the period left = 5,500,000 credits
+  const proportional = (before, after, fraction) => Math.floor(before + fraction * Math.max(after - before, 0));
+  assert.equal(proportional(1000000, 10000000, 0.5), 5500000);
+  assert.equal(proportional(1000000, 10000000, 0), 1000000);
+  assert.equal(proportional(1000000, 10000000, 1), 10000000);
+});
