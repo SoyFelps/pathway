@@ -1115,7 +1115,7 @@
     no_company_name: ['Company name missing', 'The company needs a name before the interview can be sent.'],
     no_language: ['Choose the interview language', 'Choose the language of this job in the job details (first step). The interview goes out by itself once it is set.'],
     no_credits: ['AI credits used up', 'This workspace has used all its AI credits for this period, so the AI interview was not sent. Once credits are available again, use "Check again now" to send it.'],
-    credits_reserved: ['AI credits reserved', 'The AI credits left in this period are reserved for interviews already created, so the AI interview was not sent. Cancel an interview you no longer need to free credits, or wait for the period to renew; then use "Check again now" to send it.'],
+    credits_reserved: ['AI credits reserved', 'The AI credits left in this period are **reserved** for interviews already created, so the AI interview was not sent. Cancel an interview you no longer need to free credits, or wait for the period to renew; then use "Check again now" to send it.'],
     ai_disabled: ['AI is turned off', 'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.']
   };
   // [label, tone] of the small tag on a candidate's card
@@ -1222,11 +1222,11 @@
     const render = (data, errorText = '') => {
       lastData = data;
       const row = data.interview, live = data.live || {};
-      const head = '<header class="applicant-ai-head"><div><span class="eyebrow">' + t('AI Interview') + '</span><h3>' + esc(row ? STATE_LABEL[row.state] || row.state : t('No interview')) + '</h3></div><button type="button" class="btn btn-sm applicant-ai-close" data-ai-close>' + t('Close') + '</button></header>';
+      const head = '<header class="applicant-ai-head"><div><span class="eyebrow">' + t('AI Interview') + '</span><h3>' + esc(row ? (row.state === 'blocked' && (row.blockedReason === 'credits_reserved' || row.blockedReason === 'no_credits') ? t('Not Enough AI Credits') : STATE_LABEL[row.state] || row.state) : t('No interview')) + '</h3></div><button type="button" class="btn btn-sm applicant-ai-close" data-ai-close>' + t('Close') + '</button></header>';
       let body = '';
       if (!row) body = '<p class="muted">' + t('This candidate has no AI interview.') + '</p>';
       else if (row.state === 'pending') body = '<p>' + t('The interview is being prepared. It will be e-mailed to the candidate in a few seconds.') + '</p><div class="ai-actions">' + cancelControl(t('Cancel')) + '</div>';
-      else if (row.state === 'blocked') body = '<p>' + esc(t((AI_BLOCK_TEXT[row.blockedReason] || ['', 'The interview is waiting to be sent.'])[1])) + '</p><div class="ai-actions">' + button('retry', t('Check again now')) + cancelControl(t('Cancel')) + '</div>';
+      else if (row.state === 'blocked') body = '<p>' + esc(t((AI_BLOCK_TEXT[row.blockedReason] || ['', 'The interview is waiting to be sent.'])[1])).replace(/\*\*(.+?)\*\*/g, '<strong class="ai-key-word">$1</strong>') + '</p><div class="ai-actions">' + button('retry', t('Check again now')) + cancelControl(t('Cancel')) + '</div>';
       else if (row.state === 'failed') body = '<p>' + t('The interview could not be sent because the interview service did not answer. Nothing was sent to the candidate.') + '</p><div class="ai-actions">' + button('retry', t('Try again')) + '</div>';
       else if (row.state === 'invited') {
         const left = typeof live.resendsLeft === 'number' ? live.resendsLeft : null;

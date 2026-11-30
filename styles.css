@@ -1534,3 +1534,5 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-credits-card{position:relative}.ai-credits-icon{position:absolute;top:22px;right:24px;display:grid;place-items:center;color:var(--ai-accent)}
 /* AI credits usage history: the table reuses the report table, with text columns on the left and the credits on the right */
 .ai-credits-usage-link{margin-top:16px}.ai-usage-wrap{max-height:55vh;overflow:auto}.ai-usage-table th,.ai-usage-table td{text-align:left}.ai-usage-table th:last-child,.ai-usage-table td:last-child{text-align:right}.ai-usage-table thead th{position:sticky;top:0;background:var(--surface)}
+/* the key word of an AI interview block text (for example "reserved"): bold, in the primary colour */
+.ai-key-word{color:var(--green);font-weight:700}
