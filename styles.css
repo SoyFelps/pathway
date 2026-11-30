@@ -85,6 +85,7 @@
   /* Status dots */
   --ai-lilac:#ddd5f8;
   --ai-ink:#3a1f7a;
+  --ai-accent:#7c3aed;
   --positive-bg:#e1f0e3;
   --positive-text:#2c6a41;
   --status-ok:#85b36d;
@@ -1149,6 +1150,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
   --node-single-bg:#2a2540;
   --ai-lilac:#3a3361;
   --ai-ink:#cfc4ff;
+  --ai-accent:#a78bfa;
   --positive-bg:#1f3a28;
   --positive-text:#8fd3a5;
   --status-ok:#85b36d;
@@ -1519,7 +1521,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 
 /* AI credits (phase 4): the usage bar and the owner's switches, inside the same card the plan pages use */
 .ai-credits-card{margin:0 0 22px}.ai-credits-figure{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:2px 0 10px}.ai-credits-figure strong{font:700 22px var(--display);letter-spacing:-.4px}.ai-credits-figure span{font-size:13px;font-weight:600;color:var(--text-subtle)}
-.ai-credits-bar{display:flex;height:10px;border-radius:99px;background:var(--border-subtle);overflow:hidden}.ai-credits-bar span{display:block;height:100%;transition:width .3s}.ai-credits-bar .ai-credits-used{background:var(--green)}.ai-credits-bar.is-warn .ai-credits-used{background:var(--amber)}.ai-credits-bar.is-full .ai-credits-used{background:var(--red-fill)}
+.ai-credits-bar{display:flex;height:10px;border-radius:99px;background:var(--border-subtle);overflow:hidden}.ai-credits-bar span{display:block;height:100%;transition:width .3s}.ai-credits-bar .ai-credits-used{background:var(--ai-accent)}.ai-credits-bar.is-warn .ai-credits-used{background:var(--amber)}.ai-credits-bar.is-full .ai-credits-used{background:var(--red-fill)}
 /* reserved for interviews already created (grey, right after the used part) */
 .ai-credits-bar .ai-credits-reserved{background:var(--text-subtle);opacity:.45}.ai-credits-key{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px;background:var(--text-subtle);opacity:.45;vertical-align:-1px}
 .ai-credits-note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-subtle)}.ai-credits-note.is-warn{color:var(--amber-text)}.ai-credits-note.is-full{color:var(--red-hover);font-weight:600}
@@ -1529,3 +1531,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .plan-overview-card.is-premium{background:linear-gradient(100deg,var(--plan-hero-from) 0%,var(--plan-hero-mid) 42%,var(--plan-hero-to) 100%);border-color:var(--plan-hero-border);box-shadow:0 8px 24px var(--plan-hero-shadow)}
 .plan-overview-card.is-premium h2,.plan-overview-card.is-premium .plan-overview-price strong{color:var(--plan-hero-text)}
 .plan-overview-card.is-premium p,.plan-overview-card.is-premium .plan-overview-price span{color:var(--plan-hero-text-soft)}
+.ai-credits-card{position:relative}.ai-credits-icon{position:absolute;top:22px;right:24px;display:grid;place-items:center;color:var(--ai-accent)}
