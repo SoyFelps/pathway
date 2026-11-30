@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createQuestion } from "./gemini.ts";
+import { createQuestion, type UsageReport } from "./gemini.ts";
 
 // Writes ONE AI interview question from the job description, for the signed-in person who edits the job. The browser sends the description and the
 // questions that are in the field right now (the draft); this function never reads or writes a job. The Gemini key lives only here, in the project
@@ -82,8 +82,11 @@ Deno.serve(async (req: Request) => {
   try {
     if (!(await mayEditJobs(authData.user.id, workspaceId))) return fail(req, 403, "forbidden", "You are not allowed to edit jobs in this workspace.");
     if (!(await premiumActive(workspaceId))) return fail(req, 403, "premium_required", "Writing questions with AI needs a paid plan.");
-    const result = await createQuestion({ jobTitle: body.jobTitle, description: body.description, existing: body.existing }, { apiKey: geminiKey });
-    return response(req, 200, result);
+    // TEMPORARY, for measuring the cost of AI before the credits exist (2026-11-30): the tokens of this request come back in `usage`
+    // (numbers only; the page ignores them). The credits version will save them in the usage ledger instead and stop returning them.
+    const reports: UsageReport[] = [];
+    const result = await createQuestion({ jobTitle: body.jobTitle, description: body.description, existing: body.existing }, { apiKey: geminiKey, onUsage: (report) => reports.push(report) });
+    return response(req, 200, { ...result, usage: reports });
   } catch (error) {
     console.error("ai-questions failed:", error instanceof Error ? error.message : "unknown error"); // never the job text, the key or Google's reply
     return fail(req, 502, "ai_unavailable", "The AI could not answer right now.");

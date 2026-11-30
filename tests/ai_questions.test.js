@@ -138,3 +138,16 @@ test('the model order: Flash-Lite first, then 3.6 Flash, then 3.8 Flash last (3.
   assert.equal(MODEL_CHAIN.some(model => model.name === 'gemini-3.5-flash'), false, 'the retired model is not named any more');
   assert.equal(MODEL_CHAIN.every(model => !/latest/.test(model.name)), true, 'pinned names only');
 });
+
+test('every Gemini answer reports its tokens (thinking counts as output); a reporter that throws changes nothing', async () => {
+  const { createQuestion, usageFrom } = await gemini();
+  assert.deepEqual(usageFrom('m', { usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 30, thoughtsTokenCount: 5, promptTokensDetails: [{ modality: 'TEXT', tokenCount: 900 }] } }), { model: 'm', inputText: 900, inputAudio: 0, output: 35 });
+  assert.deepEqual(usageFrom('m', null), { model: 'm', inputText: 0, inputAudio: 0, output: 0 });
+  const reply = { ...modelReply({ can_generate: true, question: 'Tell me about a contract you reviewed recently.' }), usageMetadata: { promptTokenCount: 700, candidatesTokenCount: 25 } };
+  const reports = [];
+  const result = await createQuestion({ jobTitle: 'x', description: GOOD, existing: [] }, { apiKey: 'k', fetchFn: okFetch([reply]), onUsage: report => reports.push(report) });
+  assert.equal(result.generated, true);
+  assert.deepEqual(reports, [{ model: 'gemini-3.5-flash-lite', inputText: 700, inputAudio: 0, output: 25 }]);
+  const quiet = await createQuestion({ jobTitle: 'x', description: GOOD, existing: [] }, { apiKey: 'k', fetchFn: okFetch([reply]), onUsage: () => { throw new Error('boom'); } });
+  assert.equal(quiet.generated, true);
+});
