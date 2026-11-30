@@ -369,3 +369,7 @@ begin
   end loop;
 end
 $history$;
+
+-- The trigger function is not for anyone to call (same closed pattern as every other function of the project).
+revoke all on function public.workspace_subscription_period_start() from public, anon, authenticated;
+grant execute on function public.workspace_subscription_period_start() to service_role;
