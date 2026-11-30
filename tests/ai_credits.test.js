@@ -237,3 +237,10 @@ test('a little spent still shows a thin purple bar (at least 1%)', () => {
   assert.match(builder, /const usedShown = Number\(summary\.used\) > 0 \? Math\.max\(percent, 1\) : percent;/);
   assert.match(builder, /class="ai-credits-used" style="width:' \+ usedShown \+ '%"/);
 });
+
+test('reserve release: a meeting stops reserving when its transcript is in a final state, and the migration only replaces the function', () => {
+  const r = read('supabase/migrations/20261130190000_ai_credits_reserve_release.sql');
+  assert.match(r, /not exists \(select 1 from public\.meeting_transcripts t where t\.interview_id = c\.id and t\.state in \('done', 'failed'\)\)/);
+  assert.match(r, /revoke all on function public\.ai_reserved_nano_usd\(uuid\) from public, anon, authenticated;\s*grant execute on function public\.ai_reserved_nano_usd\(uuid\) to service_role;/);
+  assert.doesNotMatch(r, /create table|drop |delete from|alter table/i, 'only a function is replaced');
+});
