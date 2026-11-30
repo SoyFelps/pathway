@@ -51,9 +51,17 @@ async function handleNotice(rawBody: string): Promise<Response> {
   const interview = payload.interview;
   const id = typeof interview?.externalId === "string" ? interview.externalId : "";
   if (!interview || !UUID_RE.test(id)) return reply(200, { ignored: "unknown_interview" }); // not one of ours (test data): never retried
-  const { data: row, error } = await admin!.from("ai_interviews").select("id,state,completed_at,notice_at,witcher_interview_id").eq("id", id).maybeSingle();
+  const { data: row, error } = await admin!.from("ai_interviews").select("id,workspace_id,state,completed_at,notice_at,witcher_interview_id").eq("id", id).maybeSingle();
   if (error) throw error;
   if (!row) return reply(200, { ignored: "unknown_interview" }); // the candidate was deleted meanwhile
+  // AI credits (plano-creditos-ia.md, phase 2): Witcher sends the tokens of the whole interview so far; the ledger gets only what is new. This comes BEFORE
+  // "nothing to change" because a redone evaluation sends a notice about an interview that is already completed. Best effort: it never fails the notice.
+  try {
+    const { error: usageError } = await admin!.rpc("ai_record_witcher_usage", { p_workspace_id: row.workspace_id, p_interview_id: id, p_usage: interview.usage ?? {} });
+    if (usageError) console.error("ai-interview-webhook: usage not recorded", usageError.message);
+  } catch (usageError) {
+    console.error("ai-interview-webhook: usage not recorded", usageError instanceof Error ? usageError.message : "unknown error");
+  }
   const update = updateFromWitcher(row as { state: string; completed_at?: string | null }, interview);
   if (!update) return reply(200, { ignored: "nothing_to_change" });
   const extra: Record<string, unknown> = {};

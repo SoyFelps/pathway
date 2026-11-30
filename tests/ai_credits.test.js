@@ -84,3 +84,15 @@ test('a plan upgrade in the middle of a period gives credits in proportion to th
   assert.equal(proportional(1000000, 10000000, 0), 1000000);
   assert.equal(proportional(1000000, 10000000, 1), 10000000);
 });
+
+test('the AI interview enters the ledger from Witcher\'s signed notice: only what is new, before "nothing to change", never failing the notice', () => {
+  const sql2 = read('supabase/migrations/20261130150000_ai_credits_witcher.sql');
+  assert.match(sql2, /revoke all on function public\.ai_record_witcher_usage\(uuid, uuid, jsonb, timestamptz\) from public, anon, authenticated;\s*grant execute on function public\.ai_record_witcher_usage\(uuid, uuid, jsonb, timestamptz\) to service_role;/);
+  assert.match(sql2, /pg_advisory_xact_lock/, 'two notices at once are serialised');
+  assert.match(sql2, /greatest\(v_text - v_rec_text, 0\), greatest\(v_audio - v_rec_audio, 0\), greatest\(v_out - v_rec_out, 0\)/, 'only the difference is recorded');
+  const webhook = read('supabase/functions/ai-interview-webhook/index.ts');
+  const notice = webhook.slice(webhook.indexOf('async function handleNotice'), webhook.indexOf('// 2. The worker'));
+  assert.ok(notice.indexOf('ai_record_witcher_usage') > 0 && notice.indexOf('ai_record_witcher_usage') < notice.indexOf('nothing_to_change'), 'recorded before the nothing-to-change return');
+  assert.match(notice, /try \{[\s\S]*ai_record_witcher_usage[\s\S]*\} catch/, 'best effort');
+  assert.match(notice, /p_workspace_id: row\.workspace_id/, 'the workspace comes from our own row, never from the notice');
+});
