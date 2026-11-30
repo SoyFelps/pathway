@@ -696,7 +696,7 @@
         field('iv-ai').classList.add('is-ai-blocked');
         const hint = field('iv-ai').querySelector('.team-permission-hint');
         const reserved = !off && summary.blockedBy && summary.blockedBy.meetings === 'credits_reserved';
-        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : (reserved ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.')) + ' ' + t('Transcription and minutes are off.');
+        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : (reserved ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.')) + ' ' + t('Transcription and minutes are off.') + ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.');
       }).catch(() => {});
       nellio.addEventListener('click', async () => {
         error.hidden = true;
@@ -1226,7 +1226,7 @@
       let body = '';
       if (!row) body = '<p class="muted">' + t('This candidate has no AI interview.') + '</p>';
       else if (row.state === 'pending') body = '<p>' + t('The interview is being prepared. It will be e-mailed to the candidate in a few seconds.') + '</p><div class="ai-actions">' + cancelControl(t('Cancel')) + '</div>';
-      else if (row.state === 'blocked') body = '<p>' + esc(t((AI_BLOCK_TEXT[row.blockedReason] || ['', 'The interview is waiting to be sent.'])[1])).replace(/\*\*(.+?)\*\*/g, '<strong class="ai-key-word">$1</strong>') + '</p><div class="ai-actions">' + button('retry', t('Check again now')) + cancelControl(t('Cancel')) + '</div>';
+      else if (row.state === 'blocked') body = '<p>' + esc(t((AI_BLOCK_TEXT[row.blockedReason] || ['', 'The interview is waiting to be sent.'])[1])).replace(/\*\*(.+?)\*\*/g, '<strong class="ai-key-word">$1</strong>') + (row.blockedReason === 'no_credits' || row.blockedReason === 'credits_reserved' ? ' ' + esc(t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.')) : '') + '</p><div class="ai-actions">' + button('retry', t('Check again now')) + cancelControl(t('Cancel')) + '</div>';
       else if (row.state === 'failed') body = '<p>' + t('The interview could not be sent because the interview service did not answer. Nothing was sent to the candidate.') + '</p><div class="ai-actions">' + button('retry', t('Try again')) + '</div>';
       else if (row.state === 'invited') {
         const left = typeof live.resendsLeft === 'number' ? live.resendsLeft : null;
@@ -1419,7 +1419,7 @@
           else if (!result || !result.generated) showToast(t('We couldn’t generate a question from the job description. Add more detail about the role and try again.'), 6500);
         } catch (error) {
           const code = error && error.code;
-          if (code === 'ai_credits_exhausted' || code === 'ai_credits_reserved' || code === 'ai_disabled') { showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : code === 'ai_credits_reserved' ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.'), 6000, 'error'); return; }
+          if (code === 'ai_credits_exhausted' || code === 'ai_credits_reserved' || code === 'ai_disabled') { showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : code === 'ai_credits_reserved' ? t('The AI credits left are reserved for interviews already created.') + ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.') : t('You have used all your AI credits for this period.') + ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.'), 6000, 'error'); return; }
           showToast(code === 'premium_required' ? t('Writing questions with AI needs a paid plan.') : code === 'forbidden' ? t('You are not allowed to edit jobs in this workspace.') : code === 'signed_out' ? t('Your session expired. Sign in again.') : t('AI is unavailable right now. Try again in a moment.'), 5000);
         } finally {
           if (button.isConnected) { button.disabled = false; button.classList.remove('is-working'); button.removeAttribute('aria-busy'); }
@@ -3668,7 +3668,7 @@
     const settings = summary.settings || {};
     const off = AI_FEATURE_SWITCHES.filter(([key]) => settings[key] === false).map(([, label]) => t(label));
     const note = full
-      ? '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits for this period.') + (renews ? ' ' + t('AI features are paused until {date}.', { date: esc(renews) }) : '') + '</p>'
+      ? '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits for this period.') + (renews ? ' ' + t('AI features are paused until {date}.', { date: esc(renews) }) : '') + (owner ? '' : ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.')) + '</p>'
       : warn ? '<p class="ai-credits-note is-warn" role="status">' + t('You have used {percent}% of your AI credits for this period.', { percent }) + '</p>' : '';
     const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
     const switches = owner

@@ -149,7 +149,7 @@ test('meetings: a meeting created with the transcription on keeps it whatever th
 test('the screens show the refusal in red, the new waiting texts, and the schedule switches turned off with the reason', () => {
   const builder = read('builder.js');
   assert.match(builder, /function showToast\(message, duration = 2400, kind\)/);
-  assert.match(builder, /code === 'ai_credits_exhausted' \|\| code === 'ai_credits_reserved' \|\| code === 'ai_disabled'[\s\S]{0,420}'error'\); return; \}/);
+  assert.match(builder, /code === 'ai_credits_exhausted' \|\| code === 'ai_credits_reserved' \|\| code === 'ai_disabled'[\s\S]{0,700}'error'\); return; \}/);
   assert.match(builder, /summary\.blockedBy\.meetings === 'credits_reserved'/);
   assert.match(builder, /no_credits: \['AI credits used up'/);
   assert.match(builder, /ai_disabled: \['AI is turned off'/);

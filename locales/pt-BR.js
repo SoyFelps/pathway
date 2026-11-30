@@ -1931,6 +1931,7 @@
   'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.': 'Os recursos de IA estão desativados neste workspace, então a entrevista com IA não foi enviada. O dono pode reativá-los em Meu plano; depois, use “Verificar agora” para enviá-la.',
   'Transcription and minutes are off.': 'A transcrição e a ata estão desativadas.',
   'This meeting is not transcribed.': 'Esta reunião não está sendo transcrita.',
+  'The workspace owner can allow extra AI usage (pay as you go) in My Plan.': 'O dono do workspace pode permitir o uso extra de IA (pagamento por uso) em Meu plano.',
   'Only the owner of the workspace can see the AI usage history.': 'Só o dono do workspace pode ver o histórico de uso de IA.',
   'View usage': 'Ver uso',
   'AI credits usage': 'Uso dos créditos de IA',
