@@ -2,7 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { callWitcher, type WitcherConfig } from "./witcher.ts";
 import {
+  aiInterviewBlock,
   BLOCKED_RECHECK_SECONDS,
+  BLOCKED_UNTIL_THE_TEAM_ASKS,
   buildCreateBody,
   checkSendable,
   companyLogoUrl,
@@ -135,12 +137,14 @@ async function sendRow(row: Row): Promise<"sent" | "blocked" | "dropped" | "retr
   if (flowError) throw flowError;
   if (!flow) { await admin!.from("ai_interviews").delete().eq("id", row.id).in("state", ["pending", "blocked"]); return "dropped"; }
 
-  const [{ data: workspace, error: workspaceError }, applications, premium] = await Promise.all([
+  const [{ data: workspace, error: workspaceError }, applications, premium, { data: aiStatus, error: aiStatusError }] = await Promise.all([
     admin!.from("workspaces").select("name").eq("id", row.workspace_id).maybeSingle(),
     applicationsOf(row),
     premiumActive(row.workspace_id),
+    admin!.rpc("ai_credit_status", { p_workspace_id: row.workspace_id }), // AI credits (plano-creditos-ia.md, phase 3)
   ]);
   if (workspaceError) throw workspaceError;
+  if (aiStatusError) throw aiStatusError;
   let company: Row | null = null;
   if (flow.company_id) {
     const { data, error } = await admin!.from("workspace_companies").select("name,logo_path,primary_color").eq("id", flow.company_id).maybeSingle();
@@ -155,14 +159,17 @@ async function sendRow(row: Row): Promise<"sent" | "blocked" | "dropped" | "retr
     stillInColumn: row.manual === true || applications.some((application) => application.status === "ai_interview"),
     companyName,
     language: flow.interview_language,
+    aiBlock: aiInterviewBlock(aiStatus),
   });
   if (!verdict.ok) {
     if (verdict.action === "drop") {
       await admin!.from("ai_interviews").delete().eq("id", row.id).in("state", ["pending", "blocked"]);
       return "dropped";
     }
-    // Checked again every minute while the card stays in the column: the interview goes out by itself once this is fixed.
-    await finishRow(row, { state: "blocked", blocked_reason: verdict.reason, send_at: inSeconds(BLOCKED_RECHECK_SECONDS), attempts: 0, last_error: null }, false);
+    // Checked again every minute while the card stays in the column: the interview goes out by itself once this is fixed. The exception is the AI credits
+    // (used up, or AI turned off): that one waits until the team clicks "Check again now" (owner decision), so a new month is not spent on forgotten candidates.
+    const waitsForTheTeam = (BLOCKED_UNTIL_THE_TEAM_ASKS as readonly string[]).includes(verdict.reason);
+    await finishRow(row, { state: "blocked", blocked_reason: verdict.reason, send_at: inSeconds(waitsForTheTeam ? 10 * 365 * 86400 : BLOCKED_RECHECK_SECONDS), attempts: 0, last_error: null }, false);
     return "blocked";
   }
 

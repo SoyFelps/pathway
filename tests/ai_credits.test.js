@@ -96,3 +96,67 @@ test('the AI interview enters the ledger from Witcher\'s signed notice: only wha
   assert.match(notice, /try \{[\s\S]*ai_record_witcher_usage[\s\S]*\} catch/, 'best effort');
   assert.match(notice, /p_workspace_id: row\.workspace_id/, 'the workspace comes from our own row, never from the notice');
 });
+
+// ------------------------------------------------------------------------------------------------ Phase 3: the limits apply
+const load = file => import(require('node:url').pathToFileURL(path.join(root, file)).href);
+
+test('an AI interview is blocked for credits or for the owner\'s switch, after the plan, and only those two wait for the team', async () => {
+  const logic = await load('supabase/functions/ai-interview-webhook/logic.ts');
+  assert.equal(read('supabase/functions/ai-interview/logic.ts'), read('supabase/functions/ai-interview-webhook/logic.ts'), 'the two copies are identical');
+  const ok = { canUse: { interviews: true }, settings: { aiEnabled: true, interviewsEnabled: true } };
+  assert.equal(logic.aiInterviewBlock(ok), null);
+  assert.equal(logic.aiInterviewBlock({ canUse: { interviews: false }, settings: { aiEnabled: true, interviewsEnabled: true } }), 'no_credits');
+  assert.equal(logic.aiInterviewBlock({ canUse: { interviews: false }, settings: { aiEnabled: false } }), 'ai_disabled');
+  assert.equal(logic.aiInterviewBlock({ canUse: { interviews: false }, settings: { aiEnabled: true, interviewsEnabled: false } }), 'ai_disabled');
+  assert.equal(logic.aiInterviewBlock(null), 'no_credits', 'an unreadable answer never lets an interview through');
+  const base = { questions: ['Tell us about yourself.'], premium: true, stillInColumn: true, companyName: 'Acme', language: 'en' };
+  assert.deepEqual(logic.checkSendable(base), { ok: true });
+  assert.deepEqual(logic.checkSendable({ ...base, aiBlock: 'no_credits' }), { ok: false, action: 'block', reason: 'no_credits' });
+  assert.deepEqual(logic.checkSendable({ ...base, premium: false, aiBlock: 'no_credits' }), { ok: false, action: 'block', reason: 'no_plan' }, 'no plan is told first');
+  assert.deepEqual(logic.checkSendable({ ...base, questions: [], aiBlock: 'ai_disabled' }), { ok: false, action: 'block', reason: 'no_questions' }, 'a job with no questions is told first');
+  assert.deepEqual(logic.checkSendable({ ...base, stillInColumn: false, aiBlock: 'no_credits' }), { ok: false, action: 'drop' }, 'a card that left the column is dropped');
+  assert.deepEqual([...logic.BLOCKED_UNTIL_THE_TEAM_ASKS].sort(), ['ai_disabled', 'no_credits']);
+});
+
+test('the worker holds a credit block until the team asks, and the migration accepts the two reasons', () => {
+  const hook = read('supabase/functions/ai-interview-webhook/index.ts');
+  assert.match(hook, /const waitsForTheTeam = \(BLOCKED_UNTIL_THE_TEAM_ASKS as readonly string\[\]\)\.includes\(verdict\.reason\);/);
+  assert.match(hook, /send_at: inSeconds\(waitsForTheTeam \? 10 \* 365 \* 86400 : BLOCKED_RECHECK_SECONDS\)/);
+  assert.match(hook, /admin!\.rpc\("ai_credit_status", \{ p_workspace_id: row\.workspace_id \}\)/);
+  assert.match(read('supabase/functions/ai-interview/index.ts'), /const block = await aiBlocked\(row\.workspace_id\);[\s\S]*ai_credits_exhausted/, 'a redone evaluation is refused too');
+  const limits = read('supabase/migrations/20261130160000_ai_credits_limits.sql');
+  assert.match(limits, /check \(blocked_reason in \('no_questions', 'no_plan', 'no_company_name', 'no_language', 'no_credits', 'ai_disabled'\)\)/);
+});
+
+test('ai-questions refuses before asking Gemini, with a code for each reason', () => {
+  const questions = read('supabase/functions/ai-questions/index.ts');
+  const refusal = questions.indexOf('ai_credits_exhausted');
+  assert.ok(refusal > 0 && refusal < questions.indexOf('createQuestion({'), 'refused first');
+  assert.match(questions, /aiStatus\?\.canUse\?\.questions !== true/);
+  assert.match(questions, /fail\(req, 403, "ai_disabled", "AI features are turned off for this workspace\."\)/);
+  assert.match(questions, /fail\(req, 402, "ai_credits_exhausted", "You have used all your AI credits for this period\."\)/);
+});
+
+test('meetings: no transcript starts without AI credits, one that started goes on, and only the team is told', () => {
+  const meetings = read('supabase/functions/meetings/index.ts');
+  assert.match(meetings, /const aiBlocked = transcription && !tr \? await transcriptionBlock\(ctx\.iv\.workspace_id\) : null;/, 'asked only while no transcript exists');
+  assert.match(meetings, /\.\.\.\(aiBlocked && role === "team" \? \{ aiBlocked \} : \{\}\)/, 'the candidate is never told');
+  assert.match(meetings, /if \(!tr && await transcriptionBlock\(ctx\.iv\.workspace_id\)\) return \{ error: fail\(req, 409, "This meeting is not transcribed\."\) \};/, 'no audio is accepted to start one');
+  const finalize = meetings.slice(meetings.indexOf('async function finalize('), meetings.indexOf('async function actionTick('));
+  assert.doesNotMatch(finalize, /transcriptionBlock/, 'the minutes of a meeting that started are always written');
+  assert.match(meetings, /catch \(error\) \{[\s\S]{0,200}return null;\s*\}\s*\}/, 'a failed check never stops a meeting');
+  const meeting = read('meeting.js');
+  assert.match(meeting, /view\.aiBlocked && view\.role === 'team'/);
+});
+
+test('the screens show the refusal in red, the new waiting texts, and the schedule switches turned off with the reason', () => {
+  const builder = read('builder.js');
+  assert.match(builder, /function showToast\(message, duration = 2400, kind\)/);
+  assert.match(builder, /code === 'ai_credits_exhausted' \|\| code === 'ai_disabled'[\s\S]{0,260}'error'\); return; \}/);
+  assert.match(builder, /no_credits: \['AI credits used up'/);
+  assert.match(builder, /ai_disabled: \['AI is turned off'/);
+  assert.match(builder, /summary\.canUse\.meetings !== false/);
+  assert.match(builder, /field\('iv-ai-transcript'\)\.disabled = true; field\('iv-ai-minutes'\)\.disabled = true;/);
+  assert.match(read('backend.js'), /client\.rpc\('get_ai_credit_summary'/);
+  assert.match(read('styles.css'), /\.toast\.is-error\{background:var\(--red-fill\)/);
+});

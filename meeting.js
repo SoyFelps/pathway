@@ -108,7 +108,10 @@
     document.getElementById('consent-back')?.addEventListener('click', () => renderConsent(false));
     document.getElementById('consent-refuse-yes')?.addEventListener('click', event => answer(false, event.currentTarget));
   }
-  const transcriptionNote = () => !view || !view.transcription || view.transcriptionEnded ? '' : '<p class="meeting-hint meeting-transcribed">' + (view.role === 'team' ? t('This meeting is transcribed. The transcription starts by itself when the candidate and someone of the team are in the room.') : t('This meeting is transcribed. Only the hiring team sees the transcript.')) + '</p>';
+  // AI credits (plano-creditos-ia.md, phase 3): only the hiring team is told why nothing is transcribed (credits used up, or AI turned off by the owner).
+  const aiBlockedNote = () => view && view.aiBlocked && view.role === 'team'
+    ? '<p class="meeting-hint meeting-transcribed is-ai-blocked">' + t('This meeting is not transcribed.') + ' ' + (view.aiBlocked === 'ai_disabled' ? t('AI features are turned off for this workspace.') : t('You have used all your AI credits for this period.')) + '</p>' : '';
+  const transcriptionNote = () => aiBlockedNote() || (!view || !view.transcription || view.transcriptionEnded ? '' : '<p class="meeting-hint meeting-transcribed">' + (view.role === 'team' ? t('This meeting is transcribed. The transcription starts by itself when the candidate and someone of the team are in the room.') : t('This meeting is transcribed. Only the hiring team sees the transcript.')) + '</p>');
 
   // ---- Lobby: name, camera preview, devices ----------------------------------------------------------------------------
   function deviceMessage(error) {

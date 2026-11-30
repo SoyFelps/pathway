@@ -1505,3 +1505,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .iv-minutes-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .iv-minutes-head h4{margin:0}
 .iv-minutes .iv-minutes-ai{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12px;font-style:italic;color:var(--text-subtle)}
+
+/* AI credits (phase 3): a refusal shows in red, and the reason sits under the switches that were turned off */
+.toast.is-error{background:var(--red-fill);color:var(--on-fill)}
+.iv-ai.is-ai-blocked .team-permission-hint,.meeting-hint.is-ai-blocked{color:var(--red-hover)}

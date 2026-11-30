@@ -82,6 +82,15 @@ Deno.serve(async (req: Request) => {
   try {
     if (!(await mayEditJobs(authData.user.id, workspaceId))) return fail(req, 403, "forbidden", "You are not allowed to edit jobs in this workspace.");
     if (!(await premiumActive(workspaceId))) return fail(req, 403, "premium_required", "Writing questions with AI needs a paid plan.");
+    // AI credits (plano-creditos-ia.md, phase 3): the owner may have turned writing questions off, or the period's credits may be used up. Nothing is asked of Gemini then.
+    const { data: aiStatus, error: aiStatusError } = await admin.rpc("ai_credit_status", { p_workspace_id: workspaceId });
+    if (aiStatusError) throw aiStatusError;
+    if (aiStatus?.canUse?.questions !== true) {
+      const off = aiStatus?.settings?.aiEnabled === false || aiStatus?.settings?.questionsEnabled === false;
+      return off
+        ? fail(req, 403, "ai_disabled", "AI features are turned off for this workspace.")
+        : fail(req, 402, "ai_credits_exhausted", "You have used all your AI credits for this period.");
+    }
     // AI credits (plano-creditos-ia.md, phase 1): every Gemini answer of this request goes to the usage ledger (tokens and cost, never the job text).
     // Best effort and AFTER the work: the person gets the question even if the ledger cannot be written.
     const reports: UsageReport[] = [];

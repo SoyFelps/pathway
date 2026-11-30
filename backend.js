@@ -152,6 +152,13 @@
     return { interview: payload.interview ? { id: payload.interview.id, flowId: payload.interview.flowId, email: payload.interview.email, state: payload.interview.state, blockedReason: payload.interview.blockedReason || null, sendAt: payload.interview.sendAt, impression: payload.interview.impression || null, evaluationReady: Boolean(payload.interview.evaluationReady), completedAt: payload.interview.completedAt || null, createdAt: payload.interview.createdAt || null, cancelReason: payload.interview.cancelReason || null } : null, live: payload.live || null, liveError: payload.liveError || '', locked: Boolean(payload.locked) };
   }
   const aiInterviewAction = (action, aiInterviewId) => callAiInterview({ action, aiInterviewId });
+  // AI credits (plano-creditos-ia.md): what any member of the workspace may read: the limit, what was used, the owner's switches and what may be used now. Numbers only.
+  async function getAiCreditSummary(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.rpc('get_ai_credit_summary', { p_workspace_id: workspaceId || currentWorkspaceId });
+    if (error) throw translatedError(error);
+    return data || null;
+  }
   // Bell notices for finished interviews (one per interview and person; each person marks it seen on their own).
   async function listAiInterviewNotices(workspaceId) {
     await requireSession();
@@ -1358,6 +1365,7 @@
     getAiInterviewStatus,
     aiInterviewAction,
     listAiInterviewNotices,
+    getAiCreditSummary,
     markAiInterviewNoticeSeen,
     acceptTeamInvitation,
     acceptPendingTeamInvitation,

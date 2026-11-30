@@ -143,6 +143,21 @@ async function newTeamLink(roomId: string): Promise<string> {
 
 const transcriptionOn = (ctx: Context) => ctx.iv.transcription_enabled === true && ctx.iv.kind === "online";
 
+/** AI credits (plano-creditos-ia.md, phase 3): why a transcript may not START now (the owner turned meetings off, or the period's credits are used up), or null.
+    A transcript that already started goes on to the end whatever happens (owner decision), so this is only asked while none exists. If the check itself fails
+    the meeting is never stopped for it. */
+async function transcriptionBlock(workspaceId: string): Promise<"ai_disabled" | "no_credits" | null> {
+  try {
+    const { data, error } = await admin!.rpc("ai_credit_status", { p_workspace_id: workspaceId });
+    if (error) throw error;
+    if (data?.canUse?.meetings === true) return null;
+    return data?.settings?.aiEnabled === false || data?.settings?.meetingsEnabled === false ? "ai_disabled" : "no_credits";
+  } catch (error) {
+    console.error("meetings: AI credits not checked", error instanceof Error ? error.message : "unknown error");
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 /** A signed-in team member makes the room of an interview (one per interview) from the "Generate Nellio link" button of the schedule window.
     A room has two links: the CANDIDATE link (goes in the field, so in the candidate's e-mails) and the TEAM link (internal e-mails and "Join
@@ -203,14 +218,18 @@ async function actionJoin(req: Request, body: Record<string, unknown>) {
   // The candidate who refused the transcription does not enter (the interview became "Denied the interview").
   if (role === "candidate" && ctx.iv.transcription_refused_at && status !== "cancelled") status = "refused";
   const window = ctx.iv.starts_at ? roomWindow(new Date(ctx.iv.starts_at)) : null;
-  const transcription = transcriptionOn(ctx);
+  let transcription = transcriptionOn(ctx);
   const tr = transcription ? await transcriptRow(ctx.iv.id) : null;
+  // Without AI credits (or with meetings turned off) a transcript does not start: no consent is asked and nothing is recorded. The team is told why.
+  const aiBlocked = transcription && !tr ? await transcriptionBlock(ctx.iv.workspace_id) : null;
+  if (aiBlocked) transcription = false;
   const consentNeeded = role === "candidate" && transcription && !ctx.iv.transcription_consent_at;
   const view: Row = {
     status, language: ctx.language, jobTitle: ctx.jobTitle, companyName: ctx.companyName,
     startsAt: ctx.iv.starts_at, timeZone: ctx.iv.time_zone, durationMinutes: ctx.iv.duration_minutes,
     opensAt: window?.opensAt.toISOString() || null, closesAt: window?.closesAt.toISOString() || null, maxPeople: MAX_PEOPLE,
     role, transcription, transcriptionEnded: Boolean(tr?.ended_at), consentNeeded,
+    ...(aiBlocked && role === "team" ? { aiBlocked } : {}),
   };
   if (status === "open" && body.enter === true && !consentNeeded) {
     // The first person who enters marks the room as opened: from then on the interview can no longer be edited or cancelled (owner decision, 2026-11-24).
@@ -277,6 +296,7 @@ async function audioSender(req: Request, secret: unknown) {
   if (!transcriptionOn(ctx)) return { error: fail(req, 409, "This meeting is not transcribed.") };
   const tr = await transcriptRow(ctx.iv.id);
   if (tr?.ended_at) return { error: fail(req, 409, "The transcription of this meeting was ended.") };
+  if (!tr && await transcriptionBlock(ctx.iv.workspace_id)) return { error: fail(req, 409, "This meeting is not transcribed.") };
   if (role === "candidate" && !ctx.iv.transcription_consent_at) return { error: fail(req, 403, "Accept the transcription to join the meeting.") };
   return { ctx, role };
 }

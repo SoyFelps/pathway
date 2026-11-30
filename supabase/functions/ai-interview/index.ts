@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { callWitcher, type WitcherConfig } from "./witcher.ts";
-import { updateFromWitcher, witcherErrorMessage } from "./logic.ts";
+import { aiInterviewBlock, updateFromWitcher, witcherErrorMessage } from "./logic.ts";
 
 // What the signed-in reviewer does with an AI interview: look at it (live from Witcher), re-send the e-mail, cancel the
 // invitation, invite again after a cancelled one, redo an evaluation the AI could not write, or retry a failed send. The browser never talks to Witcher and
@@ -79,6 +79,14 @@ async function visibleRow(userClient: SupabaseClient, body: Record<string, unkno
   if (error) throw error;
   return data;
 }
+
+/** AI credits (plano-creditos-ia.md, phase 3): why an AI interview may not use AI now (the owner turned it off, or the period's credits are used up), or null. */
+async function aiBlocked(workspaceId: string): Promise<"ai_disabled" | "no_credits" | null> {
+  const { data, error } = await admin!.rpc("ai_credit_status", { p_workspace_id: workspaceId });
+  if (error) throw error;
+  return aiInterviewBlock(data);
+}
+const aiBlockedMessage = (reason: "ai_disabled" | "no_credits") => reason === "ai_disabled" ? "AI features are turned off for this workspace." : "You have used all your AI credits for this period.";
 
 async function premiumActive(workspaceId: string): Promise<boolean> {
   const { data, error } = await admin!.from("workspace_subscriptions").select("status,current_period_end").eq("workspace_id", workspaceId).maybeSingle();
@@ -174,6 +182,8 @@ async function actionReevaluate(req: Request, userClient: SupabaseClient, body: 
   if (!row) return fail(req, 404, "The interview was not found.");
   if (row.state !== "completed" || !row.witcher_interview_id) return fail(req, 409, witcherErrorMessage("not_reevaluable"));
   if (!(await premiumActive(row.workspace_id))) return fail(req, 402, "Redoing an evaluation needs an active plan.");
+  const block = await aiBlocked(row.workspace_id); // a redone evaluation uses AI
+  if (block) return fail(req, 402, aiBlockedMessage(block), { code: block === "ai_disabled" ? "ai_disabled" : "ai_credits_exhausted" });
   const result = await callWitcher(witcher, "reevaluate", { externalId: row.id });
   if (!result.ok) return fail(req, result.status === 409 ? 409 : 502, witcherErrorMessage(result.json.error), { code: result.json.error ?? null });
   return response(req, 202, { ok: true, reevaluating: true });

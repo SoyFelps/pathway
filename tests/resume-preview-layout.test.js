@@ -73,7 +73,7 @@ test('moving a candidate that no longer exists tells the person to press Refresh
   assert.ok(move.includes('before.forEach((state, member) => { member.status = state.status; member.board_position = state.position; });'), 'the card goes back to where it was (stage and place)');
   assert.equal(/renderApplicants\(\)|listApplicants\(/.test(move), false, 'no automatic reload of the board');
   assert.ok(move.includes("else showToast(t('Could not update applicant stage: {reason}'"), 'other failures keep the generic message');
-  assert.ok(builder.includes('function showToast(message, duration = 2400)'), 'a message that asks for an action stays longer on screen');
+  assert.ok(builder.includes('function showToast(message, duration = 2400, kind)'), 'a message that asks for an action stays longer on screen');
 });
 
 test('on phones: Preview resume works again after closing the AI interview, and the AI Close button is easy to tap', () => {

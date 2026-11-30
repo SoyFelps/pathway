@@ -185,8 +185,9 @@
     } catch (_) { /* Navigation still works without URL persistence. */ }
   }
   function cssToken(name, fallback) { return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim() || fallback; }
-  function showToast(message, duration = 2400) {
-    toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer);
+  // `kind` 'error' paints the message red (used when something was refused, e.g. no AI credits left).
+  function showToast(message, duration = 2400, kind) {
+    toast.textContent = message; toast.classList.toggle('is-error', kind === 'error'); toast.classList.add('show'); clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
   }
   // Undo for a deleted step. It is offered ONLY right after the deletion: any other action (a click on something else, a key, adding or moving a step,
@@ -685,6 +686,17 @@
       field('iv-nellio-remove').addEventListener('click', () => { field('iv-link').value = ''; showNellio(); field('iv-link').focus(); });
       // the minutes are written from the transcript: no transcription, no minutes
       field('iv-ai-transcript').addEventListener('change', () => { const on = field('iv-ai-transcript').checked; field('iv-ai-minutes').disabled = !on; if (!on) field('iv-ai-minutes').checked = false; });
+      // AI credits (plano-creditos-ia.md, phase 3): with the credits used up, or AI turned off by the owner, both switches start OFF and cannot be turned on, with the reason
+      // under them. The database does the same whatever this window sends, so a slow answer here cannot let a switch through.
+      if (B.getAiCreditSummary) B.getAiCreditSummary(row.workspaceId).then(summary => {
+        if (!summary || !summary.canUse || summary.canUse.meetings !== false || !form.isConnected) return;
+        const off = summary.settings && (summary.settings.aiEnabled === false || summary.settings.meetingsEnabled === false);
+        field('iv-ai-transcript').checked = false; field('iv-ai-minutes').checked = false;
+        field('iv-ai-transcript').disabled = true; field('iv-ai-minutes').disabled = true;
+        field('iv-ai').classList.add('is-ai-blocked');
+        const hint = field('iv-ai').querySelector('.team-permission-hint');
+        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : t('You have used all your AI credits for this period.') + ' ' + t('Transcription and minutes are off.');
+      }).catch(() => {});
       nellio.addEventListener('click', async () => {
         error.hidden = true;
         nellio.disabled = true; nellio.textContent = t('Generating…');
@@ -1100,7 +1112,9 @@
     no_questions: ['Add interview questions', 'This job has no AI interview questions yet. Add them in the job details (first step); the interview goes out by itself once they are there.'],
     no_plan: ['Plan needed', 'AI interviews need a paid plan. The interview goes out by itself once the workspace has an active plan.'],
     no_company_name: ['Company name missing', 'The company needs a name before the interview can be sent.'],
-    no_language: ['Choose the interview language', 'Choose the language of this job in the job details (first step). The interview goes out by itself once it is set.']
+    no_language: ['Choose the interview language', 'Choose the language of this job in the job details (first step). The interview goes out by itself once it is set.'],
+    no_credits: ['AI credits used up', 'This workspace has used all its AI credits for this period, so the AI interview was not sent. Once credits are available again, use "Check again now" to send it.'],
+    ai_disabled: ['AI is turned off', 'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.']
   };
   // [label, tone] of the small tag on a candidate's card
   function aiInterviewTag(row) {
@@ -1403,6 +1417,7 @@
           else if (!result || !result.generated) showToast(t('We couldn’t generate a question from the job description. Add more detail about the role and try again.'), 6500);
         } catch (error) {
           const code = error && error.code;
+          if (code === 'ai_credits_exhausted' || code === 'ai_disabled') { showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : t('You have used all your AI credits for this period.'), 6000, 'error'); return; }
           showToast(code === 'premium_required' ? t('Writing questions with AI needs a paid plan.') : code === 'forbidden' ? t('You are not allowed to edit jobs in this workspace.') : code === 'signed_out' ? t('Your session expired. Sign in again.') : t('AI is unavailable right now. Try again in a moment.'), 5000);
         } finally {
           if (button.isConnected) { button.disabled = false; button.classList.remove('is-working'); button.removeAttribute('aria-busy'); }

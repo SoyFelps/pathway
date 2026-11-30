@@ -59,7 +59,7 @@ test('the migration adds the language of the interview and the new blocked reaso
 test('the webhook function sends the language of the job and the job editor shows and saves it', async () => {
   const hook = read('supabase/functions/ai-interview-webhook/index.ts').split('\r\n').join('\n');
   assert.ok(hook.includes('"id,job_title,interview_questions,interview_language,company_id,workspace_id"'));
-  assert.ok(hook.includes('language: flow.interview_language,\n  });'), 'checkSendable gets the language');
+  assert.ok(hook.includes('language: flow.interview_language,\n    aiBlock: aiInterviewBlock(aiStatus),\n  });'), 'checkSendable gets the language (and the AI credits state)');
   assert.ok(hook.includes('language: flow.interview_language,\n    }));'), 'create sends it');
   const { INTERVIEW_LANGUAGES, isInterviewLanguage } = await load('supabase/functions/ai-interview-webhook/logic.ts');
   assert.deepEqual([...INTERVIEW_LANGUAGES], ['en', 'pt', 'es']);

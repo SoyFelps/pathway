@@ -22,7 +22,20 @@ export function deletionRetryDelaySeconds(attempts: number): number {
   return Math.min(3600, 60 * 2 ** Math.min(Math.max(attempts, 1) - 1, 6));
 }
 
-export type BlockReason = "no_questions" | "no_plan" | "no_company_name" | "no_language";
+export type BlockReason = "no_questions" | "no_plan" | "no_company_name" | "no_language" | "no_credits" | "ai_disabled";
+
+/** Why AI may not be used now (AI credits, plano-creditos-ia.md phase 3): the owner turned it off, or the period's credits are used up. */
+export type AiBlockReason = "ai_disabled" | "no_credits";
+
+/** From the answer of the database function ai_credit_status: why an AI interview may not START now, or null when it may. */
+export function aiInterviewBlock(status: unknown): AiBlockReason | null {
+  const s = (status && typeof status === "object" ? status : {}) as { canUse?: { interviews?: unknown }; settings?: { aiEnabled?: unknown; interviewsEnabled?: unknown } };
+  if (s.canUse?.interviews === true) return null;
+  return s.settings?.aiEnabled === false || s.settings?.interviewsEnabled === false ? "ai_disabled" : "no_credits";
+}
+
+/** An interview blocked for one of these waits for the team to click "Check again now": it is NOT sent again by itself when credits come back. */
+export const BLOCKED_UNTIL_THE_TEAM_ASKS: readonly BlockReason[] = ["no_credits", "ai_disabled"];
 
 /** The languages an AI interview can be held in (Witcher supports exactly these). */
 export const INTERVIEW_LANGUAGES = ["en", "pt", "es"] as const;
@@ -35,11 +48,12 @@ export type SendVerdict = { ok: true } | { ok: false; action: "drop" } | { ok: f
  * dropped), the job needs its questions, the workspace needs an active Premium plan, and the job needs a language (the one of the job
  * description, detected or chosen in the job editor): nothing is sent in a language nobody decided.
  */
-export function checkSendable(input: { questions: unknown; premium: boolean; stillInColumn: boolean; companyName: string; language: unknown }): SendVerdict {
+export function checkSendable(input: { questions: unknown; premium: boolean; stillInColumn: boolean; companyName: string; language: unknown; aiBlock?: AiBlockReason | null }): SendVerdict {
   if (!input.stillInColumn) return { ok: false, action: "drop" };
   const questions = cleanQuestions(input.questions);
   if (questions.length === 0) return { ok: false, action: "block", reason: "no_questions" };
   if (!input.premium) return { ok: false, action: "block", reason: "no_plan" };
+  if (input.aiBlock) return { ok: false, action: "block", reason: input.aiBlock };
   if (!input.companyName.trim()) return { ok: false, action: "block", reason: "no_company_name" };
   if (!isInterviewLanguage(input.language)) return { ok: false, action: "block", reason: "no_language" };
   return { ok: true };
