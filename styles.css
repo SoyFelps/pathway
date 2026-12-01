@@ -1536,3 +1536,19 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-credits-usage-link{margin-top:16px}.ai-usage-wrap{max-height:55vh;overflow:auto}.ai-usage-table th,.ai-usage-table td{text-align:left}.ai-usage-table th:last-child,.ai-usage-table td:last-child{text-align:right}.ai-usage-table thead th{position:sticky;top:0;background:var(--surface)}
 /* the key word of an AI interview block text (for example "reserved"): bold, in the primary colour */
 .ai-key-word{color:var(--green);font-weight:700}
+/* Desktop header: the workspace selector and the plan tag sit next to the logo; the bell and the user menu stay on the right.
+   .top-actions stops being a box (display:contents), so its children join the header row and are placed with "order". Phones keep the old layout. */
+@media(min-width:761px){
+  .topbar > .top-actions:has(.ws-switch){display:contents}
+  .topbar > .brand{order:0;flex:none;width:calc(220px - clamp(20px,4vw,54px) + 16px)}
+  .topbar > .top-actions .ws-switch{order:1;margin-left:0}
+  .topbar > .top-actions .status-pill,.topbar > .top-actions #upgrade-to-publish{order:2;margin-left:10px}
+  .topbar > .top-actions .notif{order:3;margin-left:auto}
+  .topbar > .top-actions .user-menu{order:4;margin-left:10px}
+}
+@media(min-width:761px) and (max-width:1100px){.topbar > .brand{width:calc(188px - clamp(20px,4vw,54px) + 16px)}}
+/* "+" of New workspace: drawn with two bars so it is exactly centered (the "+" letter sits low in the font) */
+.ws-new-plus{position:relative;font-size:0;color:inherit}
+.ws-new-plus::before,.ws-new-plus::after{content:"";position:absolute;left:50%;top:50%;background:currentColor;border-radius:1px;transform:translate(-50%,-50%)}
+.ws-new-plus::before{width:10px;height:1.6px}
+.ws-new-plus::after{width:1.6px;height:10px}
