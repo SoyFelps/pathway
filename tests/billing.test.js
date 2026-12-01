@@ -253,7 +253,7 @@ test('Stripe server secrets and live configuration requirements are documented w
   assert.match(todo, /STRIPE_PRICE_ID/);
   assert.match(todo, /STRIPE_WEBHOOK_SECRET/);
   assert.match(todo, /price_1UKFrzLxHJwAlJp9n6W70f8k/);
-  assert.match(config, /pk_test_51UK1fJLxHJwAlJp9/);
+  assert.match(config, /pk_test_51UgYwrGiyylY26Gg/);
   assert.doesNotMatch(config, /sk_(?:test|live)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+/);
 });
 
