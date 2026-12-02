@@ -3676,6 +3676,7 @@
   async function refreshAiExtra() {
     try { const summary = await window.PathwayBackend.getAiCreditSummary(workspace.id); aiExtraSeen = (summary && summary.extra) || null; } catch (_) { /* keeps the last one */ }
   }
+  let aiMoreOpen = false; // the owner's "More options" fold of the credits card; kept while the card is redrawn
   function aiCreditsHtml(summary, owner) {
     const percent = Math.max(0, Math.min(100, Number(summary.percent) || 0));
     const reservedPercent = Math.max(0, Math.min(100 - percent, Number(summary.reservedPercent) || 0));
@@ -3741,7 +3742,7 @@
     return icon + '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
       + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
-      + reservedNote + note + extraLine + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button></div>' : '') + payg + switches;
+      + reservedNote + note + extraLine + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button><button class="ai-more-toggle" type="button" data-ai-more aria-expanded="' + aiMoreOpen + '">' + t('More options') + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="ai-more-panel" data-ai-more-panel' + (aiMoreOpen ? '' : ' hidden') + '>' + payg + switches + '</div>' : payg + switches);
   }
   // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.
   const AI_USAGE_KIND = { question: 'Interview question written with AI', interview: 'AI interview', meeting_transcript: 'Meeting transcription', meeting_minutes: 'Meeting minutes' };
@@ -3800,6 +3801,11 @@
         payCard.innerHTML = '<div class="plan-section-heading"><div class="eyebrow">' + t('Extra usage') + '</div><h2>' + t('Payment needed') + '</h2><p>' + t('An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.') + '</p></div><button class="btn btn-primary" type="button" data-extra-pay>' + t('Pay now') + '</button>';
       } else if (payCard) { payCard.remove(); payCard = null; }
       card.querySelector('[data-ai-usage]')?.addEventListener('click', openAiUsage);
+      card.querySelector('[data-ai-more]')?.addEventListener('click', event => {
+        aiMoreOpen = !aiMoreOpen;
+        event.currentTarget.setAttribute('aria-expanded', String(aiMoreOpen));
+        card.querySelector('[data-ai-more-panel]').hidden = !aiMoreOpen;
+      });
       card.querySelectorAll('[data-ai-setting]').forEach(input => input.addEventListener('change', async () => {
         const patch = { [input.dataset.aiSetting]: input.checked };
         card.querySelectorAll('[data-ai-setting]').forEach(item => { item.disabled = true; });
