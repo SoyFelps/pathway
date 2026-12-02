@@ -1565,3 +1565,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-extra-form label{font-size:13px;font-weight:600;color:var(--text-body)}
 .ai-extra-form .field-help{margin:0}
 .ai-extra-form .text-input{width:160px;max-width:100%}
+.ai-credits-note.is-extra{color:var(--green);font-weight:600}

@@ -1953,7 +1953,7 @@
   'Extra usage: {used}': 'Uso extra: {used}',
   'Extra usage': 'Uso extra',
   'Charged so far: {charged}. Not charged yet: {owed}.': 'Cobrado hasta ahora: {charged}. Aún sin cobrar: {owed}.',
-  'Extra AI usage is on for this workspace.': 'El uso extra de IA está activado en este espacio de trabajo.',
+  'Extra AI usage is on for this workspace, without limit.': 'El uso extra de IA está activado en este espacio de trabajo, sin límite.',
   'Pay as you go': 'Pago por uso',
   'Keep using AI after your plan credits are used. Extra usage costs {price} per 1 million credits and is charged separately from your plan.': 'Sigue usando la IA cuando se agoten los créditos del plan. El uso extra cuesta {price} por 1 millón de créditos y se cobra aparte del plan.',
   'Allow extra AI usage': 'Permitir uso extra de IA',

@@ -3700,8 +3700,9 @@
     // the extra, in dollars (owner only: members only learn that it is on)
     const pricePerMillion = Number(extra.pricePerMillionCents) || 1000;
     let extraLine = '';
-    if (extraOn && owner) {
-      // The extra is shown in CREDITS, like the plan bar (what the person is buying and what every use takes off); the dollars stay in a quieter line below.
+    if (extraOn) {
+      // The extra is shown in CREDITS, like the plan bar (what the person is buying and what every use takes off). Everybody on the team sees the credits and the
+      // bar; only the owner also sees the dollars (a quieter line below). Without a limit there is no bar: the team is told so, plainly.
       const capCents = !extra.noCap && extra.capUsd != null ? Math.round(Number(extra.capUsd) * 100) : 0;
       const usedCents = Number(extra.usedCents) || 0;
       const usedCredits = Number(extra.usedCredits) || 0;
@@ -3709,12 +3710,11 @@
       const extraPercent = capCredits ? Math.max(usedCredits > 0 ? 1 : 0, Math.min(100, Math.floor(usedCredits * 100 / capCredits))) : 0;
       const dollars = capCents ? t('{used} of {limit}', { used: aiMoney(usedCents), limit: aiMoney(capCents) }) : aiMoney(usedCents);
       const charged = Number(extra.chargedCents) > 0 || Number(extra.owedCents) > 0 ? ' · ' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra.chargedCents), owed: aiMoney(extra.owedCents) }) : '';
+      const extraNote = owner ? '<p class="ai-credits-note">' + esc(dollars + charged) + '</p>' : (capCredits ? '' : '<p class="ai-credits-note is-extra" role="status">' + t('Extra AI usage is on for this workspace, without limit.') + '</p>');
       extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><strong>' + (capCredits ? t('Extra usage: {used} of {limit}', { used: aiCreditsNumber(usedCredits), limit: aiCreditsNumber(capCredits) }) : t('Extra usage: {used}', { used: aiCreditsNumber(usedCredits) })) + '</strong>' + (capCredits ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
         + (capCredits ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span></div>' : '')
-        + '<p class="ai-credits-note">' + esc(dollars + charged) + '</p>'
+        + extraNote
         + '</div>';
-    } else if (extraOn) {
-      extraLine = '<p class="ai-credits-note">' + t('Extra AI usage is on for this workspace.') + '</p>';
     }
     // Pay as you go (owner): the switch is always there. Turning it ON opens a window to choose the limit (or no limit); turning it OFF opens a window that
     // explains the consequences. When it is on, one quiet line shows the limit with a small Change button.
@@ -3732,7 +3732,7 @@
     const icon = '<span class="ai-credits-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 6.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9 1.9-5.1z"/><path d="M19 3v4M17 5h4" fill="none"/></svg></span>';
     return icon + '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
-      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
+      + '<div class="ai-credits-bar' + (full ? (extraOn && !extra.block ? ' is-warn' : ' is-full') : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
       + reservedNote + note + extraLine + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button></div>' : '') + payg + switches;
   }
   // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.
