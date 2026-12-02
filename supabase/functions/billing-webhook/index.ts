@@ -153,7 +153,19 @@ Deno.serve(async (req: Request) => {
       const details = parent.subscription_details && typeof parent.subscription_details === "object"
         ? parent.subscription_details as Record<string, unknown> : {};
       const subscriptionId = objectId(invoice.subscription) || objectId(details.subscription);
-      if (subscriptionId) {
+      const invoiceMetadata = invoice.metadata && typeof invoice.metadata === "object" ? invoice.metadata as Record<string, unknown> : {};
+      if (invoiceMetadata.purpose === "ai_extra") {
+        // The pay-as-you-go extra (AI credits, phase 6) has its own invoice: it only settles that charge, it never touches the subscription.
+        const invoiceId = typeof invoice.id === "string" ? invoice.id : "";
+        if (invoiceId) {
+          const paid = event.type === "invoice.paid";
+          const { error: extraError } = await admin.rpc("ai_extra_set_status", {
+            p_charge_id: null, p_invoice_id: invoiceId, p_status: paid ? "paid" : "failed", p_stripe_invoice_id: null,
+            p_failure: paid ? null : "The card was declined or the payment failed.",
+          });
+          if (extraError) throw extraError;
+        }
+      } else if (subscriptionId) {
         const subscription = await stripe.subscriptions.retrieve(subscriptionId) as unknown as SubscriptionSnapshot;
         const workspaceId = subscription.metadata?.workspace_id || await workspaceForCustomer(objectId(subscription.customer));
         if (workspaceId) await syncSubscription(subscription, workspaceId);

@@ -181,7 +181,7 @@ Deno.serve(async (req: Request) => {
   } catch {
     return fail(req, 400, "The request body must be valid JSON.");
   }
-  if (action !== "checkout" && action !== "cancelSubscription" && action !== "resumeSubscription" && action !== "createPaymentMethodUpdateSession" && action !== "getPaymentMethodSummary" && action !== "syncPaymentMethodFromCustomer" && action !== "listPaymentHistory" && action !== "changePlan" && action !== "scheduleDowngrade" && action !== "cancelDowngrade" && action !== "resolveCompanyLimit" && action !== "deleteWorkspace") return fail(req, 400, "This billing action is not supported.");
+  if (action !== "checkout" && action !== "cancelSubscription" && action !== "resumeSubscription" && action !== "createPaymentMethodUpdateSession" && action !== "getPaymentMethodSummary" && action !== "syncPaymentMethodFromCustomer" && action !== "listPaymentHistory" && action !== "changePlan" && action !== "scheduleDowngrade" && action !== "cancelDowngrade" && action !== "resolveCompanyLimit" && action !== "payExtraCharge" && action !== "deleteWorkspace") return fail(req, 400, "This billing action is not supported.");
 
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] || "";
   if (!bearer) return fail(req, 401, "Sign in to manage your subscription.");
@@ -641,6 +641,41 @@ Deno.serve(async (req: Request) => {
     const { error: cancelError } = await admin.from("workspace_plan_changes").update({ status: "cancelled", finished_at: new Date().toISOString() }).eq("id", pending.id);
     if (cancelError) return fail(req, 503, "The scheduled change could not be cancelled. Try again.");
     return response(req, 200, { cancelled: true });
+  }
+
+  // Pay as you go (AI credits, phase 6): the owner pays the extra charges that failed, with the card the subscription uses now (after updating it).
+  // A charge that failed before an invoice existed is given back to the billing job (ai-extra-billing), which creates the invoice.
+  if (action === "payExtraCharge") {
+    const { data: failedCharges, error: failedError } = await admin.from("ai_extra_charges").select("id,stripe_invoice_id")
+      .eq("workspace_id", workspace.id).eq("status", "failed").order("id").limit(5);
+    if (failedError) return fail(req, 503, "The charges could not be loaded. Try again.");
+    if (!failedCharges || !failedCharges.length) return fail(req, 409, "No failed extra charge was found for this workspace.");
+    const { data: sub } = await admin.from("workspace_subscriptions").select("stripe_customer_id,stripe_subscription_id").eq("workspace_id", workspace.id).maybeSingle();
+    let paymentMethod: string | null = null;
+    try {
+      if (sub?.stripe_subscription_id) paymentMethod = stripeObjectId((await stripe.subscriptions.retrieve(sub.stripe_subscription_id)).default_payment_method);
+    } catch (error) { console.error("Extra charge: subscription not read", error); }
+    let paid = 0, stillFailed = 0, retry = 0;
+    for (const item of failedCharges) {
+      try {
+        if (!item.stripe_invoice_id) {
+          await admin.rpc("ai_extra_set_status", { p_charge_id: item.id, p_invoice_id: null, p_status: "pending", p_stripe_invoice_id: null, p_failure: null });
+          retry++;
+          continue;
+        }
+        const invoice = await stripe.invoices.retrieve(item.stripe_invoice_id);
+        if (invoice.status === "paid") { await admin.rpc("ai_extra_set_status", { p_charge_id: item.id, p_invoice_id: null, p_status: "paid", p_stripe_invoice_id: null, p_failure: null }); paid++; continue; }
+        if (invoice.status !== "open") { stillFailed++; continue; }
+        const result = await stripe.invoices.pay(item.stripe_invoice_id, paymentMethod ? { payment_method: paymentMethod } : {});
+        if (result.status === "paid") { await admin.rpc("ai_extra_set_status", { p_charge_id: item.id, p_invoice_id: null, p_status: "paid", p_stripe_invoice_id: null, p_failure: null }); paid++; }
+        else stillFailed++;
+      } catch (error) {
+        console.error("Extra charge payment failed", error instanceof Error ? error.message : "unknown error");
+        await admin.rpc("ai_extra_set_status", { p_charge_id: item.id, p_invoice_id: null, p_status: "failed", p_stripe_invoice_id: null, p_failure: "The card was declined or the payment failed." });
+        stillFailed++;
+      }
+    }
+    return response(req, 200, { paid, failed: stillFailed, retry });
   }
 
   // A workspace that is on Business but still holds more than one company (for example it subscribed to Business again after a lapse) must
