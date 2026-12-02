@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildAlertEmail } from "./email.ts";
+import { buildExtraEmail } from "./extra-email.ts";
 
 // AI credits, phase 4 (plano-creditos-ia.md): tells the OWNER of a workspace by e-mail, once per period, when the period's AI credits reach 80%.
 // A database job wakes this function every 10 minutes, only when a period is due (ai_credit_alerts_tick). JWT is OFF: the function does nothing a caller
@@ -58,7 +59,26 @@ Deno.serve(async (req: Request) => {
         await admin.rpc("ai_credit_alert_release", { p_workspace_id: item.workspace_id, p_period_start: item.period_start }); // tried again at the next tick
       }
     }
-    return reply(200, { due: Array.isArray(due) ? due.length : 0, sent, failed });
+    // Pay as you go (phase 6): started, 80% and 100% of the limit, and a failed charge. Same rule: claim first, send, give it back if the e-mail fails.
+    const { data: extraDue, error: extraError } = await admin.rpc("ai_extra_alerts_due", { p_limit: 20 });
+    if (extraError) throw extraError;
+    let extraSent = 0, extraFailed = 0;
+    for (const item of Array.isArray(extraDue) ? extraDue : []) {
+      const { data: claimed, error: claimError } = await admin.rpc("ai_extra_alert_claim", { p_workspace_id: item.workspace_id, p_period_start: item.period_start, p_kind: item.kind, p_ref: item.ref });
+      if (claimError || claimed !== true) continue;
+      const ok = item.owner_email
+        ? await sendMail(item.owner_email, buildExtraEmail({
+          kind: item.kind, workspaceName: item.workspace_name, usedCents: item.used_cents, capUsd: item.cap_usd == null ? null : Number(item.cap_usd), amountCents: item.amount_cents,
+          priceCents: item.price_cents, periodEnd: item.period_end, language: item.owner_language, appUrl: APP_URL,
+        }))
+        : false;
+      if (ok) extraSent++;
+      else {
+        extraFailed++;
+        await admin.rpc("ai_extra_alert_release", { p_workspace_id: item.workspace_id, p_period_start: item.period_start, p_kind: item.kind, p_ref: item.ref });
+      }
+    }
+    return reply(200, { due: Array.isArray(due) ? due.length : 0, sent, failed, extraDue: Array.isArray(extraDue) ? extraDue.length : 0, extraSent, extraFailed });
   } catch (error) {
     console.error("ai-credit-alerts error:", error instanceof Error ? error.message : "unknown error");
     return reply(500, { error: "server_error" });

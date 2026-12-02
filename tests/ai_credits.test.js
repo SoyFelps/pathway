@@ -280,3 +280,30 @@ test('usage history keeps the job NAME after the job is deleted: a short snapsho
   assert.doesNotMatch(m, /candidate_name\s+text|add column[^;]*candidate/i, 'the candidate name is never copied into the ledger');
   assert.equal((m.match(/security definer/g) || []).length, (m.match(/security definer\s+set search_path to ''/g) || []).length);
 });
+
+// ---- Phase 6: pay as you go e-mails to the owner ----
+test('pay as you go e-mails: claimed once before sending, closed to the browser, and the job wakes the function for them', () => {
+  const sql = read('supabase/migrations/20261202140000_ai_extra_alerts.sql');
+  assert.match(sql, /primary key \(workspace_id, period_start, kind, ref\)/);
+  assert.match(sql, /kind in \('started', 'cap80', 'cap100', 'failed'\)/);
+  assert.match(sql, /revoke all on function public\.ai_extra_alert_claim[\s\S]{0,200}from public, anon, authenticated/);
+  assert.match(sql, /grant execute on function public\.ai_extra_alerts_due[\s\S]{0,120}to service_role/);
+  assert.match(sql, /ai_credit_alerts_due\(1\)\)\s+and not exists \(select 1 from public\.ai_extra_alerts_due\(1\)\)/);
+  const index = read('supabase/functions/ai-credit-alerts/index.ts');
+  assert.ok(index.indexOf('ai_extra_alert_claim') < index.indexOf('buildExtraEmail('), 'claimed first');
+  assert.match(index, /ai_extra_alert_release/);
+});
+
+test('pay as you go e-mails: four kinds in three languages, dollars for the owner, no limit said plainly, escaped names', async () => {
+  const { buildExtraEmail } = await import(require('node:url').pathToFileURL(path.join(root, 'supabase/functions/ai-credit-alerts/extra-email.ts')).href);
+  const base = { workspaceName: 'Acme <b>', usedCents: 2400, capUsd: 30, amountCents: 2100, priceCents: 1000, periodEnd: '2027-01-01T14:30:56Z', appUrl: 'https://nellio.app' };
+  assert.match(buildExtraEmail({ ...base, kind: 'started', language: 'en' }).text, /\$10 per 1 million credits[\s\S]*monthly limit is \$30/);
+  assert.match(buildExtraEmail({ ...base, kind: 'started', capUsd: null, language: 'en' }).text, /You chose no limit/);
+  assert.match(buildExtraEmail({ ...base, kind: 'cap80', language: 'en' }).subject, /80% of its limit/);
+  assert.match(buildExtraEmail({ ...base, kind: 'cap100', language: 'pt-BR' }).subject, /limite do seu uso extra de IA foi atingido/);
+  assert.match(buildExtraEmail({ ...base, kind: 'failed', language: 'es' }).text, /Intentamos cobrar 21\sUS\$/);
+  const failed = buildExtraEmail({ ...base, kind: 'failed', language: 'en' });
+  assert.match(failed.text, /#my-plan/);
+  assert.ok(!failed.html.includes('<b>'), 'the workspace name is escaped');
+  assert.match(failed.html, /Acme &lt;b&gt;/);
+});
