@@ -678,8 +678,6 @@
   'Organize your pipeline and make hiring decisions as applications come in.': 'Organiza el proceso y toma decisiones de contratación a medida que llegan las postulaciones.',
   'View your plan and manage billing for {workspace}.': 'Consulta tu plan y gestiona la facturación de {workspace}.',
   'per month': 'por mes',
-  'Job publishing is enabled': 'La publicación de vacantes está habilitada',
-  'You can publish and manage job application links while your subscription is active.': 'Puedes publicar y gestionar enlaces de vacantes mientras tu suscripción esté activa.',
   'View history': 'Ver historial',
   'Invoices and receipts are retrieved securely from Stripe. Card details are managed there; Nellio never stores your card number.': 'Las facturas y recibos vienen de Stripe de forma segura. Los datos de la tarjeta se gestionan allí; Nellio nunca guarda el número de tu tarjeta.',
   'Billing records': 'Registros de facturación',
