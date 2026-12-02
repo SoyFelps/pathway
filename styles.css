@@ -1559,12 +1559,14 @@ body:has(#canvas-stage) .toast{bottom:80px}
 /* Pay as you go (AI extra usage): the extra line and the owner's settings reuse the credits card; only the spacing and the "extra" bar are new */
 .ai-extra-usage{margin-top:16px}
 .ai-extra-bar .ai-credits-used{background:var(--ai-accent)}
-.ai-extra-settings [hidden]{display:none!important}
-.ai-extra-form{display:grid;gap:14px;max-width:320px;margin-top:2px}
+.ai-extra-summary{display:flex;align-items:center;gap:12px;margin:-2px 0 0 49px}
+.ai-extra-limit{font-size:13px;font-weight:600;color:var(--text-body)}
+.ai-extra-form [hidden]{display:none!important}
+.ai-extra-form{display:grid;gap:14px;margin:6px 0 4px}
 .ai-extra-form .field-group{display:grid;gap:6px;margin:0}
 .ai-extra-form label{font-size:13px;font-weight:600;color:var(--text-body)}
 .ai-extra-form .field-help{margin:0}
-.ai-extra-actions .btn{min-width:140px;font-weight:700}
+.ai-extra-actions .btn{min-width:120px;font-weight:700}
 /* Save of the pay as you go form: a clear, bright green while it can be pressed (it stays disabled and quiet until something changed) */
 .ai-extra-actions .btn-primary:not(:disabled){background:var(--save-green);border-color:var(--save-green);color:var(--on-save-green);box-shadow:0 2px 10px var(--save-green-glow)}
 .ai-extra-actions .btn-primary:not(:disabled):hover{background:var(--save-green-hover);border-color:var(--save-green-hover)}
