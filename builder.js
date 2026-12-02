@@ -3722,7 +3722,6 @@
       extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><div class="ai-extra-title"><strong>' + (totalCredits ? t('Extra usage: {used} of {limit}', { used: aiCreditsNumber(usedCredits), limit: aiCreditsNumber(totalCredits) }) : t('Extra usage: {used}', { used: aiCreditsNumber(usedCredits) })) + '</strong>' + offTag + '</div>' + (totalCredits ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
         + (totalCredits ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span><span class="ai-credits-reserved" style="width:' + extraReservedPercent + '%"></span></div>' : '')
         + extraNote
-        + (owner && extra.paused ? '<div class="ai-extra-pay"><p class="ai-credits-note is-full" role="status">' + t('An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.') + '</p><button class="btn btn-primary btn-sm" type="button" data-extra-pay>' + t('Pay now') + '</button></div>' : '')
         + '</div>';
     }
     // Pay as you go (owner): the switch is always there. Turning it ON opens a window to choose the limit (or no limit); turning it OFF opens a window that
@@ -3732,6 +3731,7 @@
       ? '<div class="ai-credits-switches ai-extra-settings"><h3>' + t('Pay as you go') + '</h3><p class="field-help">' + t('Keep using AI after your plan credits are used. Extra usage costs {price} per 1 million credits and is charged separately from your plan.', { price: aiMoney(pricePerMillion) }) + '</p>'
         + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('Allow extra AI usage') + '</span></label>'
         + (extraOn ? '<div class="ai-extra-summary"><span class="ai-extra-limit">' + esc(limitLabel) + '</span><button class="btn btn-sm" type="button" data-extra-change>' + t('Change') + '</button></div>' : '')
+        + (extra.paused ? '<div class="ai-extra-pay"><p class="ai-credits-note is-full" role="status">' + t('An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.') + '</p><button class="btn btn-primary btn-sm" type="button" data-extra-pay>' + t('Pay now') + '</button></div>' : '')
         + '</div>'
       : '';
     const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
