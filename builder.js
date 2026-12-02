@@ -3722,6 +3722,7 @@
       extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><div class="ai-extra-title"><strong>' + (totalCredits ? t('Extra usage: {used} of {limit}', { used: aiCreditsNumber(usedCredits), limit: aiCreditsNumber(totalCredits) }) : t('Extra usage: {used}', { used: aiCreditsNumber(usedCredits) })) + '</strong>' + offTag + '</div>' + (totalCredits ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
         + (totalCredits ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span><span class="ai-credits-reserved" style="width:' + extraReservedPercent + '%"></span></div>' : '')
         + extraNote
+        + (owner && extra.paused ? '<div class="ai-extra-pay"><p class="ai-credits-note is-full" role="status">' + t('An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.') + '</p><button class="btn btn-primary btn-sm" type="button" data-extra-pay>' + t('Pay now') + '</button></div>' : '')
         + '</div>';
     }
     // Pay as you go (owner): the switch is always there. Turning it ON opens a window to choose the limit (or no limit); turning it OFF opens a window that
@@ -3787,6 +3788,16 @@
         } catch (error) { input.checked = !input.checked; showToast(t('Could not save the AI settings. Try again.'), 5000, 'error'); }
         paint();
       }));
+      card.querySelector('[data-extra-pay]')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true; button.textContent = t('Paying…');
+        try {
+          const result = await window.PathwayBackend.payExtraCharge();
+          showToast(Number(result.failed) > 0 && !Number(result.paid) ? t('The payment did not go through. Check your card and try again.') : t('Payment received.'), 5000, Number(result.failed) > 0 && !Number(result.paid) ? 'error' : undefined);
+        } catch (error) { showToast((error && error.message) || t('The payment could not be completed.'), 6000, 'error'); }
+        try { summary = await window.PathwayBackend.getAiCreditSummary(workspace.id) || summary; aiExtraSeen = summary.extra || null; } catch (_) { /* the card keeps what it had */ }
+        paint();
+      });
       // Pay as you go (owner). The database checks every rule; the windows only keep Save off until the choice is valid (and, when changing, different).
       const enabledSwitch = card.querySelector('[data-extra-enabled]');
       if (enabledSwitch) {

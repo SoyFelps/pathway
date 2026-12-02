@@ -730,6 +730,25 @@
     return payload;
   }
 
+  // Pay as you go (AI credits, phase 6): the owner pays the extra charges that failed, with the card the subscription uses now. Returns { paid, failed, retry }.
+  async function payExtraCharge() {
+    const session = await requireSession();
+    let result;
+    try {
+      result = await fetch(BILLING_FUNCTION, {
+        method: 'POST',
+        headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        body: billingBody({ action: 'payExtraCharge' })
+      });
+    } catch (_) {
+      throw new Error(t('Could not reach the billing service. Check your connection and try again.'));
+    }
+    let payload = {};
+    try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
+    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('The payment could not be completed.'));
+    return payload;
+  }
+
   async function keepPremiumSubscription() {
     const session = await requireSession();
     let result;
@@ -1406,6 +1425,7 @@
     listPaymentHistory,
     syncPaymentMethodFromCustomer,
     cancelSubscriptionAtPeriodEnd,
+    payExtraCharge,
     keepPremiumSubscription,
     listCompanies,
     createCompany,
