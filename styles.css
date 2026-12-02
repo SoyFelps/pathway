@@ -1571,4 +1571,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-extra-pay-card{border-color:var(--red-hover)}
 .ai-extra-pay-card .plan-section-heading{margin-bottom:14px}
 
-.ai-credits-usage-link{display:flex;align-items:center;justify-content:space-between;gap:12px}.ai-more-toggle{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:6px 4px;font:inherit;font-size:13px;font-weight:600;color:var(--text-subtle);cursor:pointer}.ai-more-toggle:hover{color:var(--text-heading)}.ai-more-toggle svg{transition:transform .15s}.ai-more-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}.ai-more-panel[hidden]{display:none}
+.ai-credits-usage-link{display:flex;align-items:center;justify-content:space-between;gap:12px}.ai-more-toggle{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:6px 4px;font:inherit;font-size:13px;font-weight:600;color:var(--green-ink);cursor:pointer}.ai-more-toggle:hover{color:var(--fill)}.ai-more-toggle svg{transition:transform .15s}.ai-more-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}.ai-more-panel[hidden]{display:none}
