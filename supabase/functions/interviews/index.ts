@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { buildIcs, googleCalendarUrl, outlookCalendarUrl, type CalendarEvent } from "./calendar.ts";
+import { companyLogoUrl } from "./brand-mail.ts";
+import { buildIcs,googleCalendarUrl, outlookCalendarUrl, type CalendarEvent } from "./calendar.ts";
 import {
   buildCandidateEmail, buildRecruiterEmail, emailLanguage, formatWhen, languageOfProfile, singleLine,
   type BuiltEmail, type CandidateEmailKind, type InterviewDetails, type RecruiterEmailKind,
@@ -79,9 +80,13 @@ async function loadContext(id: string) {
   const flow: Row = flowResult.data || {};
   const workspace: Row = workspaceResult.data || {};
   let companyName = workspace.name || "";
+  let brandLogoUrl: string | null = null;
+  let brandColor: string | null = null;
   if (flow.company_id) {
-    const { data: company } = await admin!.from("workspace_companies").select("name").eq("id", flow.company_id).maybeSingle();
+    const { data: company } = await admin!.from("workspace_companies").select("name,logo_path,primary_color").eq("id", flow.company_id).maybeSingle();
     if (company?.name) companyName = company.name;
+    brandLogoUrl = companyLogoUrl(projectUrl, company?.logo_path);
+    brandColor = company?.primary_color || null;
   }
   return {
     iv: iv as Row,
@@ -90,6 +95,8 @@ async function loadContext(id: string) {
     language: emailLanguage(flow.interview_language),
     jobTitle: String(flow.job_title || ""),
     companyName: String(companyName || ""),
+    brandLogoUrl,
+    brandColor,
     candidateName: String(applicantResult.data?.candidate_name || ""),
   };
 }
@@ -185,7 +192,7 @@ async function sendToCandidate(ctx: Context, kind: CandidateEmailKind, keySuffix
   const pageUrl = kind === "cancel" ? APP_URL : await mintLink(ctx.iv);
   const mail = buildCandidateEmail({
     kind, language: ctx.language, candidateName: ctx.candidateName, jobTitle: ctx.jobTitle, companyName: ctx.companyName,
-    interview: detailsOf(ctx.iv), pageUrl,
+    interview: detailsOf(ctx.iv), pageUrl, brandLogoUrl: ctx.brandLogoUrl, brandColor: ctx.brandColor,
     // a Nellio meeting room with the transcription on: the candidate is told before (they accept or refuse when entering the room)
     transcribed: ctx.iv.kind === "online" && ctx.iv.transcription_enabled !== false && NELLIO_ROOM_LINK.test(String(ctx.iv.meeting_link || "")),
   });

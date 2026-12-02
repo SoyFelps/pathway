@@ -57,17 +57,20 @@ test('the e-mail header is a transparent PNG of 1040 x 220 pixels', () => {
 });
 
 test('the candidate confirmation e-mail and the downgrade e-mails start with the header, in every language', async () => {
-  const { buildConfirmationEmail, HEADER_URL } = await import('../supabase/functions/applications/email.ts');
-  assert.equal(HEADER_URL, EMAIL_HEADER);
+  const { buildConfirmationEmail } = await import('../supabase/functions/applications/email.ts');
+  // 2026-12-02: the candidate e-mails follow the COMPANY (logo on top, no Nellio band); the Nellio header stays in the team, billing and Auth e-mails
   for (const language of ['en', 'pt', 'es']) {
-    const mail = buildConfirmationEmail({ name: 'Alex', jobTitle: 'Designer', companyName: 'Acme', language });
-    const tag = headerTag(mail.html);
-    assert.ok(tag, `confirmation ${language} has the header`);
-    assert.match(tag, /width="520" height="110" alt="Nellio"/);
-    assert.equal(mail.html.split('<img').length - 1, 1, 'the header is the only image');
-    assert.ok(mail.html.indexOf('<img') < mail.html.indexOf('<h1'), 'the header comes before the heading');
+    const named = buildConfirmationEmail({ name: 'Alex', jobTitle: 'Designer', companyName: 'Acme', language });
+    assert.ok(!headerTag(named.html), 'no Nellio band');
+    assert.ok(named.html.includes('>Acme</span>'), 'no logo: the company name in text');
+    const mail = buildConfirmationEmail({ name: 'Alex', jobTitle: 'Designer', companyName: 'Acme', language, brandLogoUrl: 'https://x.test/logo.png', brandColor: '#3556c8' });
+    assert.ok(mail.html.includes('<img src="https://x.test/logo.png" alt="Acme" height="44"'), `confirmation ${language} has the company logo`);
+    assert.equal(mail.html.split('<img').length - 1, 1, 'the logo is the only image');
+    assert.ok(mail.html.indexOf('<img') < mail.html.indexOf('<h1'), 'the logo comes before the heading');
     assert.ok(!mail.text.includes('<img'), 'the plain-text part has no markup');
   }
+  const a = read('supabase/functions/applications/brand-mail.ts');
+  assert.equal(a, read('supabase/functions/interviews/brand-mail.ts'), 'the two copies stay identical');
   const { buildDowngradeEmail } = await import('../supabase/functions/billing/downgrade-email.ts');
   for (const language of ['en', 'pt-BR', 'es']) {
     const mail = buildDowngradeEmail({ kind: 'confirmation', workspaceName: 'Acme', effectiveAt: '2026-12-09T12:27:29Z', keepCompanyName: 'Keep', removedCompanyNames: ['Old'], planUrl: 'https://example.test/index.html#my-plan', language });

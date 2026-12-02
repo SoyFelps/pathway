@@ -89,7 +89,8 @@ test('the invitation is written in the job language, with the time of the interv
       assert.match(body, /Join early/);
       assert.match(body, /14:00–14:30/);
     }
-    assert.match(mail.html, /nellio-email-header\.png/, 'the green Nellio header');
+    assert.ok(!/nellio-email-header\.png/.test(mail.html), 'no Nellio band: the top is the company (name in text, there is no logo here)');
+    assert.ok(mail.html.indexOf('CoreFront</span>') > 0 && mail.html.indexOf('CoreFront</span>') < mail.html.indexOf('<h1'), 'the company comes before the heading');
     assert.equal('attachments' in mail, false, 'no attachment');
   }
   assert.equal(buildCandidateEmail({ ...base, kind: 'update' }).subject, 'Interview updated: Product Designer – CoreFront');

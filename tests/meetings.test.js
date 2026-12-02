@@ -227,7 +227,7 @@ test('2026-11-25: minutes drop the sections with nothing under their heading, on
 
 test('2026-11-25: team e-mails carry "Do not share this link with the candidate." right under the team link of a Nellio room, never in candidate e-mails', () => {
   const { stripTypeScriptTypes } = require('node:module');
-  const src = stripTypeScriptTypes(read('supabase/functions/interviews/email.ts')).replace(/^import\s[\s\S]*?;[ \t]*$/gm, '').replace(/^export /gm, '');
+  const src = ['brand-mail.ts', 'email.ts'].map(f => stripTypeScriptTypes(read('supabase/functions/interviews/' + f))).join('\n').replace(/^import\s[\s\S]*?;[ \t]*$/gm, '').replace(/^export /gm, '');
   const m = new Function(src + ';return { buildRecruiterEmail, buildCandidateEmail };')();
   const iv = link => ({ kind: 'online', startsAt: new Date('2026-12-01T13:00:00Z'), durationMinutes: 30, timeZone: 'America/Sao_Paulo', meetingLink: link });
   const room = 'https://nellio.app/meeting.html#kdl7A30_ySAHZF5N_RAuBJDqmdAslpIsL9r3gxRap7M';
@@ -244,7 +244,7 @@ test('2026-11-25: team e-mails carry "Do not share this link with the candidate.
 
 test('2026-11-25: 10 minutes before a confirmed interview the responsible people get an e-mail (button into the meeting) and a bell notice', () => {
   const { stripTypeScriptTypes } = require('node:module');
-  const src = stripTypeScriptTypes(read('supabase/functions/interviews/email.ts')).replace(/^import\s[\s\S]*?;[ \t]*$/gm, '').replace(/^export /gm, '');
+  const src = ['brand-mail.ts', 'email.ts'].map(f => stripTypeScriptTypes(read('supabase/functions/interviews/' + f))).join('\n').replace(/^import\s[\s\S]*?;[ \t]*$/gm, '').replace(/^export /gm, '');
   const m = new Function(src + ';return { buildRecruiterEmail };')();
   const room = 'https://nellio.app/meeting.html#kdl7A30_ySAHZF5N_RAuBJDqmdAslpIsL9r3gxRap7M';
   const iv = { kind: 'online', startsAt: new Date('2026-12-01T13:00:00Z'), durationMinutes: 30, timeZone: 'America/Sao_Paulo', meetingLink: room };

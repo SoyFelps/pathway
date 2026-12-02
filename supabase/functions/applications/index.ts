@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { companyLogoUrl } from "./brand-mail.ts";
 import { buildConfirmationEmail } from "./email.ts";
 import { verifyTurnstileToken } from "./captcha.ts";
 import { COUNTRY_NAMES, DIVERSITY, DIVERSITY_KEYS, PRONOUNS, PRONOUN_OTHER, PRONOUN_OTHER_MAX } from "./geo.ts";
@@ -304,7 +305,15 @@ async function sendApplicationConfirmation(applicantId: string, to: string, name
   }
   try {
     const profile = snapshot.companyProfile && typeof snapshot.companyProfile === "object" ? snapshot.companyProfile as Record<string, unknown> : {};
-    const content = buildConfirmationEmail({ name, jobTitle: snapshot.jobTitle, companyName: profile.name || snapshot.companyName, language });
+    // The company's logo and colour (read from the database: the job snapshot keeps only the name and the logo path).
+    let brandLogoUrl: string | null = null;
+    let brandColor: string | null = null;
+    if (typeof profile.id === "string" && UUID_RE.test(profile.id)) {
+      const { data: company } = await admin!.from("workspace_companies").select("logo_path,primary_color").eq("id", profile.id).maybeSingle();
+      brandLogoUrl = companyLogoUrl(projectUrl, company?.logo_path);
+      brandColor = company?.primary_color || null;
+    }
+    const content = buildConfirmationEmail({ name, jobTitle: snapshot.jobTitle, companyName: profile.name || snapshot.companyName, language, brandLogoUrl, brandColor });
     const from = EMAIL_FROM_ADDRESS.includes("<") ? EMAIL_FROM_ADDRESS : `${content.fromName} <${EMAIL_FROM_ADDRESS}>`;
     const result = await fetch("https://api.resend.com/emails", {
       method: "POST",

@@ -4,6 +4,8 @@
 // To the recruiter: a notice when the candidate answers (no copy when the invitation is sent: nothing is certain until the candidate confirms), in the recruiter's own language.
 // E-mail clients cannot read CSS variables, so the brand colours are written out on purpose (same look as the application e-mail).
 
+import { type Brand, brandHeaderHtml, mailColors } from "./brand-mail.ts";
+
 export type Language = "en" | "pt" | "es";
 export const HEADER_URL = "https://nellio.app/brand/nellio-email-header.png";
 
@@ -147,6 +149,9 @@ export interface CandidateEmailInput {
   pageUrl: string;
   /** A Nellio meeting room with the transcription on: one more paragraph tells the candidate before the meeting. */
   transcribed?: boolean;
+  /** The company's logo address and primary colour (empty for a job with no company: the workspace name and the Nellio green). */
+  brandLogoUrl?: string | null;
+  brandColor?: string | null;
 }
 
 export interface BuiltEmail { subject: string; text: string; html: string; fromName: string }
@@ -157,19 +162,21 @@ type Row = [string, string] | [string, string, Array<{ label: string; url: strin
 
 interface LayoutInput {
   htmlLang: string; eyebrow: string; heading: string; paragraphs: string[]; rows: Row[];
-  button?: { url: string; label: string }; footer: string; greeting?: string;
+  button?: { url: string; label: string }; footer: string; greeting?: string; brand?: Brand;
 }
 
 function layout(i: LayoutInput): { html: string; text: string } {
+  // Candidate e-mails carry the company brand (logo on top, its colour on the button); the team e-mails keep the Nellio header.
+  const colors = mailColors(i.brand?.color);
   const rowsHtml = i.rows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#f3f7f4;border-radius:8px;"><tr><td style="padding:16px;font-size:15px;line-height:1.7;color:#17251e;">${
       i.rows.map(([k, v, links, note]) => `<strong>${escapeHtml(k)}:</strong> ${links?.length
-        ? links.map((a) => `<a href="${escapeHtml(a.url)}" style="color:#1f6b4a;font-weight:600;">${escapeHtml(a.label)}</a>`).join(" &middot; ")
+        ? links.map((a) => `<a href="${escapeHtml(a.url)}" style="color:${colors.strong};font-weight:600;">${escapeHtml(a.label)}</a>`).join(" &middot; ")
         : escapeHtml(v).replace(/\n/g, "<br>")}${note ? `<br><span style="font-size:13px;line-height:1.5;color:#748178;">${escapeHtml(note)}</span>` : ""}`).join("<br>")}</td></tr></table>`
     : "";
   const paragraphs = i.paragraphs.filter(Boolean).map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#34463a;">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("\n");
   const button = i.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#1f6b4a;border-radius:8px;"><a href="${escapeHtml(i.button.url)}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">${escapeHtml(i.button.label)}</a></td></tr></table>`
+    ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${colors.accent};border:1px solid ${colors.edge};border-radius:8px;"><a href="${escapeHtml(i.button.url)}" style="display:inline-block;padding:12px 22px;color:${colors.text};font-size:15px;font-weight:700;text-decoration:none;">${escapeHtml(i.button.label)}</a></td></tr></table>`
     : "";
   const html = `<!doctype html>
 <html lang="${i.htmlLang}">
@@ -178,14 +185,14 @@ function layout(i: LayoutInput): { html: string; text: string } {
       <tr>
         <td align="center">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e9e4;border-radius:12px;">
-            <tr>
+            ${i.brand ? brandHeaderHtml(i.brand) : `<tr>
               <td style="padding:0;line-height:0;font-size:0;">
                 <img src="${HEADER_URL}" width="520" height="110" alt="Nellio" style="display:block;width:100%;max-width:520px;height:auto;border:0;outline:none;">
               </td>
-            </tr>
+            </tr>`}
             <tr>
-              <td style="padding:32px;">
-                <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#315f4a;font-weight:700;">${escapeHtml(i.eyebrow)}</p>
+              <td style="padding:${i.brand ? "24px 32px 32px" : "32px"};">
+                <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${i.brand ? colors.strong : "#315f4a"};font-weight:700;">${escapeHtml(i.eyebrow)}</p>
                 <h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;color:#17251e;">${escapeHtml(i.heading)}</h1>
                 ${paragraphs}
                 ${rowsHtml}
@@ -251,6 +258,7 @@ export function buildCandidateEmail(input: CandidateEmailInput): BuiltEmail {
     rows: isCancel ? detailRows(copy.labels, input.interview, language).slice(0, 1) : detailRows(copy.labels, input.interview, language),
     button: isCancel ? undefined : { url: input.pageUrl, label: input.kind === "invite" || input.kind === "update" || input.kind === "resendInvited" ? copy.buttonRespond : copy.buttonView },
     footer: copy.footer(company),
+    brand: { name: company, logoUrl: input.brandLogoUrl, color: input.brandColor },
   });
   return { subject: singleLine(k.subject(job, company), 200), text: built.text, html: built.html, fromName: safeDisplayName(`${company} via Nellio`) };
 }

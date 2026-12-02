@@ -1,5 +1,6 @@
 // Candidate confirmation e-mail: pure helpers with no Deno or network access, so they can be unit-tested in Node.
 // E-mail clients cannot read CSS variables, so the brand colours below are written out on purpose.
+import { brandHeaderHtml, mailColors } from "./brand-mail.ts";
 
 export interface ConfirmationInput {
   name: string;
@@ -7,6 +8,9 @@ export interface ConfirmationInput {
   companyName?: unknown;
   /** The job's language ('en', 'pt' or 'es', from application_flows.interview_language). Anything else = English. */
   language?: unknown;
+  /** The company's logo address and primary colour (empty: the company name in text and the Nellio green). */
+  brandLogoUrl?: string | null;
+  brandColor?: string | null;
 }
 
 type Language = "en" | "pt" | "es";
@@ -131,14 +135,10 @@ export function buildConfirmationEmail(input: ConfirmationInput): ConfirmationEm
       <tr>
         <td align="center">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e9e4;border-radius:12px;">
+            ${brandHeaderHtml({ name: company, logoUrl: input.brandLogoUrl })}
             <tr>
-              <td style="padding:0;line-height:0;font-size:0;">
-                <img src="${HEADER_URL}" width="520" height="110" alt="Nellio" style="display:block;width:100%;max-width:520px;height:auto;border:0;outline:none;">
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:32px;">
-                <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#315f4a;font-weight:700;">${copy.eyebrow}</p>
+              <td style="padding:24px 32px 32px;">
+                <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${mailColors(input.brandColor).strong};font-weight:700;">${copy.eyebrow}</p>
                 <h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;color:#17251e;">${copy.heading(n)}</h1>
                 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#34463a;">${copy.confirmHtml(j, c)}</p>
                 <p style="margin:0;font-size:15px;line-height:1.6;color:#34463a;">${copy.review(c)}</p>
