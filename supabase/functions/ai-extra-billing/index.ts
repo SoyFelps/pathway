@@ -63,6 +63,18 @@ async function cardOf(workspaceId: string): Promise<{ customer: string; paymentM
   return { customer: data.stripe_customer_id, paymentMethod };
 }
 
+const EXTRA_PRODUCT_ID = "nellio_ai_extra_usage";
+let extraProductKnown: boolean | null = null;
+async function extraProductExists(): Promise<boolean> {
+  if (extraProductKnown !== null) return extraProductKnown;
+  try { extraProductKnown = (await stripe!.products.retrieve(EXTRA_PRODUCT_ID)).active === true; }
+  catch (error) {
+    if ((error as { type?: string })?.type === "StripeInvalidRequestError") extraProductKnown = false; // not created in this Stripe area
+    else return false; // an outage: this charge goes without a product, the next call asks again
+  }
+  return extraProductKnown;
+}
+
 // Charges one row. Returns "paid", "failed" or "kept" (left pending to try again later).
 async function charge(item: Charge): Promise<"paid" | "failed" | "kept"> {
   const card = await cardOf(item.charge_workspace);
@@ -77,9 +89,14 @@ async function charge(item: Charge): Promise<"paid" | "failed" | "kept"> {
       }, { idempotencyKey: `nellio-ai-extra-invoice-${item.charge_id}` });
       invoiceId = invoice.id as string;
       await setStatus(item.charge_id, "pending", invoiceId);
+      const description = `Nellio AI extra usage: ${Number(item.charge_credits).toLocaleString("en-US")} credits`;
+      // The line belongs to the fixed Stripe product "Nellio AI extra usage" (id nellio_ai_extra_usage, the same id in every Stripe area) when it exists there;
+      // without it the line is still charged, only without a product.
       await stripe!.invoiceItems.create({
-        customer: card.customer, invoice: invoiceId, currency: "usd", amount: item.charge_cents,
-        description: `Nellio AI extra usage: ${Number(item.charge_credits).toLocaleString("en-US")} credits`, metadata,
+        customer: card.customer, invoice: invoiceId, description, metadata,
+        ...(await extraProductExists()
+          ? { price_data: { currency: "usd", product: EXTRA_PRODUCT_ID, unit_amount: item.charge_cents } }
+          : { currency: "usd", amount: item.charge_cents }),
       }, { idempotencyKey: `nellio-ai-extra-item-${item.charge_id}` });
     }
     const current = await stripe!.invoices.retrieve(invoiceId);
