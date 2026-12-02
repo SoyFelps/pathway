@@ -3729,10 +3729,11 @@
     const limitLabel = extra.noCap ? t('No limit') : t('{amount} limit', { amount: aiMoneyShort(Math.round(Number(extra.capUsd || 0) * 100)) });
     const payg = owner
       ? '<div class="ai-credits-switches ai-extra-settings"><h3>' + t('Pay as you go') + '</h3><p class="field-help">' + t('Keep using AI after your plan credits are used. Extra usage costs {price} per 1 million credits and is charged separately from your plan.', { price: aiMoney(pricePerMillion) }) + '</p>'
-        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('Allow extra AI usage') + '</span></label>'
+        + '<div class="ai-extra-row"><div class="ai-extra-left"><label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('Allow extra AI usage') + '</span></label>'
         + (extraOn ? '<div class="ai-extra-summary"><span class="ai-extra-limit">' + esc(limitLabel) + '</span><button class="btn btn-sm" type="button" data-extra-change>' + t('Change') + '</button></div>' : '')
-        + (extra.paused ? '<div class="ai-extra-pay"><p class="ai-credits-note is-full" role="status">' + t('An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.') + '</p><button class="btn btn-primary btn-sm" type="button" data-extra-pay>' + t('Pay now') + '</button></div>' : '')
         + '</div>'
+        + (extra.paused ? '<div class="ai-extra-pay"><p class="ai-credits-note is-full" role="status">' + t('An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.') + '</p><button class="btn btn-primary btn-sm" type="button" data-extra-pay>' + t('Pay now') + '</button></div>' : '')
+        + '</div></div>'
       : '';
     const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
     const switches = owner
