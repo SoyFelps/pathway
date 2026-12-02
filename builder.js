@@ -3704,7 +3704,7 @@
       const capCents = !extra.noCap && extra.capUsd != null ? Math.round(Number(extra.capUsd) * 100) : 0;
       const usedCents = Number(extra.usedCents) || 0;
       const extraPercent = capCents ? Math.max(usedCents > 0 ? 1 : 0, Math.min(100, Math.floor(usedCents * 100 / capCents))) : 0;
-      extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><strong>' + (capCents ? t('Extra usage: {used} of {limit}', { used: aiMoney(usedCents), limit: aiMoney(capCents) }) : t('Extra usage: {used}, no spending limit', { used: aiMoney(usedCents) })) + '</strong>' + (capCents ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
+      extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><strong>' + (capCents ? t('Extra usage: {used} of {limit}', { used: aiMoney(usedCents), limit: aiMoney(capCents) }) : t('Extra usage: {used}', { used: aiMoney(usedCents) })) + '</strong>' + (capCents ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
         + (capCents ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span></div>' : '')
         + (Number(extra.chargedCents) > 0 || Number(extra.owedCents) > 0 ? '<p class="ai-credits-note">' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra.chargedCents), owed: aiMoney(extra.owedCents) }) + '</p>' : '')
         + '</div>';
