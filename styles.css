@@ -117,7 +117,6 @@
   --on-panel:#ffffff;
   --on-panel-soft:#d8e8d9;
 
-  --save-green:#1f8a5a;--save-green-hover:#187048;--on-save-green:#fff;--save-green-glow:rgba(31,138,90,.35);
 }
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:var(--sans);color:var(--ink);background:var(--bg-page);font-size:14px}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--ring);outline-offset:2px}::selection{background:var(--mint-strong);color:var(--ink)}
 #app{min-height:100vh}.app-shell{min-height:100vh}.topbar{height:70px;background:var(--chrome);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,4vw,54px);position:sticky;top:0;z-index:30}.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font:800 20px var(--display);letter-spacing:-.8px}.brand-mark{width:31px;height:31px;border-radius:10px;background:var(--fill);display:grid;place-items:center;color:var(--lime);font-size:18px;line-height:1}.brand-sub{font-size:12px;color:var(--text-subtle);font-weight:500;letter-spacing:0;margin-left:3px}.top-actions{display:flex;align-items:center;gap:10px}.status-pill{display:inline-flex;align-items:center;gap:7px;background:var(--bg-page);border:1px solid var(--line);padding:7px 11px;border-radius:999px;color:var(--text-medium);font-size:12px}.status-dot{width:7px;height:7px;border-radius:50%;background:var(--status-ok)}.btn{border:1px solid var(--line);color:var(--ink);background:var(--surface);border-radius:9px;padding:10px 15px;font-weight:600;transition:background .16s,border .16s,transform .16s}.btn:hover{background:var(--bg-page);border-color:var(--border-strong)}.btn:active{transform:translateY(1px)}.btn-primary{background:var(--fill);border-color:var(--fill);color:white}.btn-primary:hover{background:var(--fill-deep);border-color:var(--fill-deep)}.btn-lime{background:var(--lime);border-color:var(--lime);color:var(--on-lime)}.btn-lime:hover{background:var(--lime-hover)}.btn-quiet{border-color:transparent;background:transparent;color:var(--text-medium)}.btn-danger{color:var(--red)}.btn-sm{padding:7px 10px;font-size:12px}.icon-btn{width:34px;height:34px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted)}.icon-btn:hover{background:var(--bg-page)}.eyebrow{font-size:11px;color:var(--text-subtle);font-weight:700;letter-spacing:.09em;text-transform:uppercase}.muted{color:var(--muted)}
@@ -1170,7 +1169,6 @@ body:has(#canvas-stage) .toast{bottom:80px}
   --glass:rgba(26,29,27,.7);
   --glass-soft:rgba(26,29,27,.56);
 
-  --save-green:#4cc38a;--save-green-hover:#6fd3a2;--on-save-green:#0b2a1b;--save-green-glow:rgba(76,195,138,.3);
 }
 .logo-dark{display:none}
 :root[data-theme="dark"] .logo-light{display:none}
@@ -1566,7 +1564,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-extra-form .field-group{display:grid;gap:6px;margin:0}
 .ai-extra-form label{font-size:13px;font-weight:600;color:var(--text-body)}
 .ai-extra-form .field-help{margin:0}
-.ai-extra-actions .btn{min-width:120px;font-weight:700}
-/* Save of the pay as you go form: a clear, bright green while it can be pressed (it stays disabled and quiet until something changed) */
-.ai-extra-actions .btn-primary:not(:disabled){background:var(--save-green);border-color:var(--save-green);color:var(--on-save-green);box-shadow:0 2px 10px var(--save-green-glow)}
-.ai-extra-actions .btn-primary:not(:disabled):hover{background:var(--save-green-hover);border-color:var(--save-green-hover)}
+.ai-extra-form .text-input{width:160px;max-width:100%}

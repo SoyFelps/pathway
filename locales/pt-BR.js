@@ -1963,7 +1963,7 @@
   'Choose a monthly spending limit, or choose no limit.': 'Escolha um limite de gasto mensal ou escolha não ter limite.',
   'Pay as you go is off.': 'O pagamento conforme o uso está desligado.',
   'Turn on pay as you go?': 'Ligar o pagamento conforme o uso?',
-  'After your plan credits are used, AI keeps working and the extra is charged at {price} per 1 million credits. It is charged separately from your plan, about every US$ 20 of extra usage and the rest when the period ends.': 'Depois que os créditos do plano acabarem, a IA continua funcionando e o extra é cobrado a {price} por 1 milhão de créditos. A cobrança é separada do plano: aproximadamente a cada US$ 20 de uso extra, e o restante quando o período termina.',
+  'When your plan credits run out, AI keeps working. Extra usage costs {price} per 1 million credits and is billed separately from your plan, each time it reaches about US$ 20 and at the end of the period.': 'Quando os créditos do plano acabam, a IA continua funcionando. O uso extra custa {price} por 1 milhão de créditos e é cobrado separadamente do plano, cada vez que chega a cerca de US$ 20 e no fim do período.',
   'Pay as you go is on.': 'O pagamento conforme o uso está ligado.',
   'Pay as you go needs an active paid plan.': 'O pagamento conforme o uso precisa de um plano pago ativo.',
   'The monthly limit must be between US$ 1 and US$ 100,000.': 'O limite mensal deve ficar entre US$ 1 e US$ 100.000.',
