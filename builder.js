@@ -3715,7 +3715,8 @@
       const extraPercent = totalCredits ? Math.max(usedCredits > 0 ? 1 : 0, Math.min(100, Math.floor(usedCredits * 100 / totalCredits))) : 0;
       const extraReservedPercent = totalCredits ? Math.max(0, Math.min(100 - extraPercent, Math.ceil(reservedShown * 100 / totalCredits))) : 0;
       const dollars = capCents ? t('{used} of {limit}', { used: aiMoney(usedCents), limit: aiMoney(capCents) }) : aiMoney(usedCents);
-      const charged = Number(extra.chargedCents) > 0 || Number(extra.owedCents) > 0 ? ' · ' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra.chargedCents), owed: aiMoney(extra.owedCents) }) : '';
+      const notChargedCents = Math.max(0, usedCents - (Number(extra.chargedCents) || 0));
+      const charged = Number(extra.chargedCents) > 0 || notChargedCents > 0 ? ' · ' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra.chargedCents), owed: aiMoney(notChargedCents) }) : '';
       const extraNote = owner ? '<p class="ai-credits-note">' + esc(dollars + charged) + '</p>' : (extraOn && !totalCredits ? '<p class="ai-credits-note is-extra" role="status">' + t('Extra AI usage is on for this workspace, without limit.') + '</p>' : '');
       const offTag = !extraOn && extra.disabledAt ? '<small class="ai-extra-tag">' + t('Turned off on {date}', { date: esc(teamDate(extra.disabledAt)) }) + '</small>' : '';
       extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><div class="ai-extra-title"><strong>' + (totalCredits ? t('Extra usage: {used} of {limit}', { used: aiCreditsNumber(usedCredits), limit: aiCreditsNumber(totalCredits) }) : t('Extra usage: {used}', { used: aiCreditsNumber(usedCredits) })) + '</strong>' + offTag + '</div>' + (totalCredits ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
