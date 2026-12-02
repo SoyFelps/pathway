@@ -253,10 +253,36 @@ async function removeLeftoverLogos(): Promise<number> {
   return names.length;
 }
 
+/** Pay as you go (AI credits, phase 6): once a day, every extra-usage charge that is still "pending" or "failed" is compared with its Stripe invoice. An invoice that
+    Stripe already shows as paid (the webhook was missed) is marked paid here, which also lifts the pause of the extra. Charges that stay unpaid for more than 3 days
+    are reported by e-mail (nothing is sent while RECONCILE_REPORT_TO is empty). It never charges anything: charging is the job of ai-extra-billing. */
+async function checkExtraCharges(): Promise<{ checked: number; fixed: number; stale: number }> {
+  const { data, error } = await admin!.from("ai_extra_charges").select("id,workspace_id,status,amount_cents,stripe_invoice_id,created_at")
+    .in("status", ["pending", "failed"]).order("id").limit(200);
+  if (error) throw error;
+  let fixed = 0, stale = 0;
+  const lines: string[] = [];
+  for (const row of data ?? []) {
+    let paid = false;
+    if (row.stripe_invoice_id) {
+      try { paid = (await stripe!.invoices.retrieve(row.stripe_invoice_id)).status === "paid"; }
+      catch (invoiceError) { console.error("Extra charge invoice not read:", invoiceError instanceof Error ? invoiceError.message : "unknown error"); }
+    }
+    if (paid) {
+      const { error: setError } = await admin!.rpc("ai_extra_set_status", { p_charge_id: row.id, p_invoice_id: null, p_status: "paid", p_stripe_invoice_id: null, p_failure: null });
+      if (!setError) { fixed++; continue; }
+    }
+    if (Date.now() - Date.parse(row.created_at) > 3 * 86_400_000) { stale++; lines.push(`workspace ${row.workspace_id}: charge ${row.id}, ${row.status}, ${(row.amount_cents / 100).toFixed(2)} USD`); }
+  }
+  if (lines.length) await sendReport("Pathway: extra AI usage charges still unpaid", `These extra usage charges have been pending or failed for more than 3 days:\n\n${lines.join("\n")}`);
+  return { checked: (data ?? []).length, fixed, stale };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply(405, { error: "method_not_allowed" });
   if (!stripe || !admin) return reply(503, { error: "not_configured" });
   try {
+    try { const extra = await checkExtraCharges(); if (extra.checked) console.log("Extra AI charges checked:", JSON.stringify(extra)); } catch (extraError) { console.error("Extra AI charge check failed:", extraError instanceof Error ? extraError.message : "unknown error"); }
     try { await runDowngradeReminders(); } catch (reminderError) { console.error("Downgrade reminders failed:", reminderError instanceof Error ? reminderError.message : "unknown error"); }
     try { await runDueDowngrades(); } catch (downgradeError) { console.error("Scheduled downgrades failed:", downgradeError instanceof Error ? downgradeError.message : "unknown error"); }
     // its own step: a failure here never stops the Stripe check
