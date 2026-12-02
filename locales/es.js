@@ -1964,7 +1964,6 @@
   'Pay as you go is off.': 'El pago por uso está desactivado.',
   'Turn on pay as you go?': '¿Activar el pago por uso?',
   'After your plan credits are used, AI keeps working and the extra is charged at {price} per 1 million credits. It is charged separately from your plan, about every US$ 20 of extra usage and the rest when the period ends.': 'Cuando se agoten los créditos del plan, la IA sigue funcionando y el extra se cobra a {price} por 1 millón de créditos. Se cobra aparte del plan: aproximadamente cada US$ 20 de uso extra, y el resto cuando termina el período.',
-  'You can turn it off at any time. If a charge fails, extra usage pauses until it is paid.': 'Puedes desactivarlo en cualquier momento. Si un cobro falla, el uso extra se pausa hasta que se pague.',
   'Pay as you go is on.': 'El pago por uso está activado.',
   'Pay as you go needs an active paid plan.': 'El pago por uso necesita un plan de pago activo.',
   'The monthly limit must be between US$ 1 and US$ 100,000.': 'El límite mensual debe estar entre US$ 1 y US$ 100.000.',
