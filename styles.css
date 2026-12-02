@@ -1552,3 +1552,9 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ws-new-plus::before,.ws-new-plus::after{content:"";position:absolute;left:50%;top:50%;background:currentColor;border-radius:1px;transform:translate(-50%,-50%)}
 .ws-new-plus::before{width:10px;height:1.6px}
 .ws-new-plus::after{width:1.6px;height:10px}
+/* Pay as you go (AI extra usage): the extra line and the owner's settings reuse the credits card; only the spacing and the "extra" bar are new */
+.ai-extra-usage{margin-top:16px}
+.ai-extra-bar .ai-credits-used{background:var(--ai-accent)}
+.ai-extra-settings .ai-extra-fields{display:grid;gap:6px;max-width:260px}
+.ai-extra-settings .ai-extra-fields label{font-size:13px;font-weight:600;color:var(--text-body)}
+.ai-extra-settings .ai-extra-fields .field-help{margin:0}

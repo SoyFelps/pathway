@@ -689,6 +689,7 @@
       // AI credits (plano-creditos-ia.md, phase 3): with the credits used up, or AI turned off by the owner, both switches start OFF and cannot be turned on, with the reason
       // under them. The database does the same whatever this window sends, so a slow answer here cannot let a switch through.
       if (B.getAiCreditSummary) B.getAiCreditSummary(row.workspaceId).then(summary => {
+        if (summary && summary.extra) aiExtraSeen = summary.extra;
         if (!summary || !summary.canUse || summary.canUse.meetings !== false || !form.isConnected) return;
         const off = summary.settings && (summary.settings.aiEnabled === false || summary.settings.meetingsEnabled === false);
         field('iv-ai-transcript').checked = false; field('iv-ai-minutes').checked = false;
@@ -696,7 +697,7 @@
         field('iv-ai').classList.add('is-ai-blocked');
         const hint = field('iv-ai').querySelector('.team-permission-hint');
         const reserved = !off && summary.blockedBy && summary.blockedBy.meetings === 'credits_reserved';
-        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : (reserved ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.')) + ' ' + t('Transcription and minutes are off.') + ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.');
+        if (hint) hint.textContent = off ? t('AI features are turned off for this workspace.') : (reserved ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.')) + ' ' + t('Transcription and minutes are off.') + (off || !aiExtraSentence() ? '' : ' ' + aiExtraSentence());
       }).catch(() => {});
       nellio.addEventListener('click', async () => {
         error.hidden = true;
@@ -1226,7 +1227,7 @@
       let body = '';
       if (!row) body = '<p class="muted">' + t('This candidate has no AI interview.') + '</p>';
       else if (row.state === 'pending') body = '<p>' + t('The interview is being prepared. It will be e-mailed to the candidate in a few seconds.') + '</p><div class="ai-actions">' + cancelControl(t('Cancel')) + '</div>';
-      else if (row.state === 'blocked') body = '<p>' + esc(t((AI_BLOCK_TEXT[row.blockedReason] || ['', 'The interview is waiting to be sent.'])[1])).replace(/\*\*(.+?)\*\*/g, '<strong class="ai-key-word">$1</strong>') + (row.blockedReason === 'no_credits' || row.blockedReason === 'credits_reserved' ? ' ' + esc(t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.')) : '') + '</p><div class="ai-actions">' + button('retry', t('Check again now')) + cancelControl(t('Cancel')) + '</div>';
+      else if (row.state === 'blocked') body = '<p>' + esc(t((AI_BLOCK_TEXT[row.blockedReason] || ['', 'The interview is waiting to be sent.'])[1])).replace(/\*\*(.+?)\*\*/g, '<strong class="ai-key-word">$1</strong>') + (row.blockedReason === 'no_credits' || row.blockedReason === 'credits_reserved' ? (aiExtraSentence() ? ' ' + esc(aiExtraSentence()) : '') : '') + '</p><div class="ai-actions">' + button('retry', t('Check again now')) + cancelControl(t('Cancel')) + '</div>';
       else if (row.state === 'failed') body = '<p>' + t('The interview could not be sent because the interview service did not answer. Nothing was sent to the candidate.') + '</p><div class="ai-actions">' + button('retry', t('Try again')) + '</div>';
       else if (row.state === 'invited') {
         const left = typeof live.resendsLeft === 'number' ? live.resendsLeft : null;
@@ -1419,7 +1420,11 @@
           else if (!result || !result.generated) showToast(t('We couldn’t generate a question from the job description. Add more detail about the role and try again.'), 6500);
         } catch (error) {
           const code = error && error.code;
-          if (code === 'ai_credits_exhausted' || code === 'ai_credits_reserved' || code === 'ai_disabled') { showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : code === 'ai_credits_reserved' ? t('The AI credits left are reserved for interviews already created.') + ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.') : t('You have used all your AI credits for this period.') + ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.'), 6000, 'error'); return; }
+          if (code === 'ai_credits_exhausted' || code === 'ai_credits_reserved' || code === 'ai_disabled') {
+            if (code !== 'ai_disabled') await refreshAiExtra();
+            const extraSentence = aiExtraSentence();
+            showToast(code === 'ai_disabled' ? t('AI features are turned off for this workspace.') : (code === 'ai_credits_reserved' ? t('The AI credits left are reserved for interviews already created.') : t('You have used all your AI credits for this period.')) + (extraSentence ? ' ' + extraSentence : ''), 6000, 'error'); return;
+          }
           showToast(code === 'premium_required' ? t('Writing questions with AI needs a paid plan.') : code === 'forbidden' ? t('You are not allowed to edit jobs in this workspace.') : code === 'signed_out' ? t('Your session expired. Sign in again.') : t('AI is unavailable right now. Try again in a moment.'), 5000);
         } finally {
           if (button.isConnected) { button.disabled = false; button.classList.remove('is-working'); button.removeAttribute('aria-busy'); }
@@ -3658,6 +3663,18 @@
   // The numbers come from get_ai_credit_summary (the database decides what is left); nothing on this screen is a security boundary.
   const AI_FEATURE_SWITCHES = [['aiEnabled', 'All AI features'], ['questionsEnabled', 'Writing interview questions'], ['interviewsEnabled', 'AI interviews'], ['meetingsEnabled', 'Meeting transcription and minutes']];
   const aiCreditsNumber = value => window.PathwayI18n.formatNumber(Number(value || 0), { notation: 'compact', maximumFractionDigits: 1 });
+  // Pay as you go (plano-creditos-ia.md, phase 6): money is always shown in US dollars, from cents.
+  const aiMoney = cents => { try { return new Intl.NumberFormat(window.PathwayI18n.language, { style: 'currency', currency: 'USD' }).format((Number(cents) || 0) / 100); } catch (_) { return 'US$ ' + ((Number(cents) || 0) / 100).toFixed(2); } };
+  // The last "extra" block read from get_ai_credit_summary: it decides which sentence a blocked AI feature shows (the extra may be off, paused or at its limit).
+  let aiExtraSeen = null;
+  const aiExtraSentence = () => {
+    const extra = aiExtraSeen;
+    if (extra && extra.enabled) return extra.block === 'paused' ? t('Extra AI usage is paused until a payment is settled.') : extra.block === 'cap' ? t('The extra usage limit for this period was reached.') : '';
+    return t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.');
+  };
+  async function refreshAiExtra() {
+    try { const summary = await window.PathwayBackend.getAiCreditSummary(workspace.id); aiExtraSeen = (summary && summary.extra) || null; } catch (_) { /* keeps the last one */ }
+  }
   function aiCreditsHtml(summary, owner) {
     const percent = Math.max(0, Math.min(100, Number(summary.percent) || 0));
     const reservedPercent = Math.max(0, Math.min(100 - percent, Number(summary.reservedPercent) || 0));
@@ -3667,9 +3684,40 @@
     const renews = summary.periodEnd ? teamDate(summary.periodEnd) : '';
     const settings = summary.settings || {};
     const off = AI_FEATURE_SWITCHES.filter(([key]) => settings[key] === false).map(([, label]) => t(label));
+    const extra = summary.extra || {};
+    const extraOn = extra.enabled === true;
+    const pausedUntil = renews ? ' ' + t('AI features are paused until {date}.', { date: esc(renews) }) : '';
     const note = full
-      ? '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits for this period.') + (renews ? ' ' + t('AI features are paused until {date}.', { date: esc(renews) }) : '') + (owner ? '' : ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.')) + '</p>'
+      ? (extraOn && extra.block === 'paused'
+        ? '<p class="ai-credits-note is-full" role="status">' + t('Extra AI usage is paused until a payment is settled.') + '</p>'
+        : extraOn && extra.block === 'cap'
+          ? '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits and the extra usage limit for this period.') + pausedUntil + (owner ? ' ' + t('Raise the limit below to keep going.') : '') + '</p>'
+          : extraOn
+            ? '<p class="ai-credits-note is-warn" role="status">' + t('Your plan credits are used. AI keeps working as extra usage, charged separately.') + '</p>'
+            : '<p class="ai-credits-note is-full" role="status">' + t('You have used all your AI credits for this period.') + pausedUntil + (owner ? ' ' + t('You can allow extra usage (pay as you go) below.') : ' ' + t('The workspace owner can allow extra AI usage (pay as you go) in My Plan.')) + '</p>')
       : warn ? '<p class="ai-credits-note is-warn" role="status">' + t('You have used {percent}% of your AI credits for this period.', { percent }) + '</p>' : '';
+    // the extra, in dollars (owner only: members only learn that it is on)
+    const pricePerMillion = Number(extra.pricePerMillionCents) || 1000;
+    let extraLine = '';
+    if (extraOn && owner) {
+      const capCents = !extra.noCap && extra.capUsd != null ? Math.round(Number(extra.capUsd) * 100) : 0;
+      const usedCents = Number(extra.usedCents) || 0;
+      const extraPercent = capCents ? Math.max(usedCents > 0 ? 1 : 0, Math.min(100, Math.floor(usedCents * 100 / capCents))) : 0;
+      extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><strong>' + (capCents ? t('Extra usage: {used} of {limit}', { used: aiMoney(usedCents), limit: aiMoney(capCents) }) : t('Extra usage: {used}, no spending limit', { used: aiMoney(usedCents) })) + '</strong>' + (capCents ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
+        + (capCents ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span></div>' : '')
+        + (Number(extra.chargedCents) > 0 || Number(extra.owedCents) > 0 ? '<p class="ai-credits-note">' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra.chargedCents), owed: aiMoney(extra.owedCents) }) + '</p>' : '')
+        + '</div>';
+    } else if (extraOn) {
+      extraLine = '<p class="ai-credits-note">' + t('Extra AI usage is on for this workspace.') + '</p>';
+    }
+    const capValue = !extra.noCap && extra.capUsd != null ? Number(extra.capUsd) : '';
+    const payg = owner
+      ? '<div class="ai-credits-switches ai-extra-settings"><h3>' + t('Pay as you go') + '</h3><p class="field-help">' + t('Keep using AI after your plan credits are used. Extra usage costs {price} per 1 million credits and is charged separately from your plan.', { price: aiMoney(pricePerMillion) }) + '</p>'
+        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span>' + t('Allow extra AI usage') + '</span></label>'
+        + '<div class="field-group ai-extra-fields"><label for="ai-extra-cap">' + t('Monthly spending limit (US$)') + '</label><input class="text-input" id="ai-extra-cap" type="number" inputmode="decimal" min="1" max="100000" step="1" value="' + capValue + '"' + (extra.noCap ? ' disabled' : '') + '><p class="field-help" id="ai-extra-cap-credits" aria-live="polite"></p></div>'
+        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-nocap' + (extra.noCap ? ' checked' : '') + '><span>' + t('No spending limit') + '</span></label>'
+        + '<div><button class="btn btn-sm" type="button" data-extra-save>' + t('Save limit') + '</button></div></div>'
+      : '';
     const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
     const switches = owner
       ? '<div class="ai-credits-switches"><h3>' + t('AI features') + '</h3><p class="field-help">' + t('Turning a feature off stops new uses. What already started finishes.') + '</p>' + AI_FEATURE_SWITCHES.map(([key, label], index) => '<label class="iv-switch' + (index > 0 && settings.aiEnabled === false ? ' is-dim' : '') + '"><input type="checkbox" role="switch" data-ai-setting="' + key + '"' + (settings[key] !== false ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t(label) + '</span></label>').join('') + '</div>'
@@ -3678,7 +3726,7 @@
     return icon + '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
       + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
-      + reservedNote + note + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button></div>' : '') + switches;
+      + reservedNote + note + extraLine + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button></div>' : '') + payg + switches;
   }
   // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.
   const AI_USAGE_KIND = { question: 'Interview question written with AI', interview: 'AI interview', meeting_transcript: 'Meeting transcription', meeting_minutes: 'Meeting minutes' };
@@ -3708,6 +3756,7 @@
     let summary;
     try { summary = await window.PathwayBackend.getAiCreditSummary(workspace.id); } catch (_) { return; }
     if (!summary || !summary.hasCredits || !anchor.isConnected) return;
+    aiExtraSeen = summary.extra || null;
     let card = root.querySelector('#ai-credits-card');
     if (!card) { card = document.createElement('section'); card.id = 'ai-credits-card'; card.className = 'plan-management-card ai-credits-card'; anchor.insertAdjacentElement('afterend', card); }
     const paint = () => {
@@ -3718,11 +3767,49 @@
         card.querySelectorAll('[data-ai-setting]').forEach(item => { item.disabled = true; });
         try {
           const saved = await window.PathwayBackend.setAiSettings(workspace.id, patch);
-          summary = { ...summary, settings: saved };
+          summary = { ...summary, settings: { aiEnabled: saved.aiEnabled, questionsEnabled: saved.questionsEnabled, interviewsEnabled: saved.interviewsEnabled, meetingsEnabled: saved.meetingsEnabled } };
           showToast(t('AI settings saved.'));
         } catch (error) { input.checked = !input.checked; showToast(t('Could not save the AI settings. Try again.'), 5000, 'error'); }
         paint();
       }));
+      // Pay as you go (owner): the limit, "no limit" and the switch. The database checks every rule; this only shows the credits the limit equals.
+      const capInput = card.querySelector('#ai-extra-cap'), noCap = card.querySelector('[data-extra-nocap]'), enabledSwitch = card.querySelector('[data-extra-enabled]'), creditsHint = card.querySelector('#ai-extra-cap-credits');
+      if (capInput && noCap && enabledSwitch && creditsHint) {
+        const price = Number((summary.extra || {}).pricePerMillionCents) || 1000;
+        const capCredits = () => Math.round(Number(capInput.value) * 100 * 1000000 / price);
+        const showCredits = () => {
+          if (noCap.checked) creditsHint.textContent = t('No limit: extra usage is charged as it is used.');
+          else if (Number(capInput.value) > 0) creditsHint.textContent = t('= {credits} credits at {price} per 1 million credits', { credits: window.PathwayI18n.formatNumber(capCredits()), price: aiMoney(price) });
+          else creditsHint.textContent = '';
+        };
+        showCredits();
+        capInput.addEventListener('input', showCredits);
+        noCap.addEventListener('change', () => { capInput.disabled = noCap.checked; if (noCap.checked) capInput.value = ''; showCredits(); });
+        const limitPatch = () => noCap.checked ? { overageNoCap: true, overageCapUsd: null } : { overageNoCap: false, overageCapUsd: Number(capInput.value) };
+        const limitValid = () => noCap.checked || (Number(capInput.value) >= 1 && Number(capInput.value) <= 100000);
+        const saveExtra = async (patch, doneText, revert) => {
+          card.querySelectorAll('input, button').forEach(item => { item.disabled = true; });
+          try {
+            await window.PathwayBackend.setAiSettings(workspace.id, patch);
+            showToast(doneText);
+          } catch (error) { showToast((error && error.message) || t('Could not save the AI settings. Try again.'), 6000, 'error'); if (revert) revert(); }
+          try { summary = await window.PathwayBackend.getAiCreditSummary(workspace.id) || summary; aiExtraSeen = summary.extra || null; } catch (_) { /* the card keeps what it had */ }
+          paint();
+        };
+        card.querySelector('[data-extra-save]').addEventListener('click', () => {
+          if (!limitValid()) { showToast(t('Choose a monthly spending limit, or choose no limit.'), 5000, 'error'); return; }
+          saveExtra(limitPatch(), t('Spending limit saved.'));
+        });
+        enabledSwitch.addEventListener('change', () => {
+          if (!enabledSwitch.checked) { saveExtra({ overageEnabled: false }, t('Pay as you go is off.'), () => { enabledSwitch.checked = true; }); return; }
+          if (!limitValid()) { enabledSwitch.checked = false; showToast(t('Choose a monthly spending limit, or choose no limit.'), 5000, 'error'); return; }
+          const limitText = noCap.checked ? t('You chose no spending limit.') : t('Your limit is {amount} a month ({credits} credits).', { amount: aiMoney(Number(capInput.value) * 100), credits: window.PathwayI18n.formatNumber(capCredits()) });
+          const patch = { overageEnabled: true, ...limitPatch() };
+          setModal('<div class="modal-head"><div><h2>' + t('Turn on pay as you go?') + '</h2><p>' + t('After your plan credits are used, AI keeps working and the extra is charged at {price} per 1 million credits. It is charged separately from your plan, about every US$ 20 of extra usage and the rest when the period ends.', { price: aiMoney(price) }) + '</p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><p class="field-help">' + limitText + ' ' + t('You can turn it off at any time. If a charge fails, extra usage pauses until it is paid.') + '</p><div class="modal-actions"><button class="btn" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" type="button" id="ai-extra-confirm">' + t('Turn on') + '</button></div>');
+          modalCloseHook = () => { if (enabledSwitch.isConnected && !card.dataset.extraSaving) enabledSwitch.checked = false; };
+          modalRoot.querySelector('#ai-extra-confirm').addEventListener('click', () => { card.dataset.extraSaving = '1'; closeModal(); saveExtra(patch, t('Pay as you go is on.'), () => { enabledSwitch.checked = false; }).finally(() => { delete card.dataset.extraSaving; }); });
+        });
+      }
     };
     paint();
   }
