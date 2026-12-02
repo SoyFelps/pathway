@@ -1931,6 +1931,7 @@
   'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.': 'Os recursos de IA estão desativados neste workspace, então a entrevista com IA não foi enviada. O dono pode reativá-los em Meu plano; depois, use “Verificar agora” para enviá-la.',
   'Transcription and minutes are off.': 'A transcrição e a ata estão desativadas.',
   'This meeting is not transcribed.': 'Esta reunião não está sendo transcrita.',
+  'Payment needed': 'Pagamento necessário',
   'An extra usage charge could not be paid, so extra usage is paused. Update your card if needed, then pay now.': 'Uma cobrança de uso extra não pôde ser paga, por isso o uso extra está pausado. Atualize seu cartão, se precisar, e pague agora.',
   'Pay now': 'Pagar agora',
   'Paying…': 'Pagando…',

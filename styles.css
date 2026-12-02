@@ -1568,8 +1568,5 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-credits-note.is-extra{color:var(--green);font-weight:600}
 .ai-extra-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .ai-extra-tag{font-size:11px;font-weight:600;color:var(--text-subtle);border:1px solid var(--line);border-radius:99px;padding:2px 9px}
-.ai-extra-row{display:flex;align-items:stretch;justify-content:flex-start;gap:28px;flex-wrap:wrap}
-.ai-extra-left{display:grid;gap:12px;align-content:start}
-.ai-extra-pay{display:grid;gap:10px;justify-items:start;align-content:start;max-width:460px;padding-left:28px;border-left:1px solid var(--line)}
-.ai-extra-pay .ai-credits-note{margin:0}
-@media(max-width:760px){.ai-extra-pay{padding-left:0;border-left:0;padding-top:14px;border-top:1px solid var(--line)}}
+.ai-extra-pay-card{border-color:var(--red-hover)}
+.ai-extra-pay-card .plan-section-heading{margin-bottom:14px}
