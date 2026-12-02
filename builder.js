@@ -3711,12 +3711,17 @@
       extraLine = '<p class="ai-credits-note">' + t('Extra AI usage is on for this workspace.') + '</p>';
     }
     const capValue = !extra.noCap && extra.capUsd != null ? Number(extra.capUsd) : '';
+    // Pay as you go (owner): the switch is always there. Off = nothing else shows. On = a choice (set a limit, or no limit) and a Save button that is
+    // enabled only when something changed. Turning it OFF saves at once; turning it ON takes effect when the owner saves (after a confirmation window).
     const payg = owner
       ? '<div class="ai-credits-switches ai-extra-settings"><h3>' + t('Pay as you go') + '</h3><p class="field-help">' + t('Keep using AI after your plan credits are used. Extra usage costs {price} per 1 million credits and is charged separately from your plan.', { price: aiMoney(pricePerMillion) }) + '</p>'
         + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('Allow extra AI usage') + '</span></label>'
-        + '<div class="field-group ai-extra-fields"><label for="ai-extra-cap">' + t('Monthly spending limit (US$)') + '</label><input class="text-input" id="ai-extra-cap" type="number" inputmode="decimal" min="1" max="100000" step="1" value="' + capValue + '"' + (extra.noCap ? ' disabled' : '') + '><p class="field-help" id="ai-extra-cap-credits" aria-live="polite"></p></div>'
-        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-nocap' + (extra.noCap ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('No spending limit') + '</span></label>'
-        + '<div><button class="btn btn-sm" type="button" data-extra-save>' + t('Save limit') + '</button></div></div>'
+        + '<div class="ai-extra-form"' + (extraOn ? '' : ' hidden') + '>'
+        + '<div class="field-group"><label for="ai-extra-mode">' + t('Monthly spending limit') + '</label><select class="select-input" id="ai-extra-mode"><option value="limit"' + (extra.noCap ? '' : ' selected') + '>' + t('Set a limit') + '</option><option value="none"' + (extra.noCap ? ' selected' : '') + '>' + t('No limit') + '</option></select></div>'
+        + '<div class="field-group" id="ai-extra-cap-group"' + (extra.noCap ? ' hidden' : '') + '><label for="ai-extra-cap">' + t('Limit per month (US$)') + '</label><input class="text-input" id="ai-extra-cap" type="number" inputmode="decimal" min="1" max="100000" step="1" value="' + capValue + '"><p class="field-help" id="ai-extra-cap-credits" aria-live="polite"></p></div>'
+        + '<p class="field-help" id="ai-extra-none-note"' + (extra.noCap ? '' : ' hidden') + '>' + t('No limit: extra usage is charged as it is used.') + '</p>'
+        + '<div class="ai-extra-actions"><button class="btn btn-primary" type="button" data-extra-save disabled>' + t('Save') + '</button></div>'
+        + '</div></div>'
       : '';
     const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
     const switches = owner
@@ -3772,23 +3777,31 @@
         } catch (error) { input.checked = !input.checked; showToast(t('Could not save the AI settings. Try again.'), 5000, 'error'); }
         paint();
       }));
-      // Pay as you go (owner): the limit, "no limit" and the switch. The database checks every rule; this only shows the credits the limit equals.
-      const capInput = card.querySelector('#ai-extra-cap'), noCap = card.querySelector('[data-extra-nocap]'), enabledSwitch = card.querySelector('[data-extra-enabled]'), creditsHint = card.querySelector('#ai-extra-cap-credits');
-      if (capInput && noCap && enabledSwitch && creditsHint) {
-        const price = Number((summary.extra || {}).pricePerMillionCents) || 1000;
-        const capCredits = () => Math.round(Number(capInput.value) * 100 * 1000000 / price);
-        const showCredits = () => {
-          if (noCap.checked) creditsHint.textContent = t('No limit: extra usage is charged as it is used.');
-          else if (Number(capInput.value) > 0) creditsHint.textContent = t('= {credits} credits at {price} per 1 million credits', { credits: window.PathwayI18n.formatNumber(capCredits()), price: aiMoney(price) });
-          else creditsHint.textContent = '';
+      // Pay as you go (owner). The database checks every rule; this only shows the credits the limit equals and keeps Save off until something changed.
+      const modeSelect = card.querySelector('#ai-extra-mode'), capInput = card.querySelector('#ai-extra-cap'), capGroup = card.querySelector('#ai-extra-cap-group'), noneNote = card.querySelector('#ai-extra-none-note');
+      const extraForm = card.querySelector('.ai-extra-form'), enabledSwitch = card.querySelector('[data-extra-enabled]'), saveButton = card.querySelector('[data-extra-save]'), creditsHint = card.querySelector('#ai-extra-cap-credits');
+      if (modeSelect && capInput && enabledSwitch && saveButton && creditsHint && extraForm) {
+        const saved = summary.extra || {};
+        const savedOn = saved.enabled === true;
+        const savedMode = saved.noCap ? 'none' : 'limit';
+        const savedCap = saved.noCap || saved.capUsd == null ? '' : Number(saved.capUsd);
+        const price = Number(saved.pricePerMillionCents) || 1000;
+        const capNumber = () => Number(capInput.value);
+        const capCredits = () => Math.round(capNumber() * 100 * 1000000 / price);
+        const valid = () => modeSelect.value === 'none' || (capNumber() >= 1 && capNumber() <= 100000);
+        const changed = () => enabledSwitch.checked && (!savedOn || modeSelect.value !== savedMode || (modeSelect.value === 'limit' && capNumber() !== Number(savedCap)));
+        const refresh = () => {
+          extraForm.hidden = !enabledSwitch.checked;
+          capGroup.hidden = modeSelect.value === 'none';
+          noneNote.hidden = modeSelect.value !== 'none';
+          creditsHint.textContent = modeSelect.value === 'limit' && capNumber() > 0 ? t('= {credits} credits at {price} per 1 million credits', { credits: window.PathwayI18n.formatNumber(capCredits()), price: aiMoney(price) }) : '';
+          saveButton.disabled = !(changed() && valid());
         };
-        showCredits();
-        capInput.addEventListener('input', showCredits);
-        noCap.addEventListener('change', () => { capInput.disabled = noCap.checked; if (noCap.checked) capInput.value = ''; showCredits(); });
-        const limitPatch = () => noCap.checked ? { overageNoCap: true, overageCapUsd: null } : { overageNoCap: false, overageCapUsd: Number(capInput.value) };
-        const limitValid = () => noCap.checked || (Number(capInput.value) >= 1 && Number(capInput.value) <= 100000);
+        refresh();
+        modeSelect.addEventListener('change', refresh);
+        capInput.addEventListener('input', refresh);
         const saveExtra = async (patch, doneText, revert) => {
-          card.querySelectorAll('input, button').forEach(item => { item.disabled = true; });
+          card.querySelectorAll('input, select, button').forEach(item => { item.disabled = true; });
           try {
             await window.PathwayBackend.setAiSettings(workspace.id, patch);
             showToast(doneText);
@@ -3796,18 +3809,17 @@
           try { summary = await window.PathwayBackend.getAiCreditSummary(workspace.id) || summary; aiExtraSeen = summary.extra || null; } catch (_) { /* the card keeps what it had */ }
           paint();
         };
-        card.querySelector('[data-extra-save]').addEventListener('click', () => {
-          if (!limitValid()) { showToast(t('Choose a monthly spending limit, or choose no limit.'), 5000, 'error'); return; }
-          saveExtra(limitPatch(), t('Spending limit saved.'));
-        });
         enabledSwitch.addEventListener('change', () => {
-          if (!enabledSwitch.checked) { saveExtra({ overageEnabled: false }, t('Pay as you go is off.'), () => { enabledSwitch.checked = true; }); return; }
-          if (!limitValid()) { enabledSwitch.checked = false; showToast(t('Choose a monthly spending limit, or choose no limit.'), 5000, 'error'); return; }
-          const limitText = noCap.checked ? t('You chose no spending limit.') : t('Your limit is {amount} a month ({credits} credits).', { amount: aiMoney(Number(capInput.value) * 100), credits: window.PathwayI18n.formatNumber(capCredits()) });
-          const patch = { overageEnabled: true, ...limitPatch() };
+          if (!enabledSwitch.checked && savedOn) { saveExtra({ overageEnabled: false }, t('Pay as you go is off.'), () => { enabledSwitch.checked = true; }); return; }
+          refresh();
+        });
+        saveButton.addEventListener('click', () => {
+          if (!valid()) { showToast(t('Choose a monthly spending limit, or choose no limit.'), 5000, 'error'); return; }
+          const limitPatch = modeSelect.value === 'none' ? { overageNoCap: true, overageCapUsd: null } : { overageNoCap: false, overageCapUsd: capNumber() };
+          if (savedOn) { saveExtra(limitPatch, t('Spending limit saved.')); return; }
+          const limitText = modeSelect.value === 'none' ? t('You chose no spending limit.') : t('Your limit is {amount} a month ({credits} credits).', { amount: aiMoney(capNumber() * 100), credits: window.PathwayI18n.formatNumber(capCredits()) });
           setModal('<div class="modal-head"><div><h2>' + t('Turn on pay as you go?') + '</h2><p>' + t('After your plan credits are used, AI keeps working and the extra is charged at {price} per 1 million credits. It is charged separately from your plan, about every US$ 20 of extra usage and the rest when the period ends.', { price: aiMoney(price) }) + '</p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><p class="field-help">' + limitText + ' ' + t('You can turn it off at any time. If a charge fails, extra usage pauses until it is paid.') + '</p><div class="modal-actions"><button class="btn" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" type="button" id="ai-extra-confirm">' + t('Turn on') + '</button></div>');
-          modalCloseHook = () => { if (enabledSwitch.isConnected && !card.dataset.extraSaving) enabledSwitch.checked = false; };
-          modalRoot.querySelector('#ai-extra-confirm').addEventListener('click', () => { card.dataset.extraSaving = '1'; closeModal(); saveExtra(patch, t('Pay as you go is on.'), () => { enabledSwitch.checked = false; }).finally(() => { delete card.dataset.extraSaving; }); });
+          modalRoot.querySelector('#ai-extra-confirm').addEventListener('click', () => { closeModal(); saveExtra({ overageEnabled: true, ...limitPatch }, t('Pay as you go is on.')); });
         });
       }
     };
