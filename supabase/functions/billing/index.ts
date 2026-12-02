@@ -205,6 +205,25 @@ Deno.serve(async (req: Request) => {
   const periodEnd = existing?.current_period_end ? Date.parse(existing.current_period_end) : 0;
 
   if (action === "deleteWorkspace") {
+    // Pay as you go (AI credits, phase 6): whatever extra AI usage is still owed is charged BEFORE anything is touched, because the usage records go with
+    // the workspace. If it cannot be charged, nothing is deleted and the person is told to pay it first (My Plan, "Pay now"). A rest under the minimum is forgiven.
+    try {
+      const { data: owes, error: owesError } = await admin.rpc("ai_extra_needs_settling", { p_workspace_id: workspace.id });
+      if (owesError) return fail(req, 503, "The extra AI usage could not be checked, so nothing was deleted. Try again.");
+      if (owes === true) {
+        const settled = await fetch(`${projectUrl.replace(/\/$/, "")}/functions/v1/ai-extra-billing`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ final: true, workspaceId: workspace.id }),
+          signal: AbortSignal.timeout(30000),
+        });
+        const result = await settled.json().catch(() => ({}));
+        if (!settled.ok || Number(result.unresolved) !== 0) return response(req, 409, { error: "We could not charge the extra AI usage that is still owed, so nothing was deleted. Update your card, pay it from My Plan and try again.", code: "extra_unpaid" });
+      }
+    } catch (error) {
+      console.error("Extra AI usage settlement before deletion failed", error instanceof Error ? error.message : "unknown error");
+      return response(req, 409, { error: "We could not charge the extra AI usage that is still owed, so nothing was deleted. Update your card, pay it from My Plan and try again.", code: "extra_unpaid" });
+    }
     const { error: unpublishError } = await admin.from("application_flows")
       .update({ publication_status: "draft", active_published_flow_id: null })
       .eq("workspace_id", workspace.id);

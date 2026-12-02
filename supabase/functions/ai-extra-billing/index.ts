@@ -106,6 +106,41 @@ async function charge(item: Charge): Promise<"paid" | "failed" | "kept"> {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply(405, { error: "method_not_allowed" });
   if (!admin || !stripe) return reply(503, { error: "not_configured" });
+  // FINAL mode: the billing function asks for everything a workspace still owes before the workspace (or the account) is deleted. Only the billing function may ask,
+  // with the service key; nobody else can force a charge. Every owed extra is claimed as a "final" charge, every charge still pending or failed is tried again, and the
+  // answer says how many are still unresolved (the caller must not delete anything while that is more than zero).
+  let finalWorkspaceId = "";
+  if ((req.headers.get("authorization") || "") === `Bearer ${serviceKey}` && serviceKey) {
+    try {
+      const body = await req.json();
+      if (body && body.final === true && typeof body.workspaceId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.workspaceId)) finalWorkspaceId = body.workspaceId;
+    } catch { /* an empty body is the normal job call */ }
+  }
+  if (finalWorkspaceId) {
+    try {
+      const { data: finals, error: finalError } = await admin.rpc("ai_extra_claim_final", { p_workspace_id: finalWorkspaceId });
+      if (finalError) throw finalError;
+      const { data: open, error: openError } = await admin.from("ai_extra_charges").select("id,workspace_id,period_start,kind,credits,amount_cents,stripe_invoice_id")
+        .eq("workspace_id", finalWorkspaceId).in("status", ["pending", "failed"]).order("id");
+      if (openError) throw openError;
+      const seen = new Set<number>();
+      const work: Charge[] = [];
+      for (const row of Array.isArray(finals) ? finals : []) { seen.add(row.charge_id); work.push(row as Charge); }
+      for (const row of Array.isArray(open) ? open : []) {
+        if (seen.has(row.id)) continue;
+        seen.add(row.id);
+        work.push({ charge_id: row.id, charge_workspace: row.workspace_id, charge_period: row.period_start, charge_kind: row.kind, charge_credits: row.credits, charge_cents: row.amount_cents, charge_invoice: row.stripe_invoice_id });
+      }
+      const summary = { paid: 0, failed: 0, kept: 0 };
+      for (const item of work) summary[await charge(item)]++;
+      const { count, error: countError } = await admin.from("ai_extra_charges").select("id", { count: "exact", head: true }).eq("workspace_id", finalWorkspaceId).in("status", ["pending", "failed"]);
+      if (countError) throw countError;
+      return reply(200, { ...summary, unresolved: count ?? 1 });
+    } catch (error) {
+      console.error("ai-extra-billing final error:", error instanceof Error ? error.message : "unknown error");
+      return reply(500, { error: "server_error", unresolved: 1 });
+    }
+  }
   try {
     const summary = { claimed: 0, paid: 0, failed: 0, kept: 0 };
     const { data: claimed, error: claimError } = await admin.rpc("ai_extra_claim", { p_limit: 25 });

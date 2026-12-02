@@ -136,6 +136,9 @@ Deno.serve(async (req: Request) => {
       const parsed = await billingResponse.json();
       if (parsed && typeof parsed === "object") billingResult = parsed as Record<string, unknown>;
     } catch { /* The stable error below avoids forwarding internal billing details. */ }
+    if (billingResult.code === "extra_unpaid") {
+      return fail(req, 409, "We could not charge the extra AI usage that is still owed, so your account was not deleted. Update your card, pay it from My Plan and try again.");
+    }
     if (!billingResponse.ok || billingResult.deleted !== true) {
       return fail(req, 503, "Workspace cleanup did not finish, so account deletion did not continue. If you had a subscription, it may already have been canceled. Refresh and retry to finish safely, or contact support.");
     }
