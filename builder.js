@@ -3700,19 +3700,26 @@
     // the extra, in dollars (owner only: members only learn that it is on)
     const pricePerMillion = Number(extra.pricePerMillionCents) || 1000;
     let extraLine = '';
-    if (extraOn) {
-      // The extra is shown in CREDITS, like the plan bar (what the person is buying and what every use takes off). Everybody on the team sees the credits and the
-      // bar; only the owner also sees the dollars (a quieter line below). Without a limit there is no bar: the team is told so, plainly.
-      const capCents = !extra.noCap && extra.capUsd != null ? Math.round(Number(extra.capUsd) * 100) : 0;
+    // The extra stays on the screen while there is extra usage in the period, even after the owner turned it off (small tag with the date).
+    // It is shown in CREDITS, like the plan bar (what the person is buying and what every use takes off). Everybody on the team sees the credits and the bar;
+    // only the owner also sees the dollars (a quieter line below). Without a limit there is no bar: the team is told so, plainly.
+    // While it is ON the bar is used / limit with the reserve in grey inside it. Once it is OFF the room is closed, so the total is used + reserved:
+    // the grey part turns purple as the reserved interviews run (or disappears if they are cancelled) and the bar ends at 100%.
+    const usedCredits = Number(extra.usedCredits) || 0;
+    if (extraOn || usedCredits > 0) {
+      const capCents = extraOn && !extra.noCap && extra.capUsd != null ? Math.round(Number(extra.capUsd) * 100) : 0;
       const usedCents = Number(extra.usedCents) || 0;
-      const usedCredits = Number(extra.usedCredits) || 0;
-      const capCredits = Number(extra.capCredits) || 0;
-      const extraPercent = capCredits ? Math.max(usedCredits > 0 ? 1 : 0, Math.min(100, Math.floor(usedCredits * 100 / capCredits))) : 0;
+      const reservedCredits = Number(extra.reservedCredits) || 0;
+      const totalCredits = extraOn ? (Number(extra.capCredits) || 0) : usedCredits + reservedCredits;
+      const reservedShown = Math.max(0, Math.min(reservedCredits, totalCredits - usedCredits));
+      const extraPercent = totalCredits ? Math.max(usedCredits > 0 ? 1 : 0, Math.min(100, Math.floor(usedCredits * 100 / totalCredits))) : 0;
+      const extraReservedPercent = totalCredits ? Math.max(0, Math.min(100 - extraPercent, Math.ceil(reservedShown * 100 / totalCredits))) : 0;
       const dollars = capCents ? t('{used} of {limit}', { used: aiMoney(usedCents), limit: aiMoney(capCents) }) : aiMoney(usedCents);
       const charged = Number(extra.chargedCents) > 0 || Number(extra.owedCents) > 0 ? ' · ' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra.chargedCents), owed: aiMoney(extra.owedCents) }) : '';
-      const extraNote = owner ? '<p class="ai-credits-note">' + esc(dollars + charged) + '</p>' : (capCredits ? '' : '<p class="ai-credits-note is-extra" role="status">' + t('Extra AI usage is on for this workspace, without limit.') + '</p>');
-      extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><strong>' + (capCredits ? t('Extra usage: {used} of {limit}', { used: aiCreditsNumber(usedCredits), limit: aiCreditsNumber(capCredits) }) : t('Extra usage: {used}', { used: aiCreditsNumber(usedCredits) })) + '</strong>' + (capCredits ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
-        + (capCredits ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span></div>' : '')
+      const extraNote = owner ? '<p class="ai-credits-note">' + esc(dollars + charged) + '</p>' : (extraOn && !totalCredits ? '<p class="ai-credits-note is-extra" role="status">' + t('Extra AI usage is on for this workspace, without limit.') + '</p>' : '');
+      const offTag = !extraOn && extra.disabledAt ? '<small class="ai-extra-tag">' + t('Turned off on {date}', { date: esc(teamDate(extra.disabledAt)) }) + '</small>' : '';
+      extraLine = '<div class="ai-extra-usage"><div class="ai-credits-figure"><div class="ai-extra-title"><strong>' + (totalCredits ? t('Extra usage: {used} of {limit}', { used: aiCreditsNumber(usedCredits), limit: aiCreditsNumber(totalCredits) }) : t('Extra usage: {used}', { used: aiCreditsNumber(usedCredits) })) + '</strong>' + offTag + '</div>' + (totalCredits ? '<span>' + extraPercent + '%</span>' : '') + '</div>'
+        + (totalCredits ? '<div class="ai-credits-bar ai-extra-bar' + (extra.block ? ' is-full' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + extraPercent + '" aria-label="' + t('Extra usage') + '"><span class="ai-credits-used" style="width:' + extraPercent + '%"></span><span class="ai-credits-reserved" style="width:' + extraReservedPercent + '%"></span></div>' : '')
         + extraNote
         + '</div>';
     }
@@ -3732,7 +3739,7 @@
     const icon = '<span class="ai-credits-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 6.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1-5.1-1.9 5.1-1.9 1.9-5.1z"/><path d="M19 3v4M17 5h4" fill="none"/></svg></span>';
     return icon + '<div class="plan-section-heading"><div class="eyebrow">' + t('Usage') + '</div><h2>' + t('AI credits') + '</h2><p>' + t('Used for AI interviews, writing interview questions and meeting transcripts. Renews on {date}.', { date: esc(renews) }) + '</p></div>'
       + '<div class="ai-credits-figure"><strong>' + t('{used} of {limit}', { used: aiCreditsNumber(summary.used), limit: aiCreditsNumber(summary.limit) }) + '</strong><span>' + percent + '%</span></div>'
-      + '<div class="ai-credits-bar' + (full ? (extraOn && !extra.block ? ' is-warn' : ' is-full') : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
+      + '<div class="ai-credits-bar' + (full ? ' is-full' : warn ? ' is-warn' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + percent + '" aria-label="' + t('AI credits used') + '"><span class="ai-credits-used" style="width:' + usedShown + '%"></span><span class="ai-credits-reserved" style="width:' + reservedPercent + '%"></span></div>'
       + reservedNote + note + extraLine + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button></div>' : '') + payg + switches;
   }
   // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.

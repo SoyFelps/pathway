@@ -1931,6 +1931,7 @@
   'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.': 'Las funciones de IA están desactivadas en este espacio de trabajo, por eso no se envió la entrevista con IA. El propietario puede reactivarlas en Mi plan; después usa «Comprobar ahora» para enviarla.',
   'Transcription and minutes are off.': 'La transcripción y el acta están desactivadas.',
   'This meeting is not transcribed.': 'Esta reunión no se está transcribiendo.',
+  'Turned off on {date}': 'Desactivado el {date}',
   'Pay as you go limit': 'Límite del pago por uso',
   '{amount} limit': 'Límite de {amount}',
   'Change': 'Cambiar',
