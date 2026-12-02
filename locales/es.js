@@ -1931,6 +1931,8 @@
   'AI features are turned off for this workspace, so the AI interview was not sent. The owner can turn them back on in My Plan; then use "Check again now" to send it.': 'Las funciones de IA están desactivadas en este espacio de trabajo, por eso no se envió la entrevista con IA. El propietario puede reactivarlas en Mi plan; después usa «Comprobar ahora» para enviarla.',
   'Transcription and minutes are off.': 'La transcripción y el acta están desactivadas.',
   'This meeting is not transcribed.': 'Esta reunión no se está transcribiendo.',
+  'No failed extra charge was found for this workspace.': 'No se encontró ningún cobro de uso extra fallido en este espacio de trabajo.',
+  'The charges could not be loaded. Try again.': 'No se pudieron cargar los cobros. Inténtalo de nuevo.',
   'Extra AI usage is paused until a payment is settled.': 'El uso extra de IA está en pausa hasta que se regularice un pago.',
   'The extra usage limit for this period was reached.': 'Se alcanzó el límite de uso extra de este período.',
   'You have used all your AI credits and the extra usage limit for this period.': 'Has usado todos tus créditos de IA y el límite de uso extra de este período.',

@@ -3713,9 +3713,9 @@
     const capValue = !extra.noCap && extra.capUsd != null ? Number(extra.capUsd) : '';
     const payg = owner
       ? '<div class="ai-credits-switches ai-extra-settings"><h3>' + t('Pay as you go') + '</h3><p class="field-help">' + t('Keep using AI after your plan credits are used. Extra usage costs {price} per 1 million credits and is charged separately from your plan.', { price: aiMoney(pricePerMillion) }) + '</p>'
-        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span>' + t('Allow extra AI usage') + '</span></label>'
+        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-enabled' + (extraOn ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('Allow extra AI usage') + '</span></label>'
         + '<div class="field-group ai-extra-fields"><label for="ai-extra-cap">' + t('Monthly spending limit (US$)') + '</label><input class="text-input" id="ai-extra-cap" type="number" inputmode="decimal" min="1" max="100000" step="1" value="' + capValue + '"' + (extra.noCap ? ' disabled' : '') + '><p class="field-help" id="ai-extra-cap-credits" aria-live="polite"></p></div>'
-        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-nocap' + (extra.noCap ? ' checked' : '') + '><span>' + t('No spending limit') + '</span></label>'
+        + '<label class="iv-switch"><input type="checkbox" role="switch" data-extra-nocap' + (extra.noCap ? ' checked' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + t('No spending limit') + '</span></label>'
         + '<div><button class="btn btn-sm" type="button" data-extra-save>' + t('Save limit') + '</button></div></div>'
       : '';
     const reservedNote = Number(summary.reserved) > 0 ? '<p class="ai-credits-note" role="status"><span class="ai-credits-key" aria-hidden="true"></span>' + t('{reserved} reserved for interviews already created. They are released when the interviews are over or cancelled.', { reserved: aiCreditsNumber(summary.reserved) }) + '</p>' : '';
