@@ -3745,6 +3745,8 @@
   }
   // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.
   const AI_USAGE_KIND = { question: 'Interview question written with AI', interview: 'AI interview', meeting_transcript: 'Meeting transcription', meeting_minutes: 'Meeting minutes' };
+  const AI_EXTRA_CHARGE_KIND = { threshold: 'Charged during the period', period_end: 'End of the period', final: 'Final charge' };
+  const AI_EXTRA_CHARGE_STATUS = { paid: 'Paid', pending: 'Processing', failed: 'Failed', waived: 'Not charged' };
   const aiUsageWhen = value => window.PathwayI18n.formatDate(value, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   async function openAiUsage() {
     setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Usage') + '</div><h2>' + t('AI credits usage') + '</h2><p class="field-help" id="ai-usage-period"></p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="ai-usage-modal"><p class="field-help">' + t('Loading…') + '</p></div><div class="modal-actions"><button class="btn" data-close type="button">' + t('Close') + '</button><button class="btn btn-primary" id="ai-usage-download" type="button" disabled>' + t('Download CSV') + '</button></div>');
@@ -3756,12 +3758,27 @@
     const rows = Array.isArray(history && history.rows) ? history.rows : [];
     if (history && history.periodStart) modalRoot.querySelector('#ai-usage-period').textContent = t('Period: {from} to {to}', { from: teamDate(history.periodStart), to: teamDate(history.periodEnd) });
     if (!rows.length) { body.innerHTML = '<p class="field-help">' + t('No AI usage in this period yet.') + '</p>'; return; }
-    body.innerHTML = '<div class="rpt-table-wrap ai-usage-wrap"><table class="rpt-table ai-usage-table"><thead><tr><th scope="col">' + t('Date') + '</th><th scope="col">' + t('What') + '</th><th scope="col">' + t('Job') + '</th><th scope="col">' + t('Candidate') + '</th><th scope="col">' + t('Credits') + '</th></tr></thead><tbody>'
-      + rows.map(row => '<tr><td>' + esc(aiUsageWhen(row.at)) + '</td><td>' + esc(t(AI_USAGE_KIND[row.kind] || row.kind)) + '</td><td>' + esc(row.jobTitle || '—') + '</td><td>' + esc(row.candidate || '—') + '</td><td>' + esc(window.PathwayI18n.formatNumber(Number(row.credits) || 0)) + '</td></tr>').join('')
-      + '</tbody></table></div><p class="field-help">' + t('Each line is rounded to whole credits.') + '</p>';
+    // Pay as you go: a column with the part of each use that went past the plan credits (only when there is any), and the charges of the period below the table.
+    const num = value => window.PathwayI18n.formatNumber(Number(value) || 0);
+    const extra = history && history.extra && typeof history.extra === 'object' ? history.extra : null;
+    const hasExtra = rows.some(row => Number(row.extraCredits) > 0);
+    const charges = extra && Array.isArray(extra.charges) ? extra.charges : [];
+    const waivedCredits = extra ? Number(extra.waivedCredits) || 0 : 0;
+    let extraHtml = '';
+    if (charges.length || hasExtra) {
+      const rowsHtml = charges.filter(item => item.status !== 'waived').map(item => '<tr><td>' + esc(aiUsageWhen(item.at)) + '</td><td>' + esc(t(AI_EXTRA_CHARGE_KIND[item.kind] || item.kind)) + '</td><td>' + esc(num(item.credits)) + '</td><td>' + esc(aiMoney(item.cents)) + '</td><td>' + esc(t(AI_EXTRA_CHARGE_STATUS[item.status] || item.status)) + '</td></tr>').join('');
+      extraHtml = '<h3 class="ai-usage-extra-title">' + t('Extra usage charges') + '</h3>'
+        + (rowsHtml ? '<div class="rpt-table-wrap ai-usage-wrap"><table class="rpt-table ai-usage-table"><thead><tr><th scope="col">' + t('Date') + '</th><th scope="col">' + t('What') + '</th><th scope="col">' + t('Credits') + '</th><th scope="col">' + t('Amount') + '</th><th scope="col">' + t('Status') + '</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' : '')
+        + '<p class="field-help">' + t('Charged so far: {charged}. Not charged yet: {owed}.', { charged: aiMoney(extra ? extra.chargedCents : 0), owed: aiMoney(extra ? extra.toChargeCents : 0) }) + '</p>'
+        + (waivedCredits > 0 ? '<p class="field-help">' + t('Not charged, under the minimum of {min}: {credits} credits.', { min: aiMoney(50), credits: esc(num(waivedCredits)) }) + '</p>' : '');
+    }
+    body.innerHTML = '<div class="rpt-table-wrap ai-usage-wrap"><table class="rpt-table ai-usage-table"><thead><tr><th scope="col">' + t('Date') + '</th><th scope="col">' + t('What') + '</th><th scope="col">' + t('Job') + '</th><th scope="col">' + t('Candidate') + '</th><th scope="col">' + t('Credits') + '</th>' + (hasExtra ? '<th scope="col">' + t('Extra credits') + '</th>' : '') + '</tr></thead><tbody>'
+      + rows.map(row => '<tr><td>' + esc(aiUsageWhen(row.at)) + '</td><td>' + esc(t(AI_USAGE_KIND[row.kind] || row.kind)) + '</td><td>' + esc(row.jobTitle || '—') + '</td><td>' + esc(row.candidate || '—') + '</td><td>' + esc(num(row.credits)) + '</td>' + (hasExtra ? '<td>' + (Number(row.extraCredits) > 0 ? esc(num(row.extraCredits)) : '—') + '</td>' : '') + '</tr>').join('')
+      + '</tbody></table></div><p class="field-help">' + t('Each line is rounded to whole credits.') + '</p>' + extraHtml;
     download.disabled = false;
     download.addEventListener('click', () => {
-      const csv = rowsToCsv([[t('Date'), t('What'), t('Job'), t('Candidate'), t('Credits')]].concat(rows.map(row => [row.at, t(AI_USAGE_KIND[row.kind] || row.kind), row.jobTitle || '', row.candidate || '', Number(row.credits) || 0])));
+      const head = [t('Date'), t('What'), t('Job'), t('Candidate'), t('Credits')].concat(hasExtra ? [t('Extra credits')] : []);
+      const csv = rowsToCsv([head].concat(rows.map(row => [row.at, t(AI_USAGE_KIND[row.kind] || row.kind), row.jobTitle || '', row.candidate || '', Number(row.credits) || 0].concat(hasExtra ? [Number(row.extraCredits) || 0] : []))));
       downloadTextFile('nellio-ai-credits-' + String(history.periodStart || '').slice(0, 10) + '.csv', csv);
     });
   }
