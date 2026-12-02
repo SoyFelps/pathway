@@ -3828,7 +3828,7 @@
         };
         // the window that explains what turning it off means
         const openOffWindow = () => {
-          setModal('<div class="modal-head"><div><h2>' + t('Turn off pay as you go?') + '</h2><p>' + t('New extra usage stops right away. What was already used is still charged, about every US$ 20 and the rest when the period ends. When your plan credits run out, AI features pause until the period renews.') + '</p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div class="modal-actions"><button class="btn" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" type="button" id="ai-extra-off">' + t('Turn off') + '</button></div>');
+          setModal('<div class="modal-head"><div><h2>' + t('Turn off pay as you go?') + '</h2><p>' + t('New extra usage stops right away. What was already used is still charged. When your plan credits run out, AI features pause until the period renews.') + '</p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div class="modal-actions"><button class="btn" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" type="button" id="ai-extra-off">' + t('Turn off') + '</button></div>');
           modalCloseHook = () => { if (!card.dataset.extraBusy && enabledSwitch.isConnected) enabledSwitch.checked = true; };
           modalRoot.querySelector('#ai-extra-off').addEventListener('click', () => {
             card.dataset.extraBusy = '1';

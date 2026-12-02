@@ -1935,7 +1935,7 @@
   '{amount} limit': 'Limite de {amount}',
   'Change': 'Alterar',
   'Turn off pay as you go?': 'Desligar o pagamento conforme o uso?',
-  'New extra usage stops right away. What was already used is still charged, about every US$ 20 and the rest when the period ends. When your plan credits run out, AI features pause until the period renews.': 'O novo uso extra para na hora. O que já foi usado continua sendo cobrado, aproximadamente a cada US$ 20 e o restante quando o período termina. Quando os créditos do plano acabarem, os recursos de IA pausam até o período renovar.',
+  'New extra usage stops right away. What was already used is still charged. When your plan credits run out, AI features pause until the period renews.': 'O novo uso extra para na hora. O que já foi usado continua sendo cobrado. Quando os créditos do plano acabarem, os recursos de IA pausam até o período renovar.',
   'Turn off': 'Desligar',
   'Monthly spending limit': 'Limite de gasto mensal',
   'Set a limit': 'Definir um limite',
