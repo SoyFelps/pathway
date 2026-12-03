@@ -1543,7 +1543,10 @@
       const requirementCount = list.filter(item => item.kind === 'requirement').length;
       const rows = list.map((item, index) => {
         const weight = '<span class="resume-req-weight"><input class="text-input resume-req-weight-input" data-index="' + index + '" type="number" inputmode="numeric" min="1" max="100" step="1" value="' + esc(item.weight) + '" aria-label="' + t('Weight in %') + '"><span aria-hidden="true">%</span></span>';
-        const remove = '<button type="button" class="icon-btn resume-req-remove" data-index="' + index + '" aria-label="' + (item.kind === 'description' ? t('Do not use the job description') : t('Remove requirement {number}', { number: index + 1 })) + '">×</button>';
+        // The job description line is always part of the list: its remove button stays locked (its weight can still change).
+        const remove = item.kind === 'description'
+          ? '<button type="button" class="icon-btn resume-req-remove is-locked" disabled title="' + t('The job description line cannot be removed.') + '" aria-label="' + t('The job description line cannot be removed.') + '">×</button>'
+          : '<button type="button" class="icon-btn resume-req-remove" data-index="' + index + '" aria-label="' + t('Remove requirement {number}', { number: index + 1 }) + '">×</button>';
         if (item.kind === 'description') return '<div class="ai-question-row resume-req-row is-description"><span class="resume-req-description">' + t('Fit with the job description') + (hasDescription() ? '' : '<small>' + t('The job has no description yet: this line is left out.') + '</small>') + '</span>' + weight + remove + '</div>';
         return '<div class="ai-question-row resume-req-row"><input class="text-input resume-req-text" data-index="' + index + '" maxlength="80" value="' + esc(item.text) + '" placeholder="' + t('e.g. 3+ years with Figma') + '" aria-label="' + t('Requirement {number}', { number: index + 1 }) + '">' + weight + remove + '</div>';
       }).join('');
@@ -1555,7 +1558,7 @@
         + '<div class="ai-questions-actions"><button type="button" class="btn btn-sm" id="resume-req-revert">' + t('Revert') + '</button><span class="ai-questions-status" id="resume-req-status" role="status"></span><button type="button" class="btn btn-sm btn-primary ai-questions-save" id="resume-req-save">' + t('Save requirements') + '</button></div>';
       host.querySelectorAll('.resume-req-text').forEach(input => input.addEventListener('input', event => { list[Number(event.target.dataset.index)].text = event.target.value; syncActions(); }));
       host.querySelectorAll('.resume-req-weight-input').forEach(input => input.addEventListener('input', event => { list[Number(event.target.dataset.index)].weight = event.target.value; manual = true; syncActions(); }));
-      host.querySelectorAll('.resume-req-remove').forEach(button => button.addEventListener('click', event => { list.splice(Number(event.currentTarget.dataset.index), 1); reweigh(); paint(); }));
+      host.querySelectorAll('.resume-req-remove:not(.is-locked)').forEach(button => button.addEventListener('click', event => { list.splice(Number(event.currentTarget.dataset.index), 1); reweigh(); paint(); }));
       host.querySelector('#resume-req-add')?.addEventListener('click', () => {
         const at = list.filter(item => item.kind === 'requirement').length; // requirements first, the description line last
         list.splice(at, 0, { kind: 'requirement', text: '', weight: '' }); reweigh(); paint();

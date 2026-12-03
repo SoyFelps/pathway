@@ -2316,7 +2316,7 @@
   'The weights must add up to 100%.': 'Los pesos deben sumar 100%.',
   'Fill in every requirement and weight.': 'Completa todos los requisitos y pesos.',
   'Weight in %': 'Peso en %',
-  'Do not use the job description': 'No usar la descripción de la vacante',
+  'The job description line cannot be removed.': 'La línea de la descripción de la vacante no se puede quitar.',
   'Remove requirement {number}': 'Quitar requisito {number}',
   'The job has no description yet: this line is left out.': 'La vacante aún no tiene descripción: esta línea queda fuera.',
   'e.g. 3+ years with Figma': 'p. ej., 3+ años con Figma',
