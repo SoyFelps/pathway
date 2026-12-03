@@ -28,7 +28,7 @@
 
   function shell(inner) {
     const brand = window.NellioBrand;
-    return `<div class="candidate-app"${brand && view && brand.style(view) ? ` style="${esc(brand.style(view))}"` : ''}>${brand ? brand.headerHtml(view, t('Nellio home')) : ''}${inner}<footer class="candidate-footer">${brand ? brand.footerHtml() : ''}</footer></div>`;
+    return `<div class="candidate-app"${brand && view && brand.style(view) ? ` style="${esc(brand.style(view))}"` : ''}>${brand ? brand.headerHtml(view, t('Nellio home')) : ''}${inner}<footer class="candidate-footer">${brand ? brand.footerHtml(t('A clearer way to hire')) : ''}</footer></div>`;
   }
 
   function renderLoading() {

@@ -49,9 +49,9 @@
     return `<header class="candidate-header"><div class="candidate-header-brands">${mark}<span class="candidate-header-divider" aria-hidden="true"></span><span class="candidate-powered">${esc(powered || 'Powered by Nellio')}</span></div>${note ? `<span class="candidate-header-note">${esc(note)}</span>` : ''}</header>`;
   }
 
-  /** The footer: "Powered by Nellio" (never translated) with Nellio linking to the product site. */
-  function footerHtml() {
-    return 'Powered by <a href="https://nellio.app" target="_blank" rel="noopener">Nellio</a>';
+  /** The footer: "Powered by Nellio" (never translated; Nellio opens nellio.app in a NEW tab, the page stays open) and the slogan the page passes already translated. */
+  function footerHtml(slogan) {
+    return 'Powered by <a href="https://nellio.app" target="_blank" rel="noopener">Nellio</a>' + (slogan ? ' · ' + esc(slogan) : '');
   }
 
   window.NellioBrand = { style, headerHtml, footerHtml };

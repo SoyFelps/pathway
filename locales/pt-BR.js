@@ -161,6 +161,7 @@
   'Your application will be saved securely when you submit it.': 'Sua candidatura será salva com segurança quando você enviá-la.',
   'Nothing entered in this preview is saved.': 'Nada do que você digitar nesta prévia é salvo.',
   'The hiring team would like to understand a little more about you. Please complete the required details and answer each question.': 'A equipe de contratação quer conhecer você um pouco melhor. Preencha os dados obrigatórios e responda a cada pergunta.',
+  'A clearer way to hire': 'Um jeito mais claro de contratar',
   'One more thing': 'Só mais uma coisa',
   'A little more about you.': 'Um pouco mais sobre você.',
   'Your information and resume are saved only when you submit the completed application.': 'Seus dados e seu currículo só são salvos quando você envia a candidatura completa.',
