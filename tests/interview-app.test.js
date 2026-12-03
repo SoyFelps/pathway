@@ -223,3 +223,12 @@ test('the "waiting for results" alert opens the List on All with the status filt
   const builder = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'builder.js'), 'utf8');
   assert.ok(builder.includes("if (event.target.closest('[data-ivp-waiting]')) { ivView = 'list'; ivScope = 'all'; ivStatus = 'waiting_results';"));
 });
+
+test('Interviews list: every row shares the same columns, and each row says Online or In person (owner, 2026-12-03)', () => {
+  const read = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8').split('\r\n').join('\n');
+  const builder = read('builder.js');
+  const css = read('styles.css');
+  assert.ok(builder.includes(`(row.kind ? '<span class="iv-format">' + (row.kind === 'online' ? t('Online') : t('In person')) + '</span>' : '')`));
+  assert.match(css, /@supports \(grid-template-columns:subgrid\)\{\n\.iv-list\{grid-template-columns:minmax\(120px,\.9fr\) minmax\(150px,1\.3fr\) minmax\(170px,1\.2fr\) minmax\(130px,1fr\) auto;column-gap:18px\}\n\.iv-row\{grid-column:1 \/ -1;grid-template-columns:subgrid\}/);
+  assert.match(css, /@media\(max-width:1180px\)\{\.iv-list\{grid-template-columns:minmax\(120px,1fr\) minmax\(150px,1\.3fr\) minmax\(160px,1\.2fr\)\}\}\n@media\(max-width:760px\)\{\.iv-list\{grid-template-columns:minmax\(0,1fr\)\}\}\n\}/, 'the same columns on smaller screens');
+});

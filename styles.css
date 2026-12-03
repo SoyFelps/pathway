@@ -1629,3 +1629,13 @@ body:has(#canvas-stage) .toast{bottom:80px}
 
 /* A page filter (select or list) that narrows the results: primary border, like the active advanced filter. Not on the "all" value. */
 .applicants-filter.is-filtering{border-color:var(--green)}
+
+/* Interviews list (2026-12-03): every row shares the same columns (subgrid), so the date, candidate, status, responsible and actions line up
+   whatever the status or the buttons of a row. Browsers without subgrid keep the older per-row columns. */
+.iv-when .iv-format{display:block;margin-top:2px}
+@supports (grid-template-columns:subgrid){
+.iv-list{grid-template-columns:minmax(120px,.9fr) minmax(150px,1.3fr) minmax(170px,1.2fr) minmax(130px,1fr) auto;column-gap:18px}
+.iv-row{grid-column:1 / -1;grid-template-columns:subgrid}
+@media(max-width:1180px){.iv-list{grid-template-columns:minmax(120px,1fr) minmax(150px,1.3fr) minmax(160px,1.2fr)}}
+@media(max-width:760px){.iv-list{grid-template-columns:minmax(0,1fr)}}
+}

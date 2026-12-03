@@ -2881,7 +2881,7 @@
         ['open', t('Open candidate'), '', '']
       ].filter(Boolean));
     return '<article class="iv-row" data-ivp-row="' + esc(row.id) + '">'
-      + '<div class="iv-when"><strong>' + esc(day) + '</strong><span>' + esc(time) + '</span></div>'
+      + '<div class="iv-when"><strong>' + esc(day) + '</strong><span>' + esc(time) + '</span>' + (row.kind ? '<span class="iv-format">' + (row.kind === 'online' ? t('Online') : t('In person')) + '</span>' : '') + '</div>'
       + '<div class="iv-who"><strong>' + esc(ivName(row)) + '</strong><span>' + esc(ivJobTitle(row.flowId)) + '</span></div>'
       + '<div class="iv-status"><span class="iv-chip ai-tone-' + tag[1] + '"><span class="iv-chip-icon">' + INTERVIEW_ICON + '</span>' + esc(t(tag[0])) + '</span>' + interviewBadges(row) + '</div>'
       + '<div class="iv-resp"><span class="iv-label">' + t('Responsible') + '</span><span>' + esc(ivResponsibleText(row)) + '</span></div>'
