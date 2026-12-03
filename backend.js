@@ -24,6 +24,7 @@
   const TEAM_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/team`;
   const AI_INTERVIEW_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/ai-interview`;
   const AI_QUESTIONS_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/ai-questions`;
+  const RESUME_MATCH_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/resume-match`;
   const DELETE_ACCOUNT_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/delete-account`;
   const APPLICANT_STATUSES = new Set(['failed', 'new', 'screening', 'team_fit', 'skill_fit', 'ai_interview', 'interview', 'promising', 'offer', 'withdrawn', 'hired']);
   const CUSTOM_STATUS_PATTERN = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -105,6 +106,63 @@
   function cleanInterviewLanguage(value) {
     const code = String(value ?? '').toLowerCase();
     return code === 'en' || code === 'pt' || code === 'es' ? code : null;
+  }
+  // Resume match (plano-avaliacao-curriculo.md): the requirements of a job and their weights, a column of their own, never part of flow_data.
+  // Items: { kind: 'requirement', text, weight } or ONE { kind: 'description', weight } (the line "fit with the job description"). Whole weights 1 to 100
+  // that add up to 100, or an empty list. Returns the clean list, or null while what is on screen is not valid yet (the total is not 100, an empty
+  // line...): then the save leaves the stored list as it was, because the database would refuse it and the whole job would not be saved.
+  const RESUME_MAX_REQUIREMENTS = 20, RESUME_MAX_REQUIREMENT_CHARS = 80;
+  function cleanResumeRequirements(value) {
+    if (!Array.isArray(value)) return [];
+    const list = [];
+    let descriptions = 0, requirements = 0, total = 0;
+    for (const item of value) {
+      const weight = Number(item?.weight);
+      if (!Number.isInteger(weight) || weight < 1 || weight > 100) return null;
+      total += weight;
+      if (item?.kind === 'description') { descriptions += 1; list.push({ kind: 'description', weight }); continue; }
+      if (item?.kind !== 'requirement') return null;
+      const text = String(item.text ?? '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length > RESUME_MAX_REQUIREMENT_CHARS) return null;
+      requirements += 1;
+      list.push({ kind: 'requirement', text, weight });
+    }
+    if (requirements > RESUME_MAX_REQUIREMENTS || descriptions > 1) return null;
+    return list.length === 0 || total === 100 ? list : null;
+  }
+  const mapResumeMatch = row => ({
+    id: row.id, applicantId: row.applicant_id, flowId: row.flow_id, state: row.state, skipReason: row.skip_reason || null, level: row.level || null,
+    result: row.result || null, language: row.language || null, requestedBy: row.requested_by || null, evaluatedAt: row.evaluated_at || null, updatedAt: row.updated_at || null
+  });
+  // The resume match of the candidates this person may review (the database policy decides which). The internal score never reaches the browser.
+  async function listResumeMatches(workspaceId, flowId = '') {
+    await requireSession();
+    let query = client.from('resume_matches').select('id,applicant_id,flow_id,state,skip_reason,level,result,language,requested_by,evaluated_at,updated_at')
+      .eq('workspace_id', workspaceId).limit(5000);
+    if (flowId) query = query.eq('flow_id', flowId);
+    const { data, error } = await query;
+    if (error) throw translatedError(error);
+    return (data || []).map(mapResumeMatch);
+  }
+  // The points the AI took from the published description of a job (read only), or null before the first evaluation.
+  async function getResumeMatchPoints(flowCloudId) {
+    await requireSession();
+    const { data, error } = await client.from('resume_match_criteria').select('points,updated_at').eq('flow_id', flowCloudId).maybeSingle();
+    if (error) throw translatedError(error);
+    return data ? { points: Array.isArray(data.points) ? data.points.map(String) : [], updatedAt: data.updated_at || null } : null;
+  }
+  // Evaluates one application again (spends AI credits). Resolves to the new match; a refusal rejects with an error whose `code` says which
+  // (no_criteria, no_plan, ai_disabled, no_credits, busy, ai_unavailable, network).
+  async function redoResumeMatch(applicantId) {
+    const session = await requireSession();
+    let result;
+    try {
+      result = await fetch(RESUME_MATCH_FUNCTION, { method: 'POST', headers: { apikey: config.publishableKey, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ action: 'redo', applicantId }) });
+    } catch (_) { const error = new Error(t('Could not reach the AI. Check your connection and try again.')); error.code = 'network'; throw error; }
+    let payload = {};
+    try { payload = await result.json(); } catch (_) { /* the code below covers it */ }
+    if (!result.ok) { const error = new Error(payload.error ? t(payload.error) : t('The AI could not answer right now. Try again in a moment.')); error.code = payload.code || 'ai_unavailable'; throw error; }
+    return payload.match ? mapResumeMatch({ ...payload.match, applicant_id: payload.match.applicantId, skip_reason: payload.match.skipReason, requested_by: payload.match.requestedBy, evaluated_at: payload.match.evaluatedAt }) : null;
   }
   const mapAiInterview = row => ({
     id: row.id, workspaceId: row.workspace_id, flowId: row.flow_id, email: row.candidate_email, applicantId: row.applicant_id || null,
@@ -950,17 +1008,19 @@
 
   async function listFlows(workspaceId) {
     await requireSession();
-    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
+    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
+    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
   }
 
   function saveFlow(flow, workspace) {
     const previous = saveQueues.get(flow.id) || Promise.resolve();
     const pending = previous.catch(() => {}).then(async () => {
       const session = await requireSession();
-      const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, ...flowData } = flow;
-      const row = { workspace_id: workspace.id, created_by: cloudId ? (createdBy || session.user.id) : session.user.id, company_id: companyId || null, company_name: flow.companyName, job_title: flow.jobTitle, responsible_user_ids: Array.isArray(responsibleIds) ? responsibleIds : [], interview_questions: cleanInterviewQuestions(interviewQuestions), interview_language: cleanInterviewLanguage(interviewLanguage), interview_language_manual: interviewLanguageManual === true, flow_data: flowData };
+      const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
+      const row = { workspace_id: workspace.id, created_by: cloudId ? (createdBy || session.user.id) : session.user.id, company_id: companyId || null, company_name: flow.companyName, job_title: flow.jobTitle, responsible_user_ids: Array.isArray(responsibleIds) ? responsibleIds : [], interview_questions: cleanInterviewQuestions(interviewQuestions), interview_language: cleanInterviewLanguage(interviewLanguage), interview_language_manual: interviewLanguageManual === true, resume_weights_manual: resumeWeightsManual === true, flow_data: flowData };
+      const requirements = cleanResumeRequirements(resumeRequirements);
+      if (requirements) row.resume_requirements = requirements;
       let result;
       if (cloudId) result = await client.from('application_flows').update(row).eq('id', cloudId).eq('workspace_id', workspace.id).select('id,updated_at').single();
       else result = await client.from('application_flows').insert(row).select('id,updated_at').single();
@@ -992,7 +1052,7 @@
     if (!subscription.active) throw new Error(t('An active subscription is required to publish job flows.'));
     await saveFlow(flow, workspace);
     const session = await requireSession();
-    const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, ...flowData } = flow;
+    const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
     const { data, error } = await client.from('published_flows').insert({
       workspace_id: workspace.id,
       flow_id: flow.cloudId,
@@ -1379,6 +1439,10 @@
     cleanInterviewLanguage,
     generateInterviewQuestion,
     listAiInterviews,
+    cleanResumeRequirements,
+    listResumeMatches,
+    getResumeMatchPoints,
+    redoResumeMatch,
     listCandidateInterviews,
     listCandidateInterviewEvents,
     listMeetingTranscripts,

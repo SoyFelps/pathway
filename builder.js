@@ -263,7 +263,7 @@
     // The notifications page, when open, follows the bell: it is redrawn only if something changed.
     if (root.querySelector('.notifications-page')) void refreshNotificationPage();
     // On the board, the interview tags (sent, completed, badge) follow what happened since the board was loaded.
-    if (root.querySelector('.applicants-page') && !modalRoot.innerHTML) { void refreshAiInterviewTags(); void refreshInterviewTags(); }
+    if (root.querySelector('.applicants-page') && !modalRoot.innerHTML) { void refreshAiInterviewTags(); void refreshInterviewTags(); void refreshResumeMatches(); }
     // Already looking at that job's board: show the new candidates there instead of lighting the bell.
     const onBoard = root.querySelector('.applicants-page') && !modalRoot.innerHTML;
     const showingThatJob = applicantFilter && notifications.some(item => item.flowId === applicantFilter);
@@ -1094,6 +1094,129 @@
     + (impression === 'positive' ? ' ' + t('Even though they were deleted, the system recorded that the impression was positive.')
       : impression === 'mixed' ? ' ' + t('Even though they were deleted, the system recorded that the impression was mixed.')
       : impression === 'negative' ? ' ' + t('Even though they were deleted, the system recorded that the impression was negative.') : '');
+  // ---- AI resume match (plano-avaliacao-curriculo.md): one row per application, written by the server. Only a level is shown (never a number):
+  // high (3 green bars), medium (2 grey bars), low (1 red bar); "Evaluating…" while it runs and "Not evaluated" when it could not be done.
+  let resumeMatchMap = new Map();
+  let resumeMatchSignature = '';
+  function setResumeMatches(rows) {
+    resumeMatchMap = new Map(rows.map(row => [row.applicantId, row]));
+    resumeMatchSignature = rows.map(row => row.id + row.state + (row.level || '') + (row.skipReason || '') + (row.evaluatedAt || '')).join('|');
+  }
+  const resumeMatchFor = applicantId => resumeMatchMap.get(applicantId) || null;
+  async function refreshResumeMatches(force = false) {
+    if (!workspace || !hasPermission('applicants')) return;
+    try {
+      const rows = await window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter);
+      const before = resumeMatchSignature;
+      setResumeMatches(rows);
+      if (resumeMatchSignature !== before && root.querySelector('.applicants-page') && (force || !modalRoot.innerHTML)) renderApplicantBoard();
+    } catch (error) { /* keep what the board shows; the next check tries again */ }
+  }
+  const MATCH_LEVEL = () => ({ high: [t('High match'), 3], medium: [t('Medium match'), 2], low: [t('Low match'), 1] });
+  // Skipped for one of these reasons = "Not evaluated" on the card too; the others (no criteria, no plan, AI off) are explained only in the tab.
+  const MATCH_CARD_SKIPS = new Set(['unreadable_file', 'unsupported_file', 'failed', 'no_credits']);
+  function matchBarsSvg(filled) {
+    return '<svg class="match-bars" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">' + [[1, 9, 4], [5.5, 5, 8], [10, 1, 12]].map(([x, y, h], index) => '<rect x="' + x + '" y="' + y + '" width="3" height="' + h + '" rx="1" fill="currentColor"' + (index < filled ? '' : ' fill-opacity=".22"') + '/>').join('') + '</svg>';
+  }
+  // [label, filled bars, tone] of a match, or null when nothing should be shown.
+  function resumeMatchLook(match, onCard) {
+    if (!match) return null;
+    if (match.state === 'pending') return [t('Evaluating…'), 0, 'wait'];
+    if (match.state === 'done' && MATCH_LEVEL()[match.level]) { const [label, bars] = MATCH_LEVEL()[match.level]; return [label, bars, match.level]; }
+    if (match.state === 'skipped' && (!onCard || MATCH_CARD_SKIPS.has(match.skipReason))) return [t('Not evaluated'), 0, 'none'];
+    return null;
+  }
+  function resumeMatchChip(match, onCard) {
+    const look = resumeMatchLook(match, onCard);
+    if (!look) return '';
+    const title = t('AI resume analysis') + ': ' + look[0];
+    return '<span class="match-chip is-' + look[2] + (onCard ? ' is-card' : '') + '" title="' + esc(title) + '">' + matchBarsSvg(look[1]) + '<span>' + esc(look[0]) + '</span></span>';
+  }
+  const MATCH_SKIP_TEXT = () => ({
+    no_criteria: t('This job has no description or requirements to compare the resume with. Add them in the job details (first step), then analyze again.'),
+    no_plan: t('Resume analysis needs a paid plan.'),
+    ai_disabled: t('AI features are turned off for this workspace. The owner can turn them back on in My Plan.'),
+    no_credits: t('The AI credits for this period were used up when this resume arrived, so it was not analyzed.'),
+    unsupported_file: t('This file type cannot be analyzed. Only PDF and DOCX resumes are read.'),
+    unreadable_file: t('The AI could not read this resume. The file may be damaged, protected or not a resume.'),
+    failed: t('The analysis failed after several tries. Try again.')
+  });
+  const MATCH_VERDICT = () => ({ met: [t('Met'), '✓'], partial: [t('Partly met'), '◐'], not_found: [t('Not found'), '–'] });
+  function resumeMatchCriterionHtml(item, weight) {
+    const [label, icon] = MATCH_VERDICT()[item.verdict] || MATCH_VERDICT().not_found;
+    return '<li class="match-criterion is-' + esc(item.verdict) + '"><span class="match-verdict" title="' + esc(label) + '" aria-label="' + esc(label) + '">' + icon + '</span><div><strong>' + esc(item.text) + '</strong>' + (weight !== undefined ? ' <small class="match-weight">' + esc(String(weight)) + '%</small>' : '') + (item.evidence ? '<q class="match-evidence">' + esc(item.evidence) + '</q>' : '') + '</div></li>';
+  }
+  // The "Resume analysis" tab of the candidate panel: the level, the AI's short summary, each requirement and each point of the description with
+  // what the AI found in the resume, and a button to analyze again (it spends AI credits, so it asks first).
+  function mountResumeMatchPanel(host, applicant, onChange = () => {}) {
+    if (!host) return;
+    let confirming = false, busy = false, timer = 0;
+    const render = (match, errorText = '') => {
+      clearTimeout(timer);
+      if (!host.isConnected) return;
+      const look = resumeMatchLook(match, false);
+      const head = '<header class="applicant-ai-head"><div><span class="eyebrow">' + t('Resume analysis') + '</span><h3>' + esc(busy ? t('Analyzing…') : look ? look[0] : t('Not analyzed')) + '</h3></div><button type="button" class="btn btn-sm applicant-ai-close" data-match-close>' + t('Close') + '</button></header>';
+      let body = '';
+      if (busy) body = '<p class="muted">' + t('The AI is reading the resume. This takes a few seconds.') + '</p>';
+      else if (!match) body = '<p class="muted">' + t('This resume has not been analyzed.') + '</p>';
+      else if (match.state === 'pending') body = '<p class="muted">' + t('The AI is reading the resume. This takes a few seconds.') + '</p>';
+      else if (match.state === 'skipped') body = '<div class="ai-note is-warn">' + esc(MATCH_SKIP_TEXT()[match.skipReason] || t('This resume could not be analyzed.')) + '</div>';
+      else if (match.state === 'done' && match.result) {
+        const result = match.result;
+        const requirements = Array.isArray(result.requirements) ? result.requirements : [];
+        const description = result.description && Array.isArray(result.description.points) ? result.description : null;
+        body = '<div class="match-head-chip">' + resumeMatchChip(match, false) + '</div>'
+          + (result.summary ? '<p class="match-summary">' + esc(result.summary) + '</p>' : '')
+          + (requirements.length ? '<h4 class="match-section-title">' + t('Requirements') + '</h4><ul class="match-criteria">' + requirements.map(item => resumeMatchCriterionHtml(item, item.weight)).join('') + '</ul>' : '')
+          + (description ? '<h4 class="match-section-title">' + t('Fit with the job description') + ' <small class="match-weight">' + esc(String(description.weight)) + '%</small></h4><ul class="match-criteria">' + description.points.map(item => resumeMatchCriterionHtml(item)).join('') + '</ul>' : '')
+          + '<p class="match-disclaimer">' + t('AI analysis. It may contain errors and it is not a decision.') + '</p>';
+      }
+      const when = match && match.evaluatedAt && !busy && match.state !== 'pending' ? '<p class="match-when">' + esc(t('Analyzed on {date}', { date: window.PathwayI18n.formatDate(match.evaluatedAt, { dateStyle: 'medium', timeStyle: 'short' }) })) + (match.requestedBy ? ' · ' + esc(t('By {name}', { name: (people.find(item => item.userId === match.requestedBy) ? personLabel(people.find(item => item.userId === match.requestedBy)) : t('a former team member')) })) : '') + '</p>' : '';
+      const canRedo = !workspaceIsFree() && !busy && !(match && match.state === 'pending');
+      const actions = !canRedo ? '' : confirming
+        ? '<div class="ai-actions"><span class="ai-confirm">' + t('Analyze this resume again? This uses AI credits.') + ' <button type="button" class="btn btn-sm btn-primary" data-match-action="redo-yes">' + t('Yes, analyze') + '</button><button type="button" class="btn btn-sm" data-match-action="redo-no">' + t('Cancel') + '</button></span></div>'
+        : '<div class="ai-actions"><button type="button" class="btn btn-sm" data-match-action="redo">' + (match && match.state === 'done' ? t('Analyze again') : t('Analyze now')) + '</button></div>';
+      host.innerHTML = head + '<div class="applicant-ai-body">' + (errorText ? '<div class="ai-note is-warn" role="alert">' + esc(errorText) + '</div>' : '') + body + when + actions + '</div>';
+      // While the server works on it, look again every few seconds (only while this tab is open).
+      if (match && match.state === 'pending' && !busy) timer = setTimeout(load, 5000);
+    };
+    const load = async () => {
+      if (!host.isConnected) return;
+      try {
+        const rows = await window.PathwayBackend.listResumeMatches(workspace.id, applicant.flow_id);
+        const mine = rows.find(row => row.applicantId === applicant.id) || null;
+        if (mine) resumeMatchMap.set(applicant.id, mine); else resumeMatchMap.delete(applicant.id);
+        render(mine); onChange(mine);
+      } catch (error) { render(resumeMatchFor(applicant.id), error.message || t('Please try again.')); }
+    };
+    host.addEventListener('click', async event => {
+      if (event.target.closest('[data-match-close]')) { host.closest('.applicant-review-layout')?.classList.remove('is-previewing'); return; }
+      const action = event.target.closest('[data-match-action]')?.dataset.matchAction;
+      if (!action || busy) return;
+      if (action === 'redo') { confirming = true; render(resumeMatchFor(applicant.id)); return; }
+      if (action === 'redo-no') { confirming = false; render(resumeMatchFor(applicant.id)); return; }
+      confirming = false; busy = true; render(resumeMatchFor(applicant.id));
+      try {
+        const match = await window.PathwayBackend.redoResumeMatch(applicant.id);
+        busy = false;
+        if (match) resumeMatchMap.set(applicant.id, match);
+        render(match); onChange(match);
+        resumeMatchSignature = ''; // the card follows when the board is drawn again
+      } catch (error) {
+        busy = false;
+        const code = error && error.code;
+        let text = error.message || t('Something went wrong. Try again.');
+        if (code === 'no_credits') { await refreshAiExtra(); const extra = aiExtraSentence(); text = t('You have used all your AI credits for this period.') + (extra ? ' ' + extra : ''); }
+        else if (code === 'no_criteria') text = MATCH_SKIP_TEXT().no_criteria;
+        else if (code === 'busy') text = t('This resume is being analyzed right now. Try again in a moment.');
+        else if (code === 'no_plan') text = MATCH_SKIP_TEXT().no_plan;
+        else if (code === 'ai_disabled') text = t('AI features are turned off for this workspace.');
+        render(resumeMatchFor(applicant.id), text);
+      }
+    });
+    render(resumeMatchFor(applicant.id));
+    void refreshPeople().then(() => { if (!busy) void load(); });
+  }
   // rows arrive newest first: the first one of a candidate is the interview in play, older cancelled ones are history
   function setAiInterviews(rows) {
     const next = new Map();
@@ -1371,6 +1494,96 @@
     if (description) description.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(detect, 400); });
     detect();
     return detect;
+  }
+
+  // Requirements of the job for the AI resume match (plano-avaliacao-curriculo.md). A DRAFT like the AI interview questions: the job gets the list
+  // only with "Save requirements", and only when the weights add up to 100%. Weights are spread equally until the person types one; from then on
+  // adding or removing a line never changes the weights typed (the total is shown, and saving waits until it is 100%). "Spread equally" goes back
+  // to equal weights. The job description is one weighted line of its own ("Fit with the job description"), present while the job has a description.
+  const RESUME_DESCRIPTION_MIN_WORDS = 15; // the same rule as the server (logic.ts MIN_DESCRIPTION_WORDS)
+  const resumeDescriptionUsable = text => (String(text || '').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length >= RESUME_DESCRIPTION_MIN_WORDS;
+  function spreadEqually(list) {
+    const count = list.length;
+    if (!count) return list;
+    const base = Math.floor(100 / count), extra = 100 - base * count;
+    return list.map((item, index) => ({ ...item, weight: base + (index < extra ? 1 : 0) }));
+  }
+  function mountResumeRequirementsField(host, flow, saveFlow, getDescription) {
+    if (!host) return null;
+    const B = window.PathwayBackend;
+    // [] on the server means "the description alone"; the same as one description line at 100%.
+    const normalize = list => (list && list.length === 1 && list[0].kind === 'description') ? [] : (list || []);
+    const fromStored = () => {
+      const stored = Array.isArray(flow.resumeRequirements) ? flow.resumeRequirements : [];
+      const rows = stored.map(item => item.kind === 'description' ? { kind: 'description', weight: String(item.weight) } : { kind: 'requirement', text: String(item.text || ''), weight: String(item.weight) });
+      return rows.length ? rows : [{ kind: 'description', weight: '100' }];
+    };
+    let list = fromStored();
+    let manual = flow.resumeWeightsManual === true;
+    let pointsShown = false, points = null;
+    const hasDescription = () => resumeDescriptionUsable(getDescription());
+    const clean = () => B.cleanResumeRequirements(list.map(item => item.kind === 'description' ? { kind: 'description', weight: Number(item.weight) } : { kind: 'requirement', text: item.text, weight: Number(item.weight) }));
+    const total = () => list.reduce((sum, item) => sum + (Number.isFinite(Number(item.weight)) && String(item.weight).trim() !== '' ? Number(item.weight) : 0), 0);
+    const isDirty = () => {
+      const now = clean();
+      return now === null || JSON.stringify(normalize(now)) !== JSON.stringify(normalize(B.cleanResumeRequirements(flow.resumeRequirements || []) || [])) || manual !== (flow.resumeWeightsManual === true);
+    };
+    const reweigh = () => { if (!manual) list = spreadEqually(list).map(item => ({ ...item, weight: String(item.weight) })); };
+    const syncActions = () => {
+      const saveButton = host.querySelector('#resume-req-save'), revertButton = host.querySelector('#resume-req-revert'), status = host.querySelector('#resume-req-status'), totalBox = host.querySelector('#resume-req-total');
+      if (!saveButton || !revertButton || !status) return;
+      const changed = isDirty(), valid = clean() !== null, sum = total();
+      saveButton.disabled = !changed || !valid; revertButton.disabled = !changed;
+      if (totalBox) { totalBox.textContent = t('Total: {percent}%', { percent: sum }); totalBox.classList.toggle('is-wrong', list.length > 0 && sum !== 100); }
+      status.textContent = !changed ? '' : valid ? t('Not saved yet') : (list.length && sum !== 100 ? t('The weights must add up to 100%.') : t('Fill in every requirement and weight.'));
+      (host.closest('.field-group') || host).classList.toggle('has-unsaved', changed);
+    };
+    const paint = () => {
+      const descriptionOn = list.some(item => item.kind === 'description');
+      const requirementCount = list.filter(item => item.kind === 'requirement').length;
+      const rows = list.map((item, index) => {
+        const weight = '<span class="resume-req-weight"><input class="text-input resume-req-weight-input" data-index="' + index + '" type="number" inputmode="numeric" min="1" max="100" step="1" value="' + esc(item.weight) + '" aria-label="' + t('Weight in %') + '"><span aria-hidden="true">%</span></span>';
+        const remove = '<button type="button" class="icon-btn resume-req-remove" data-index="' + index + '" aria-label="' + (item.kind === 'description' ? t('Do not use the job description') : t('Remove requirement {number}', { number: index + 1 })) + '">×</button>';
+        if (item.kind === 'description') return '<div class="ai-question-row resume-req-row is-description"><span class="resume-req-description">' + t('Fit with the job description') + (hasDescription() ? '' : '<small>' + t('The job has no description yet: this line is left out.') + '</small>') + '</span>' + weight + remove + '</div>';
+        return '<div class="ai-question-row resume-req-row"><input class="text-input resume-req-text" data-index="' + index + '" maxlength="80" value="' + esc(item.text) + '" placeholder="' + t('e.g. 3+ years with Figma') + '" aria-label="' + t('Requirement {number}', { number: index + 1 }) + '">' + weight + remove + '</div>';
+      }).join('');
+      host.innerHTML = '<p class="field-help">' + t('The AI uses the requirements and the job description to evaluate each resume. The weights add up to 100%.') + '</p>'
+        + (list.length ? '<div class="ai-questions resume-req-list">' + rows + '</div>' : '<p class="field-help is-warning">' + t('Without a description or requirements, resumes are not evaluated.') + '</p>')
+        + '<div class="resume-req-tools">' + (requirementCount < 20 ? '<button type="button" class="add-option" id="resume-req-add">＋ ' + t('Add a requirement') + '</button>' : '') + (descriptionOn ? '' : '<button type="button" class="add-option" id="resume-req-add-description">＋ ' + t('Use the job description') + '</button>') + '</div>'
+        + (list.length ? '<div class="resume-req-total-row"><span class="resume-req-total" id="resume-req-total" role="status"></span><button type="button" class="btn btn-sm" id="resume-req-spread">' + t('Spread equally') + '</button></div>' : '')
+        + (descriptionOn && flow.cloudId ? '<button type="button" class="company-link-btn resume-req-points-toggle" id="resume-req-points" aria-expanded="' + pointsShown + '">' + (pointsShown ? t('Hide what the AI looks for in the description') : t('See what the AI looks for in the description')) + '</button>' + (pointsShown ? '<div class="resume-req-points">' + (points === null ? '<small class="field-help">' + t('Loading…') + '</small>' : points.length ? '<ul>' + points.map(point => '<li>' + esc(point) + '</li>').join('') + '</ul><small class="field-help">' + t('Taken from the published description when the first resume is evaluated.') + '</small>' : '<small class="field-help">' + t('Nothing yet: these points are taken from the published description when the first resume is evaluated.') + '</small>') + '</div>' : '') : '')
+        + '<div class="ai-questions-actions"><button type="button" class="btn btn-sm" id="resume-req-revert">' + t('Revert') + '</button><span class="ai-questions-status" id="resume-req-status" role="status"></span><button type="button" class="btn btn-sm btn-primary ai-questions-save" id="resume-req-save">' + t('Save requirements') + '</button></div>';
+      host.querySelectorAll('.resume-req-text').forEach(input => input.addEventListener('input', event => { list[Number(event.target.dataset.index)].text = event.target.value; syncActions(); }));
+      host.querySelectorAll('.resume-req-weight-input').forEach(input => input.addEventListener('input', event => { list[Number(event.target.dataset.index)].weight = event.target.value; manual = true; syncActions(); }));
+      host.querySelectorAll('.resume-req-remove').forEach(button => button.addEventListener('click', event => { list.splice(Number(event.currentTarget.dataset.index), 1); reweigh(); paint(); }));
+      host.querySelector('#resume-req-add')?.addEventListener('click', () => {
+        const at = list.filter(item => item.kind === 'requirement').length; // requirements first, the description line last
+        list.splice(at, 0, { kind: 'requirement', text: '', weight: '' }); reweigh(); paint();
+        host.querySelectorAll('.resume-req-text')[at]?.focus();
+      });
+      host.querySelector('#resume-req-add-description')?.addEventListener('click', () => { list.push({ kind: 'description', weight: '' }); reweigh(); paint(); });
+      host.querySelector('#resume-req-spread')?.addEventListener('click', () => { manual = false; reweigh(); paint(); });
+      host.querySelector('#resume-req-points')?.addEventListener('click', async () => {
+        pointsShown = !pointsShown; paint();
+        if (pointsShown && points === null) {
+          try { const found = await B.getResumeMatchPoints(flow.cloudId); points = found ? found.points : []; }
+          catch (_) { points = []; }
+          if (host.isConnected) paint();
+        }
+      });
+      host.querySelector('#resume-req-save')?.addEventListener('click', () => {
+        const kept = clean();
+        if (kept === null) { syncActions(); return; }
+        flow.resumeRequirements = normalize(kept); flow.resumeWeightsManual = manual;
+        saveFlow({ internal: true });
+        list = fromStored(); paint();
+        showToast(t('Requirements saved.'));
+      });
+      host.querySelector('#resume-req-revert')?.addEventListener('click', () => { list = fromStored(); manual = flow.resumeWeightsManual === true; paint(); });
+      syncActions();
+    };
+    paint();
+    return { refresh: () => { if (!host.isConnected) return; const focused = document.activeElement && host.contains(document.activeElement); if (!focused) paint(); } };
   }
 
   function mountInterviewQuestionsField(host, getList, setList, options) {
@@ -2528,13 +2741,15 @@
         if (!root.querySelector('.applicants-page')) return;
         jobCombobox.sync();
       }
-      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews] = await Promise.all([
+      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches] = await Promise.all([
         window.PathwayBackend.listApplicants(workspace.id, applicantFilter),
         window.PathwayBackend.getBoardConfig(workspace.id).catch(() => null),
         window.PathwayBackend.listAiInterviews(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null)
+        window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null),
+        window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null)
       ]);
       applicants = loadedApplicants;
+      if (loadedMatches) setResumeMatches(loadedMatches);
       if (loadedBoardConfig) boardConfig = loadedBoardConfig;
       if (loadedInterviews) setAiInterviews(loadedInterviews);
       if (loadedHumanInterviews) setInterviews(loadedHumanInterviews);
@@ -3661,7 +3876,7 @@
   }
   // AI credits (plano-creditos-ia.md, phase 4): the usage bar. Everybody on the team sees it (Workspace); the owner also sees the switches (My Plan).
   // The numbers come from get_ai_credit_summary (the database decides what is left); nothing on this screen is a security boundary.
-  const AI_FEATURE_SWITCHES = [['aiEnabled', 'All AI features'], ['questionsEnabled', 'Writing interview questions'], ['interviewsEnabled', 'AI interviews'], ['meetingsEnabled', 'Meeting transcription and minutes']];
+  const AI_FEATURE_SWITCHES = [['aiEnabled', 'All AI features'], ['questionsEnabled', 'Writing interview questions'], ['interviewsEnabled', 'AI interviews'], ['meetingsEnabled', 'Meeting transcription and minutes'], ['resumeMatchEnabled', 'Resume analysis']];
   const aiCreditsNumber = value => window.PathwayI18n.formatNumber(Number(value || 0), { notation: 'compact', maximumFractionDigits: 1 });
   // Pay as you go (plano-creditos-ia.md, phase 6): money is always shown in US dollars, from cents.
   const aiMoneyShort = cents => { try { const whole = (Number(cents) || 0) % 100 === 0; return new Intl.NumberFormat(window.PathwayI18n.language, { style: 'currency', currency: 'USD', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format((Number(cents) || 0) / 100); } catch (_) { return 'US$ ' + ((Number(cents) || 0) / 100); } };
@@ -3745,7 +3960,7 @@
       + reservedNote + note + extraLine + (owner ? '<div class="ai-credits-usage-link"><button class="btn btn-sm" type="button" data-ai-usage>' + t('View usage') + '</button><button class="ai-more-toggle" type="button" data-ai-more aria-expanded="' + aiMoreOpen + '">' + t('More options') + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="ai-more-panel" data-ai-more-panel' + (aiMoreOpen ? '' : ' hidden') + '>' + payg + switches + '</div>' : payg + switches);
   }
   // AI credits usage history (owner only, My Plan): what used AI in the running period, newest first, and the same table as a CSV file.
-  const AI_USAGE_KIND = { question: 'Interview question written with AI', interview: 'AI interview', meeting_transcript: 'Meeting transcription', meeting_minutes: 'Meeting minutes' };
+  const AI_USAGE_KIND = { question: 'Interview question written with AI', interview: 'AI interview', meeting_transcript: 'Meeting transcription', meeting_minutes: 'Meeting minutes', resume_match: 'Resume analysis' };
   const AI_EXTRA_CHARGE_KIND = { threshold: 'Charged during the period', period_end: 'End of the period', final: 'Final charge' };
   const AI_EXTRA_CHARGE_STATUS = { paid: 'Paid', pending: 'Processing', failed: 'Failed', waived: 'Not charged' };
   const aiUsageWhen = value => window.PathwayI18n.formatDate(value, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -3811,7 +4026,7 @@
         card.querySelectorAll('[data-ai-setting]').forEach(item => { item.disabled = true; });
         try {
           const saved = await window.PathwayBackend.setAiSettings(workspace.id, patch);
-          summary = { ...summary, settings: { aiEnabled: saved.aiEnabled, questionsEnabled: saved.questionsEnabled, interviewsEnabled: saved.interviewsEnabled, meetingsEnabled: saved.meetingsEnabled } };
+          summary = { ...summary, settings: { aiEnabled: saved.aiEnabled, questionsEnabled: saved.questionsEnabled, interviewsEnabled: saved.interviewsEnabled, meetingsEnabled: saved.meetingsEnabled, resumeMatchEnabled: saved.resumeMatchEnabled } };
           showToast(t('AI settings saved.'));
         } catch (error) { input.checked = !input.checked; showToast(t('Could not save the AI settings. Try again.'), 5000, 'error'); }
         paint();
@@ -4081,7 +4296,7 @@
     return rowsToCsv(rows);
   }
   // "Export data" for one candidate: everything Pathway holds about them for this job, as the same flat CSV.
-  function candidateDataToCsv({ person, items, jobTitle, stage, exportedAt, interview = null }) {
+  function candidateDataToCsv({ person, items, jobTitle, stage, exportedAt, interview = null, resumeMatches = {} }) {
     const rows = [exportHeader()];
     const add = (section, record, object) => Object.entries(object || {}).forEach(([field, value]) => { if (value !== null && value !== undefined && value !== '') rows.push([section, record, field, value]); });
     add('export', '', { exportedAt, note: t('The application data Nellio holds about this candidate for this job. The resume file is not inside this CSV: download it from the candidate panel. A leading apostrophe on a value (for example a phone number starting with +) is added so spreadsheets do not treat it as a formula.') });
@@ -4091,6 +4306,14 @@
       add('application', record, { submittedAt: item.submitted_at, stage: item.status, whyMovedToFailed: item.auto_fail_reason, resumeFile: item.resume_filename, privacyNoticeVersion: item.privacy_notice_version, privacyAcknowledgedAt: item.privacy_acknowledged_at });
       add('details', record, item.candidate_info);
       (item.responses || []).forEach(response => add('answer', record + '.' + (response.order ?? ''), { question: response.question, answer: Array.isArray(response.answer) ? response.answer.join('; ') : response.answer }));
+      // The AI resume analysis of this application: the level (never a number), the summary and what was found for each criterion.
+      const match = resumeMatches[item.id];
+      if (match) {
+        add('resumeAnalysis', record, { state: match.state, level: match.level, notAnalyzedBecause: match.skipReason, summary: match.result && match.result.summary, analyzedAt: match.evaluatedAt, note: t('AI analysis. It may contain errors and it is not a decision.') });
+        const result = match.result || {};
+        (result.requirements || []).forEach((line, position) => add('resumeAnalysisRequirement', record + '.' + (position + 1), { requirement: line.text, weightPercent: line.weight, verdict: line.verdict, evidence: line.evidence }));
+        ((result.description && result.description.points) || []).forEach((line, position) => add('resumeAnalysisDescriptionPoint', record + '.' + (position + 1), { point: line.text, verdict: line.verdict, evidence: line.evidence }));
+      }
     });
     // The AI interview (kept by Witcher, Pathway's interview provider): every interview of this candidate for this job (state and dates),
     // and for the latest finished one the impression, the evaluation and the transcript. The audio is never stored anywhere.
@@ -4886,7 +5109,7 @@
         // A candidate who applied more than once shows a small count in the corner of the card (the full wording is its tooltip).
         const repeat = group.count > 1 ? `<span class="repeat-badge" role="img" aria-label="${t('Applied {count} times', { count: group.count })}" title="${t('This candidate applied {count} times', { count: group.count })}">${group.count}x</span>` : '';
         const picked = selectMode && selectedCandidates.has(group.key);
-        return `<article class="applicant-card${group.count > 1 ? ' has-repeat' : ''}${selectMode ? ' is-selectable' : ''}${picked ? ' is-selected' : ''}" data-applicant="${esc(applicant.id)}" data-ckey="${esc(group.key)}" draggable="${workspaceIsFree() || selectMode ? 'false' : 'true'}" tabindex="0" role="${selectMode ? 'checkbox' : 'button'}"${selectMode ? ` aria-checked="${picked}"` : ''} aria-label="${selectMode ? t('Select {name}', { name: esc(applicant.candidate_name) }) : t('Review {name}', { name: esc(applicant.candidate_name) })}${group.count > 1 ? ', ' + tn('{count} application', '{count} applications', group.count) : ''}">${selectMode ? '<span class="select-box" aria-hidden="true"></span>' : ''}${repeat}<h3 class="applicant-card-name">${esc(applicant.candidate_name)}</h3><div class="applicant-card-email">${esc(applicant.candidate_email)}</div><div class="applicant-card-meta"><span class="applicant-card-tags"><span class="resume-chip">↧ ${esc((applicant.resume_filename || 'Resume').split('.').pop().toUpperCase())}</span></span><span>${esc(formatApplicantDate(applicant.submitted_at))}</span></div>${aiInterviewCardHtml(aiInterviewFor(applicant.flow_id, applicant.candidate_email))}${interviewCardHtml(interviewFor(applicant.flow_id, applicant.candidate_email))}</article>`;
+        return `<article class="applicant-card${group.count > 1 ? ' has-repeat' : ''}${selectMode ? ' is-selectable' : ''}${picked ? ' is-selected' : ''}" data-applicant="${esc(applicant.id)}" data-ckey="${esc(group.key)}" draggable="${workspaceIsFree() || selectMode ? 'false' : 'true'}" tabindex="0" role="${selectMode ? 'checkbox' : 'button'}"${selectMode ? ` aria-checked="${picked}"` : ''} aria-label="${selectMode ? t('Select {name}', { name: esc(applicant.candidate_name) }) : t('Review {name}', { name: esc(applicant.candidate_name) })}${group.count > 1 ? ', ' + tn('{count} application', '{count} applications', group.count) : ''}">${selectMode ? '<span class="select-box" aria-hidden="true"></span>' : ''}${repeat}<h3 class="applicant-card-name">${esc(applicant.candidate_name)}</h3><div class="applicant-card-email">${esc(applicant.candidate_email)}</div><div class="applicant-card-meta"><span class="applicant-card-tags"><span class="resume-chip">↧ ${esc((applicant.resume_filename || 'Resume').split('.').pop().toUpperCase())}</span>${resumeMatchChip(resumeMatchFor(applicant.id), true)}</span><span>${esc(formatApplicantDate(applicant.submitted_at))}</span></div>${aiInterviewCardHtml(aiInterviewFor(applicant.flow_id, applicant.candidate_email))}${interviewCardHtml(interviewFor(applicant.flow_id, applicant.candidate_email))}</article>`;
       };
       if (stage.key === 'failed') {
         const openHead = `<div class="kanban-column-head"><div class="kanban-column-title">${columnBox()}<span class="stage-dot ${stage.color}"></span>${esc(stage.label)}</div><span class="kanban-count">${cards.length}</span></div>`;
@@ -5482,7 +5705,9 @@
               interview = { rows: mine, live: status.live || null };
             }
           } catch (interviewError) { interviewMissing = true; }
-          const csv = candidateDataToCsv({ person, items: group.items.map(item => ({ ...item, status: applicantStageLabel(item.status) })), jobTitle, stage: applicantStageLabel(group.status), exportedAt: new Date().toISOString(), interview });
+          const resumeMatches = {};
+          try { (await window.PathwayBackend.listResumeMatches(workspace.id, flowId)).forEach(match => { resumeMatches[match.applicantId] = match; }); } catch (_) { group.items.forEach(item => { const known = resumeMatchFor(item.id); if (known) resumeMatches[item.id] = known; }); }
+          const csv = candidateDataToCsv({ person, items: group.items.map(item => ({ ...item, status: applicantStageLabel(item.status) })), jobTitle, stage: applicantStageLabel(group.status), exportedAt: new Date().toISOString(), interview, resumeMatches });
           downloadTextFile('pathway-candidate-data-' + new Date().toISOString().slice(0, 10) + '.csv', csv);
           showToast(interviewMissing ? t('Candidate data downloaded, but the AI interview part could not be loaded. Try the export again to include it.') : t('Candidate data downloaded.'), interviewMissing ? 7000 : 2400);
         } catch (error) {
@@ -5560,6 +5785,14 @@
         if (ai.state === 'completed') events.push({ at: ai.completedAt || ai.updatedAt, tone: 'ai', title: label('completed'), detail: AI_IMPRESSION_LABELS[ai.impression] ? esc(t(AI_IMPRESSION_LABELS[ai.impression])) : '' });
         else if (['in_progress', 'abandoned', 'expired', 'cancelled', 'failed'].includes(ai.state)) events.push({ at: ai.updatedAt, tone: 'ai', title: label(ai.state), detail: '' });
       }
+      // The AI resume analysis: when it was done and, for one asked again by a person, by whom (only the latest analysis is kept).
+      group.items.forEach(item => {
+        const match = resumeMatchFor(item.id);
+        if (!match || !match.evaluatedAt || match.state === 'pending') return;
+        const look = resumeMatchLook(match, false);
+        const by = match.requestedBy ? t('By {name}', { name: esc((people.find(person => person.userId === match.requestedBy) && personLabel(people.find(person => person.userId === match.requestedBy))) || t('a former team member')) }) : '';
+        events.push({ at: match.evaluatedAt, tone: 'ai', title: match.requestedBy ? t('Resume analyzed again') : t('Resume analyzed'), detail: [look ? esc(look[0]) : '', by].filter(Boolean).join(' · ') });
+      });
       const time = event => { const value = Date.parse(event.at); return Number.isNaN(value) ? 0 : value; };
       events.sort((a, b) => time(b) - time(a));
       host.innerHTML = `<p class="applicant-logs-intro">${t('Everything that happened to this candidate, newest first.')}</p><ol class="log-timeline">${events.map(event => `<li class="log-item is-${event.tone}"><span class="log-dot" aria-hidden="true"></span><div class="log-body"><strong>${event.title}</strong>${event.detail ? `<span class="log-detail">${event.detail}</span>` : ''}<time datetime="${esc(event.at || '')}">${event.at ? esc(I18N.formatDate(event.at, { dateStyle: 'medium', timeStyle: 'short' })) : ''}</time></div></li>`).join('')}</ol>`;
@@ -5594,10 +5827,14 @@
     const aiRow = aiInterviewFor(applicant.flow_id, person.candidate_email);
     // The Interview tab (human interview) exists for a candidate who has one: waiting to be scheduled, in play, or from an earlier round.
     const interviewRow = interviewFor(applicant.flow_id, person.candidate_email);
+    // The Resume analysis tab: for an application that has an analysis, or when the workspace may ask for one.
+    const matchRow = resumeMatchFor(applicant.id);
+    const matchTab = Boolean(matchRow) || !workspaceIsFree();
     // The tab bar is always there (just "Resume" when there is no AI interview), because it also holds the close button of the panel on wide screens.
-    const rightTabs = `<div class="applicant-right-bar${aiRow ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
+    const rightTabs = `<div class="applicant-right-bar${aiRow || matchTab ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${matchTab ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="match">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
     const aiPane = aiRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="ai"><section class="applicant-ai-panel" id="applicant-ai-panel" aria-label="${t('AI interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
     const interviewPane = interviewRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="interview"><section class="applicant-ai-panel" id="applicant-interview-panel" aria-label="${t('Interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
+    const matchPane = matchTab ? `<div class="applicant-right-pane is-hidden" data-right-pane="match"><section class="applicant-ai-panel" id="applicant-match-panel" aria-label="${t('Resume analysis')}"></section></div>` : '';
     const logsPane = `<div class="applicant-right-pane is-hidden" data-right-pane="logs"><section class="applicant-logs-panel" id="applicant-logs-panel" aria-label="${t('Logs')}"></section></div>`;
 
     setModal(`<div class="applicant-review-layout" data-detail-applicant="${esc(person.id)}" data-detail-tab="${tab}">
@@ -5609,7 +5846,7 @@
         ${tabs}
         <div class="applicant-review-content">
           <section class="applicant-detail-section applicant-detail-actions-section"><div class="applicant-detail-actions">
-            <label class="applicant-info-item"><span>${t('Hiring stage')}</span><select class="applicant-status-select" id="applicant-status-select"${workspaceIsFree() ? ` disabled title="${t('Upgrade your plan to move candidates between stages.')}"` : ''}>${statusOptions}</select>${group.count > 1 ? `<small class="applicant-stage-note">${t('Applies to all {count} applications', { count: group.count })}</small>` : ''}</label>${interviewRecommended(interviewRow) ? recommendSeal(true) : ''}${autoFailReason ? `<p class="applicant-autofail-note"><strong>${t('Moved to Failed automatically:')}</strong> ${esc(autoFailReasonText(autoFailReason))}</p>` : ''}
+            <label class="applicant-info-item"><span>${t('Hiring stage')}</span><select class="applicant-status-select" id="applicant-status-select"${workspaceIsFree() ? ` disabled title="${t('Upgrade your plan to move candidates between stages.')}"` : ''}>${statusOptions}</select>${group.count > 1 ? `<small class="applicant-stage-note">${t('Applies to all {count} applications', { count: group.count })}</small>` : ''}</label>${interviewRecommended(interviewRow) ? recommendSeal(true) : ''}${resumeMatchLook(matchRow, false) ? `<button type="button" class="match-chip-button" id="open-match-tab" aria-label="${t('Open the resume analysis')}">${resumeMatchChip(matchRow, false)}</button>` : ''}${autoFailReason ? `<p class="applicant-autofail-note"><strong>${t('Moved to Failed automatically:')}</strong> ${esc(autoFailReasonText(autoFailReason))}</p>` : ''}
           </div></section>
           <section class="applicant-detail-section"><h3>${t('Candidate details')}</h3><div class="applicant-info-grid"><div class="applicant-info-item"><span>${t('Full name')}</span><strong>${esc(applicant.candidate_name)}</strong></div><div class="applicant-info-item"><span>${t('Email address')}</span><a href="mailto:${esc(applicant.candidate_email)}">${esc(applicant.candidate_email)}</a></div>${detailFields.map(([key, value]) => `<div class="applicant-info-item"><span>${esc(t(C.infoFieldLabel(key)))}</span><strong>${esc(infoValue(key, value))}</strong></div>`).join('')}</div></section>
           <section class="applicant-detail-section"><h3>${t('Application answers')} · ${answers.length}</h3>${answers.length ? answers.map((answer, index) => `<div class="applicant-answer"><strong>${index + 1}. ${esc(answer.question || t('Application question'))}</strong><p>${esc(Array.isArray(answer.answer) ? answer.answer.join(', ') : answer.answer)}</p></div>`).join('') : `<div class="board-empty">${t('No written answers were submitted for this flow.')}</div>`}</section>
@@ -5617,7 +5854,7 @@
           <section class="applicant-detail-section applicant-comments" aria-labelledby="applicant-comments-heading"><h3 id="applicant-comments-heading">${t('Team comments')}</h3><div class="comment-list" id="applicant-comment-list" aria-live="polite"><p class="comment-empty">${t('Loading comments…')}</p></div><form class="comment-form" id="applicant-comment-form" novalidate><label class="visually-hidden" for="applicant-comment-input">${t('Add a comment')}</label><textarea class="text-area" id="applicant-comment-input" maxlength="2000" rows="3" placeholder="${t('Write a comment for your team… Type @ to mention someone.')}"></textarea><div class="mention-menu" id="applicant-mention-menu" role="listbox" aria-label="${t('Mention a teammate')}" hidden></div><div class="comment-form-actions"><span class="comment-status" id="applicant-comment-status" role="status" aria-live="polite"></span><button class="btn btn-primary btn-sm" type="submit" id="applicant-comment-submit">${t('Add comment')}</button></div></form></section>
           <section class="applicant-delete-row" id="applicant-delete-row"></section>
         </div>
-        <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>
+        <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${matchTab ? `<button class="btn" id="mobile-open-match" type="button">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>
       </section>
       <aside class="applicant-review-right" aria-label="${aiRow ? t('Resume preview and AI interview') : t('Resume preview')}">
         ${rightTabs}
@@ -5628,7 +5865,7 @@
           <iframe id="applicant-resume-frame" title="${t('PDF preview of {file}', { file: esc(filename) })}" loading="lazy" referrerpolicy="no-referrer"></iframe>
           <div class="applicant-pdf-pages" id="applicant-pdf-pages" role="document" aria-label="${t('PDF preview of {file}', { file: esc(filename) })}" hidden></div>
         </section>
-        </div>${aiPane}${interviewPane}${logsPane}</div>
+        </div>${matchPane}${aiPane}${interviewPane}${logsPane}</div>
       </aside>
     </div>`);
 
@@ -5674,6 +5911,28 @@
         close: () => showRightPane('resume')
       });
     };
+    let matchMounted = false;
+    const openMatchTab = () => {
+      showRightPane('match');
+      modalRoot.querySelector('.applicant-review-layout')?.classList.add('is-previewing');
+      if (matchMounted) return;
+      matchMounted = true;
+      // The chip next to the hiring stage follows what the tab shows (a new analysis appears there at once).
+      mountResumeMatchPanel(modalRoot.querySelector('#applicant-match-panel'), applicant, match => {
+        const holder = modalRoot.querySelector('.applicant-detail-actions');
+        if (!holder) return;
+        let chip = holder.querySelector('#open-match-tab');
+        const html = resumeMatchLook(match, false) ? resumeMatchChip(match, false) : '';
+        if (!html) { chip?.remove(); return; }
+        if (!chip) {
+          chip = document.createElement('button');
+          chip.type = 'button'; chip.className = 'match-chip-button'; chip.id = 'open-match-tab'; chip.setAttribute('aria-label', t('Open the resume analysis'));
+          chip.addEventListener('click', openMatchTab);
+          holder.insertBefore(chip, holder.querySelector('.applicant-autofail-note'));
+        }
+        chip.innerHTML = html;
+      });
+    };
     let logsMounted = false;
     const openLogsTab = () => {
       showRightPane('logs');
@@ -5682,9 +5941,11 @@
       logsMounted = true;
       void mountApplicantLogs(modalRoot.querySelector('#applicant-logs-panel'), group);
     };
-    modalRoot.querySelectorAll('[data-right-tab]').forEach(button => button.addEventListener('click', () => { if (button.dataset.rightTab === 'ai') openAiTab(); else if (button.dataset.rightTab === 'interview') openInterviewTab(); else if (button.dataset.rightTab === 'logs') openLogsTab(); else showRightPane('resume'); }));
+    modalRoot.querySelectorAll('[data-right-tab]').forEach(button => button.addEventListener('click', () => { if (button.dataset.rightTab === 'match') openMatchTab(); else if (button.dataset.rightTab === 'ai') openAiTab(); else if (button.dataset.rightTab === 'interview') openInterviewTab(); else if (button.dataset.rightTab === 'logs') openLogsTab(); else showRightPane('resume'); }));
     modalRoot.querySelector('#mobile-open-logs')?.addEventListener('click', openLogsTab);
     modalRoot.querySelector('#mobile-open-ai')?.addEventListener('click', openAiTab);
+    modalRoot.querySelector('#mobile-open-match')?.addEventListener('click', openMatchTab);
+    modalRoot.querySelector('#open-match-tab')?.addEventListener('click', openMatchTab);
     modalRoot.querySelector('#mobile-open-interview')?.addEventListener('click', openInterviewTab);
     if (interviewRow && pendingOpenInterviewTab) { pendingOpenInterviewTab = false; openInterviewTab(); }
     if (aiRow && pendingOpenAiTab) { pendingOpenAiTab = false; openAiTab(); }
@@ -6123,7 +6384,7 @@
     const selected = flow.nodes.find(node => node.id === selectedId) || flow.nodes[0];
     const [title] = typeInfo(selected);
     const roleSettings = selected.type === 'candidateInfo'
-      ? `<div class="inspector-title"><div><div class="inspector-kicker">${t('Flow settings')}</div><h2>${t('Job details')}</h2></div></div><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div><div class="field-group"><span class="form-label" id="role-responsible-label">${t('Responsible')}</span><div id="role-responsible"></div></div><hr class="inspector-divider">`
+      ? `<div class="inspector-title"><div><div class="inspector-kicker">${t('Flow settings')}</div><h2>${t('Job details')}</h2></div></div><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div><div class="field-group" id="role-requirements-group"><span class="form-label" id="role-requirements-label">${t('Requirements')}</span><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div><div class="field-group"><span class="form-label" id="role-responsible-label">${t('Responsible')}</span><div id="role-responsible"></div></div><hr class="inspector-divider">`
       : '';
     // The AI interview questions are part of the job details but come LAST, below the candidate-details step.
     const aiSection = selected.type === 'candidateInfo' ? '<hr class="inspector-divider"><div class="field-group" id="role-language-group"><label class="form-label" for="role-interview-language">' + t('Job language') + '</label><select class="select-input" id="role-interview-language"></select><small class="field-help" id="role-language-help"></small></div><div class="field-group"><div class="field-label-row"><span class="form-label" id="role-ai-questions-label">' + t('AI interview questions') + '</span><button type="button" class="icon-btn expand-btn" id="expand-ai-questions" aria-label="' + t('Open the AI interview questions in a larger window') + '" title="' + t('Larger window') + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div id="role-ai-questions"></div></div>' : '';
@@ -6146,6 +6407,9 @@
     const questionsField = mountInterviewQuestionsField(panel.querySelector('#role-ai-questions'), questionsGet, questionsSet, questionsOptions);
     panel.querySelector('#expand-ai-questions')?.addEventListener('click', () => openInterviewQuestionsEditor(questionsField, questionsGet, questionsSet, questionsOptions));
     refreshLanguage = mountInterviewLanguageField(panel, flow, save);
+    // The requirements editor follows the description: its line is shown or noted as left out while the description is too short.
+    const requirementsField = mountResumeRequirementsField(panel.querySelector('#role-requirements'), flow, save, () => panel.querySelector('#role-description')?.value ?? flow.jobDescription);
+    if (requirementsField) { let reqTimer = 0; panel.querySelector('#role-description')?.addEventListener('input', () => { clearTimeout(reqTimer); reqTimer = setTimeout(requirementsField.refresh, 500); }); }
     const editor = panel.querySelector('#node-editor');
     if (selected.type === 'candidateInfo') {
       editor.innerHTML = `<div class="inspector-note">${t('This is the fixed first step. Name, email, and resume are always included. Every detail you tick is required: candidates must fill it in to continue (where a list offers “Prefer not to say”, that counts as an answer).')}</div><div class="section-small">${t('Always included')}</div>${[['name', t('Full name')], ['email', t('Email address')], ['resume', t('Resume link')]].map(([key, label]) => `<label class="locked-field"><input type="checkbox" class="check" checked disabled><span>${label}</span><small>${t('Required')}</small></label>`).join('')}<div class="section-small">${t('Optional details')}</div>${C.OPTIONAL_FIELDS.map(field => `<label class="toggle-field"><span>${esc(t(field.label))}${field.hint ? `<small>${esc(t(field.hint))}</small>` : ''}</span><input type="checkbox" class="check optional-field" data-field="${esc(field.key)}" ${flow.candidateInfoFields[field.key] ? 'checked' : ''}></label>`).join('')}<p class="connection-help">${t('The selected details appear directly on the public job application page.')}</p>`;

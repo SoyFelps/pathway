@@ -987,6 +987,19 @@ body:has(#canvas-stage) .toast{bottom:80px}
 #ai-questions-modal + .modal-actions{margin-top:20px;padding-top:18px;border-top:1px solid var(--border-subtle)}
 #inspector .field-group.has-unsaved{outline:1px solid var(--amber-border);outline-offset:8px;border-radius:10px}
 #inspector .field-group.has-unsaved .ai-questions-status{color:var(--amber-dark);font-weight:700}
+/* Requirements of the job for the AI resume match (same rows and actions as the AI interview questions) */
+.resume-req-weight{flex:0 0 66px;display:flex;align-items:center;gap:3px;font-size:12px;color:var(--text-subtle)}
+.resume-req-weight .text-input{width:50px;padding-left:6px;padding-right:6px;text-align:right;-moz-appearance:textfield;appearance:textfield}
+.resume-req-weight .text-input::-webkit-outer-spin-button,.resume-req-weight .text-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.resume-req-description{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px dashed var(--border-strong);border-radius:8px;font-size:13px;color:var(--text-strong)}
+.resume-req-description small{font-size:11px;color:var(--amber-dark)}
+.resume-req-tools{display:flex;flex-wrap:wrap;gap:4px 12px}
+.resume-req-total-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.resume-req-total{font-size:12px;font-weight:700;color:var(--text-strong)}
+.resume-req-total.is-wrong{color:var(--red-text)}
+.resume-req-points-toggle{margin-top:6px}
+.resume-req-points{margin-top:4px;padding:8px 12px;border-radius:8px;background:var(--bg-page);border:1px solid var(--line)}
+.resume-req-points ul{margin:0 0 6px;padding-left:18px;font-size:12px;color:var(--text-strong)}
 /* Job description: a larger writing window (desktop only). */
 .field-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .field-label-row label{margin:0}
@@ -1299,6 +1312,30 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .ai-recommend-chip{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;margin-left:auto;padding:3px 11px 3px 5px;border-radius:99px;background:var(--positive-bg);color:var(--positive-text);font-size:12px;font-weight:700;line-height:1}
 .ai-recommend-chip svg{display:block;width:20px;height:20px}
 .applicant-ai-head .ai-recommend-chip{margin:2px 0 0 auto}
+/* AI resume match: a level chip in the style of the recommendation seal (3 bars = high, 2 = medium, 1 = low) */
+.match-chip{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;padding:3px 10px 3px 7px;border-radius:99px;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;background:var(--border-subtle);color:var(--text-strong)}
+.match-chip .match-bars{display:block;flex:0 0 auto}
+.match-chip.is-high{background:var(--positive-bg);color:var(--positive-text)}
+.match-chip.is-low{background:var(--red-bg);color:var(--red-text)}
+.match-chip.is-none,.match-chip.is-wait{background:var(--border-subtle);color:var(--text-subtle)}
+.match-chip.is-wait .match-bars{animation:ai-sparkle-pulse 1.2s ease-in-out infinite}
+.match-chip.is-card{padding:2px 8px 2px 6px;font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.match-chip-button{border:0;background:none;padding:0;margin-left:auto;cursor:pointer;border-radius:99px;flex:0 0 auto}
+.match-chip-button:focus-visible{outline:2px solid var(--green-focus);outline-offset:2px}
+.match-chip-button:hover .match-chip{filter:brightness(.97)}
+.match-head-chip{margin-bottom:10px}
+.match-summary{margin:0 0 14px;color:var(--text-strong);line-height:1.55}
+.match-section-title{margin:14px 0 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-subtle)}
+.match-criteria{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.match-criterion{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.match-criterion strong{font-size:13px;color:var(--text-strong)}
+.match-verdict{flex:0 0 22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:99px;font-size:12px;font-weight:700;background:var(--border-subtle);color:var(--text-subtle)}
+.match-criterion.is-met .match-verdict{background:var(--positive-bg);color:var(--positive-text)}
+.match-criterion.is-partial .match-verdict{background:var(--amber-bg);color:var(--amber-text)}
+.match-weight{font-size:11px;font-weight:600;color:var(--text-subtle)}
+.match-evidence{display:block;margin-top:4px;font-size:12px;font-style:italic;color:var(--text-subtle);overflow-wrap:anywhere}
+.match-disclaimer{margin:16px 0 0;font-size:11px;color:var(--text-subtle)}
+.match-when{margin:6px 0 0;font-size:11px;color:var(--text-subtle)}
 .applicant-review-content .applicant-detail-actions .ai-recommend-chip{margin-left:12px}
 
 /* Interviews page (2026-11-21): the list of scheduled interviews, its filters and the Upcoming / Past / All switch. */
