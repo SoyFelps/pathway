@@ -2315,7 +2315,7 @@
   'The job description line cannot be removed.': 'A linha da descrição da vaga não pode ser removida.',
   'Remove requirement {number}': 'Remover requisito {number}',
   'The job has no description yet: this line is left out.': 'A vaga ainda não tem descrição: esta linha fica de fora.',
-  'e.g. Figma': 'ex.: Figma',
+  'e.g. Advanced Figma': 'ex.: Figma avançado',
   'Open the requirements in a larger window': 'Abrir os requisitos numa janela maior',
   'Requirement {number}': 'Requisito {number}',
   'The AI uses the requirements and the job description to evaluate each resume. The weights add up to 100%.': 'A IA usa os requisitos e a descrição da vaga para avaliar cada currículo. Os pesos somam 100%.',
