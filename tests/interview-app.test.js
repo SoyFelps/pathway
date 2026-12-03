@@ -218,3 +218,8 @@ test('the Interviews page always opens on the list, and loading draws what the s
   const load = builder.slice(builder.indexOf('async function loadInterviewsPage'), builder.indexOf('let ivBoxes = []'));
   assert.ok(load.includes('renderInterviewsBody();') && !load.includes('renderInterviewsList();'), 'loading draws the list or the calendar that is chosen');
 });
+
+test('the "waiting for results" alert opens the List on All with the status filter "Waiting for results" (owner, 2026-12-03)', () => {
+  const builder = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'builder.js'), 'utf8');
+  assert.ok(builder.includes("if (event.target.closest('[data-ivp-waiting]')) { ivView = 'list'; ivScope = 'all'; ivStatus = 'waiting_results';"));
+});
