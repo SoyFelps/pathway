@@ -4140,9 +4140,7 @@
       ? t('{owned} of {max} owned · member of {count}. Switch between them from the header.', { owned: ownedNames.length, max: MAX_OWNED_WORKSPACES, count: memberOnly.length })
       : t('{owned} of {max} owned. Switch between them from the header.', { owned: ownedNames.length, max: MAX_OWNED_WORKSPACES });
     const I18N = window.PathwayI18n;
-    const languageOptions = [`<option value="">${t('Automatic ({language})', { language: I18N.NAMES[I18N.browserLanguage()] })}</option>`]
-      .concat(I18N.SUPPORTED.map(code => `<option value="${code}" lang="${code}">${I18N.NAMES[code]}</option>`))
-      .join('');
+    const languageOptions = I18N.SUPPORTED.map(code => `<option value="${code}" lang="${code}">${I18N.NAMES[code]}</option>`).join('');
     const legalNote = t('Legal questions? Check our {terms} and {privacy}.', {
       terms: `<a href="legal.html#terms" target="_blank" rel="noopener">${t('Terms of Use')}</a>`,
       privacy: `<a href="legal.html#privacy" target="_blank" rel="noopener">${t('Privacy Policy')}</a>`
@@ -4154,9 +4152,9 @@
     // Language: saved in the person's profile, then the page reloads so every screen is drawn in the new language.
     const languageSelect = root.querySelector('#settings-language');
     const languageStatus = root.querySelector('#settings-language-status');
-    languageSelect.value = I18N.preference || '';
+    languageSelect.value = I18N.preference || I18N.language;
     languageSelect.addEventListener('change', async () => {
-      const chosen = languageSelect.value || null;
+      const chosen = languageSelect.value;
       languageSelect.disabled = true;
       languageStatus.className = 'settings-profile-status'; languageStatus.textContent = t('Saving…');
       try {
@@ -4168,7 +4166,7 @@
         window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#settings`);
         window.location.reload();
       } catch (error) {
-        languageSelect.value = I18N.preference || '';
+        languageSelect.value = I18N.preference || I18N.language;
         languageSelect.disabled = false;
         languageStatus.className = 'settings-profile-status is-error';
         languageStatus.textContent = error.message || t('Could not save your language. Please try again.');
