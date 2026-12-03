@@ -57,7 +57,8 @@ test('job details are shown only when the fixed candidate-details node is select
   const end = builder.indexOf('function updateNodeLabel(', start);
   const inspector = builder.slice(start, end);
   assert.match(inspector, /const roleSettings = selected\.type === 'candidateInfo'/);
-  assert.match(inspector, /<h2>\$\{t\('Job details'\)\}<\/h2>/);
+  assert.match(inspector, /<section class="inspector-section"><h2 class="inspector-section-title">\$\{t\('Job details'\)\}<\/h2>/);
+  for (const id of ['role-requirements-label', 'role-responsible-label', 'role-ai-questions-label']) assert.ok(inspector.includes('<h2 class="inspector-section-title" id="' + id + '">'), id + ' is a section title like the others');
   assert.match(inspector, /panel\.innerHTML = `<div class="mobile-details-bar">[\s\S]*?<\/div>\$\{roleSettings\}/);
   assert.match(inspector, /<div class="inspector-kicker">\$\{t\('Selected step'\)\}<\/div>/);
   assert.match(inspector, /querySelector\('#role-company-profile'\)\?\./);
@@ -176,10 +177,10 @@ test('the AI interview questions help text is accurate (no "out loud", no "leave
 test('the AI interview questions come last in the job details, below the candidate-details step', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'builder.js'), 'utf8');
   const inspector = src.slice(src.indexOf('function drawInspector()'), src.indexOf('function updateNodeLabel(', src.indexOf('function drawInspector()')));
-  assert.ok(inspector.includes(`const aiSection = selected.type === 'candidateInfo' ? '<hr class="inspector-divider"><div class="field-group" id="role-language-group">`), 'the language of the interview comes first');
-  assert.ok(inspector.includes("<div class=\"field-group\"><div class=\"field-label-row\"><span class=\"form-label\" id=\"role-ai-questions-label\">' + t('AI interview questions') + '</span><button type=\"button\" class=\"icon-btn expand-btn\" id=\"expand-ai-questions\""), 'the questions have an expander next to the title');
+  assert.ok(inspector.includes(`const aiSection = selected.type === 'candidateInfo' ? '<section class="inspector-section"><h2 class="inspector-section-title"><label for="role-interview-language">' + t('Job language') + '</label></h2><div class="field-group" id="role-language-group">`), 'the language of the interview comes first, as a section of its own');
+  assert.ok(inspector.includes("<section class=\"inspector-section\"><div class=\"field-label-row inspector-section-head\"><h2 class=\"inspector-section-title\" id=\"role-ai-questions-label\">' + t('AI interview questions') + '</h2><button type=\"button\" class=\"icon-btn expand-btn\" id=\"expand-ai-questions\""), 'the questions have an expander next to the title');
   assert.ok(inspector.indexOf('id="role-language-group"') < inspector.indexOf('id="role-ai-questions-label"'), 'the language comes right above the questions');
-  assert.match(inspector, /<div id="node-editor"><\/div>\$\{aiSection\}`;/, 'after the step editor');
+  assert.match(inspector, /<div id="node-editor"><\/div><\/section>\$\{aiSection\}`;/, 'after the step editor');
   const roleSettings = inspector.slice(inspector.indexOf('const roleSettings'), inspector.indexOf('const aiSection'));
   assert.equal(roleSettings.includes('role-ai-questions'), false, 'no longer between the job fields and the step');
 });

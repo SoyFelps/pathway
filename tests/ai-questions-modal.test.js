@@ -21,7 +21,7 @@ const mount = (saved, options) => {
 };
 
 test('the interview questions have an expander next to the title, like the job description', () => {
-  assert.ok(builder.includes("<div class=\"field-label-row\"><span class=\"form-label\" id=\"role-ai-questions-label\">' + t('AI interview questions') + '</span><button type=\"button\" class=\"icon-btn expand-btn\" id=\"expand-ai-questions\" aria-label=\"' + t('Open the AI interview questions in a larger window') + '\" title=\"' + t('Larger window') + '\">"));
+  assert.ok(builder.includes("<div class=\"field-label-row inspector-section-head\"><h2 class=\"inspector-section-title\" id=\"role-ai-questions-label\">' + t('AI interview questions') + '</h2><button type=\"button\" class=\"icon-btn expand-btn\" id=\"expand-ai-questions\" aria-label=\"' + t('Open the AI interview questions in a larger window') + '\" title=\"' + t('Larger window') + '\">"));
   assert.ok(builder.includes("panel.querySelector('#expand-ai-questions')?.addEventListener('click', () => openInterviewQuestionsEditor(questionsField, questionsGet, questionsSet, questionsOptions));"));
   assert.match(css, /@media\(max-width:760px\)\{\.expand-btn\{display:none\}\}/, 'desktop only, like the description');
 });
