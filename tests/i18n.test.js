@@ -216,7 +216,7 @@ test('the public page and the editor preview follow the job language, never the 
   assert.match(candidate, /G\.enhanceForm\(form, tr\)/);
   assert.ok(read('builder.js').includes("{ preview: true, onFinish: finish, language: flow.interviewLanguage || null }"), 'the editor preview uses the job language');
   const html = read('apply.html');
-  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261203a"></script>`);
+  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261203b"></script>`);
   for (const file of ['locales/pt-BR.js', 'locales/es.js', 'i18n.js']) assert.ok(at(file) > 0 && at(file) < at('candidate.js'), `${file} loads before candidate.js`);
 });
 
@@ -243,13 +243,15 @@ test('the confirmation e-mail is written in the job language; English stays exac
 
 test('the hiring app loads the dictionaries and i18n.js before the app code, and Settings saves the language in the profile', () => {
   const html = read('index.html');
-  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261203a"></script>`);
+  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261203b"></script>`);
   for (const file of ['locales/pt-BR.js', 'locales/es.js', 'i18n.js']) assert.ok(at(file) > 0, `${file} is loaded`);
   assert.ok(at('i18n.js') < at('backend.js') && at('i18n.js') < at('auth.js') && at('i18n.js') < at('builder.js'));
   const builder = read('builder.js');
   assert.match(builder, /const \{ t, tn \} = window\.PathwayI18n;/);
   assert.match(builder, /id="settings-language"/);
   assert.match(builder, /window\.PathwayBackend\.updateMyLanguage\(chosen\)/);
+  // a profile with no language gets the one the browser shows, so the e-mails to the hiring team (written by the server) are not English by default
+  assert.match(builder, /window.PathwayI18n.preference || window.PathwayI18n.language/);
   assert.match(builder, /if \(myProfile\) window\.PathwayI18n\.setPreference\(myProfile\.uiLanguage \|\| null\);/);
   const backend = read('backend.js');
   assert.match(backend, /select\('first_name,last_name,ui_language'\)/);

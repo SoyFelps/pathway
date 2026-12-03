@@ -6372,9 +6372,10 @@
     user = context.user;
     myProfile = context.profile || null;
     // The language saved in the profile wins (empty = browser language); it is applied before the first screen is drawn.
-    // A language chosen on the sign-in screen (kept in the browser) is copied to a profile that has none yet.
-    if (myProfile && !myProfile.uiLanguage && window.PathwayI18n.preference) {
-      const chosen = window.PathwayI18n.preference;
+    // A language chosen on the sign-in screen (kept in the browser), or else the one the browser is showing, is copied to a profile that has none yet:
+    // the server (e-mails to the hiring team) cannot see the browser, so an empty profile would get English.
+    if (myProfile && !myProfile.uiLanguage) {
+      const chosen = window.PathwayI18n.preference || window.PathwayI18n.language;
       myProfile = { ...myProfile, uiLanguage: chosen };
       window.PathwayBackend.updateMyLanguage(chosen).catch(() => { /* kept in the browser; Settings can save it later */ });
     }
