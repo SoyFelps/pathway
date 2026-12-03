@@ -6379,22 +6379,39 @@
   // The AI interview questions in a larger window (desktop only), with everything the field in the panel does: write with AI, add, remove, Revert and
   // Save questions. It starts from the draft in the panel; what is still unsaved when it closes goes back to the panel, so nothing typed here is lost.
   // The requirements in a larger window, like the AI interview questions: it starts from the panel's draft and gives its draft back when it closes.
+    // Footer of the larger editing windows (requirements, AI interview questions): "Close" quiet on the left, "Save" as the main button on the right.
+  // The field's own save row is hidden in these windows; "Save" clicks the field's save button (same checks), then closes the window.
+  function editorModalFooter() {
+    return '<div class="modal-actions editor-modal-actions"><button class="btn editor-modal-close" data-close type="button">' + t('Close') + '</button><span class="ai-questions-status editor-modal-status" role="status"></span><button class="btn btn-primary editor-modal-save" type="button" disabled>' + t('Save') + '</button></div>';
+  }
+  function wireEditorModalFooter(host, saveSelector, statusSelector) {
+    const footer = modalRoot.querySelector('.editor-modal-actions');
+    if (!footer) return;
+    const saveButton = footer.querySelector('.editor-modal-save'), status = footer.querySelector('.editor-modal-status');
+    const sync = () => { const inner = host.querySelector(saveSelector), innerStatus = host.querySelector(statusSelector); saveButton.disabled = !inner || inner.disabled; status.textContent = innerStatus ? innerStatus.textContent : ''; };
+    new MutationObserver(sync).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'], characterData: true });
+    saveButton.addEventListener('click', () => { const inner = host.querySelector(saveSelector); if (!inner || inner.disabled) return; inner.click(); closeModal(); });
+    sync();
+  }
+
   function openResumeRequirementsEditor(panelField, flow, saveFlow, getDescription) {
-    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Job details') + '</div><h2>' + t('Requirements') + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="resume-req-modal"><div id="resume-req-modal-field"></div></div><div class="modal-actions"><button class="btn btn-primary" data-close type="button">' + t('Close') + '</button></div>');
+    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Job details') + '</div><h2>' + t('Requirements') + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="resume-req-modal"><div id="resume-req-modal-field"></div></div>' + editorModalFooter() + '');
     const host = modalRoot.querySelector('#resume-req-modal-field');
     if (!host) return;
     const bigField = mountResumeRequirementsField(host, flow, saveFlow, getDescription, { large: true, initialDraft: panelField ? panelField.getDraft() : null });
     modalCloseHook = () => { if (panelField && bigField) panelField.setDraft(bigField.getDraft()); };
+    wireEditorModalFooter(host, '#resume-req-save', '#resume-req-status');
     host.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
     host.querySelector('.resume-req-text')?.focus();
   }
 
   function openInterviewQuestionsEditor(panelField, getList, setList, options) {
-    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Job details') + '</div><h2>' + t('AI interview questions') + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="ai-questions-modal"><div id="ai-questions-modal-field"></div></div><div class="modal-actions"><button class="btn btn-primary" data-close type="button">' + t('Close') + '</button></div>');
+    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Job details') + '</div><h2>' + t('AI interview questions') + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="ai-questions-modal"><div id="ai-questions-modal-field"></div></div>' + editorModalFooter() + '');
     const host = modalRoot.querySelector('#ai-questions-modal-field');
     if (!host) return;
     const bigField = mountInterviewQuestionsField(host, getList, setList, { ...options, large: true, initialDraft: panelField ? panelField.getDraft() : null });
     modalCloseHook = () => { if (panelField && bigField) panelField.setDraft(bigField.getDraft()); };
+    wireEditorModalFooter(host, '#ai-questions-save', '#ai-questions-status');
     host.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
     host.querySelector('.ai-question-input')?.focus();
   }

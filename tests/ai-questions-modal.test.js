@@ -31,7 +31,10 @@ test('the large window runs the same field with the same options: write with AI,
   const body = builder.slice(start, builder.indexOf('function drawInspector()', start));
   assert.ok(body.includes("<h2>' + t('AI interview questions') + '</h2>") && body.includes('id="ai-questions-modal"') && body.includes('id="ai-questions-modal-field"'));
   assert.ok(body.includes('mountInterviewQuestionsField(host, getList, setList, { ...options, large: true, initialDraft: panelField ? panelField.getDraft() : null })'), 'same getList, setList and options (so the sparkles button and the draft mode come along)');
-  assert.ok(body.includes("<button class=\"btn btn-primary\" data-close type=\"button\">' + t('Close') + '</button>"), 'the button says Close');
+  assert.ok(body.includes("' + editorModalFooter() + '") && body.includes("wireEditorModalFooter(host, '#ai-questions-save', '#ai-questions-status');"), 'the window footer has Close on the left and Save on the right');
+  const footer = builder.slice(builder.indexOf('function editorModalFooter('), builder.indexOf('function wireEditorModalFooter('));
+  assert.ok(footer.includes("<button class=\"btn editor-modal-close\" data-close type=\"button\">' + t('Close') + '</button>") && footer.includes("<button class=\"btn btn-primary editor-modal-save\" type=\"button\" disabled>' + t('Save') + '</button>"), 'Close is a quiet button, Save the main one');
+  assert.match(css, /#resume-req-modal \.ai-questions-actions,#ai-questions-modal \.ai-questions-actions\{display:none\}/, 'no second save row inside the windows');
   assert.equal(body.includes("t('Done')"), false);
   assert.match(css, /#ai-questions-modal \+ \.modal-actions\{[^}]*border-top:1px solid var\(--border-subtle\)\}/, 'a dividing line above the Close button, like the one in the company form');
   assert.ok(body.includes("if (event.key === 'Escape') closeModal();"));
