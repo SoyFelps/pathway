@@ -1170,7 +1170,7 @@
   'Logo': 'Logo',
   'PNG, JPG, or WebP · Maximum 2 MB': 'PNG, JPG o WebP · Máximo 2 MB',
   'Primary color': 'Color principal',
-  'Shown on the AI interview page and in the invitation e-mail.': 'Aparece en la página de la entrevista con IA y en el correo de invitación.',
+  'Used on your job page, interviews and e-mails.': 'Se usa en la página del puesto, en las entrevistas y en los correos.',
   'Choose the primary color': 'Elegir el color principal',
   'Use default': 'Usar el predeterminado',
   'Company description': 'Descripción de la empresa',
