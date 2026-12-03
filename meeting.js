@@ -62,7 +62,7 @@
 
   function shell(inner, wide) {
     const brand = window.NellioBrand;
-    return `<div class="candidate-app"${brand && view && brand.style(view) ? ` style="${esc(brand.style(view))}"` : ''}>${brand ? brand.headerHtml(view, t('Nellio home')) : ''}<main class="${wide ? 'meeting-main is-wide' : 'meeting-main'}">${inner}</main><footer class="candidate-footer">${t('Powered by Nellio · A clearer way to hire')}</footer></div>`;
+    return `<div class="candidate-app"${brand && view && brand.style(view) ? ` style="${esc(brand.style(view))}"` : ''}>${brand ? brand.headerHtml(view, t('Nellio home')) : ''}<main class="${wide ? 'meeting-main is-wide' : 'meeting-main'}">${inner}</main><footer class="candidate-footer">${brand ? brand.footerHtml() : ''}</footer></div>`;
   }
   // When there is no picture, the tile shows the initials and the name (like other meeting apps); a struck microphone when muted.
   const initials = name => String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';

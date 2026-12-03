@@ -49,5 +49,10 @@
     return `<header class="candidate-header"><div class="candidate-header-brands">${mark}<span class="candidate-header-divider" aria-hidden="true"></span><span class="candidate-powered">${esc(powered || 'Powered by Nellio')}</span></div>${note ? `<span class="candidate-header-note">${esc(note)}</span>` : ''}</header>`;
   }
 
-  window.NellioBrand = { style, headerHtml };
+  /** The footer: "Powered by Nellio" (never translated) with Nellio linking to the product site. */
+  function footerHtml() {
+    return 'Powered by <a href="https://nellio.app" target="_blank" rel="noopener">Nellio</a>';
+  }
+
+  window.NellioBrand = { style, headerHtml, footerHtml };
 })();

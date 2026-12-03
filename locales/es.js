@@ -160,8 +160,6 @@
   'Start with a few details, upload your resume, and answer a small number of questions tailored to this role.': 'Empiece con algunos datos, suba su currículum y responda algunas preguntas pensadas para esta vacante.',
   'Your application will be saved securely when you submit it.': 'Su postulación se guardará de forma segura cuando la envíe.',
   'Nothing entered in this preview is saved.': 'Nada de lo que escriba en esta vista previa se guarda.',
-  'Powered by Nellio': 'Con tecnología de Nellio',
-  'Powered by Nellio · A clearer way to hire': 'Con tecnología de Nellio · Una forma más clara de contratar',
   'The hiring team would like to understand a little more about you. Please complete the required details and answer each question.': 'El equipo de selección quiere conocerle un poco mejor. Complete los datos obligatorios y responda cada pregunta.',
   'One more thing': 'Una cosa más',
   'A little more about you.': 'Un poco más sobre usted.',
