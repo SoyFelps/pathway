@@ -103,8 +103,8 @@ test('company edits propagate atomically to linked drafts and active published s
   assert.match(builder, /window\.PathwayBackend\.updateCompany/);
   assert.match(builder, /Company updated in its linked flows/);
   assert.match(styles, /\.company-card-actions/);
-  assert.match(read('index.html'), /builder\.js\?v=mw3-20261204m/);
-  assert.match(read('apply.html'), /candidate\.js\?v=mw3-20261204m/);
+  assert.match(read('index.html'), /builder\.js\?v=mw3-20261204n/);
+  assert.match(read('apply.html'), /candidate\.js\?v=mw3-20261204n/);
 });
 
 test('company deletion requires all linked flows removed first and the UI confirms candidate-data loss', () => {
@@ -142,7 +142,8 @@ test('candidate page shows the selected company logo in the header and the descr
   const apply = candidate.indexOf('class="job-about"');
   assert.ok(lockup >= 0 && about > lockup && apply > about);
   assert.match(candidate, /safeCompanyLogoUrl\(profile\?\.logoUrl/);
-  assert.match(candidate, /\$\{logoUrl \? `<span class="candidate-header-divider" aria-hidden="true"><\/span><img class="candidate-header-logo"/, 'logo in the header, after the Pathway brand, only when there is one');
+  assert.match(candidate, /brandLogoUrl: companyLogoUrl\(flow\.companyProfile\)/, 'the company logo goes to the shared header (company-brand.js): logo, then Powered by Nellio');
+  assert.match(read('company-brand.js'), /<img class="candidate-header-logo"/);
   assert.equal(candidate.includes('company-avatar'), false, 'no logo box in the job details any more');
   assert.equal(candidate.includes('Careers'), false);
   assert.match(candidate, /<h2>\$\{t\('About \{company\}', \{ company: C\.esc\(brandName\) \}\)\}<\/h2>/);

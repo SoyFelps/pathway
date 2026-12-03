@@ -6582,7 +6582,7 @@
     const finish = () => { if (previewController) previewController.destroy(); modalRoot.innerHTML = ''; previewController = null; };
     modalRoot.querySelector('#close-preview').addEventListener('click', finish);
     // The preview is in the job's language, exactly as candidates will see it (the button above follows the recruiter's language).
-    previewController = window.PathwayCandidate.mountCandidate(modalRoot.querySelector('#candidate-preview'), flow, { preview: true, onFinish: finish, language: flow.interviewLanguage || null });
+    previewController = window.PathwayCandidate.mountCandidate(modalRoot.querySelector('#candidate-preview'), flow, { preview: true, onFinish: finish, language: flow.interviewLanguage || null, brandColor: companies.find(item => item.id === flow.companyId)?.primaryColor || '' });
   }
 
   async function copyJobUrl() { return copyFlowUrl(currentFlow()); }
