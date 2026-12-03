@@ -60,7 +60,8 @@ test('job details are shown only when the fixed candidate-details node is select
   assert.match(inspector, /<section class="inspector-section"><h2 class="inspector-section-title">\$\{t\('Job details'\)\}<\/h2>/);
   for (const id of ['role-requirements-label', 'role-responsible-label', 'role-ai-questions-label']) assert.ok(inspector.includes('<h2 class="inspector-section-title" id="' + id + '">'), id + ' is a section title like the others');
   assert.match(inspector, /panel\.innerHTML = `<div class="mobile-details-bar">[\s\S]*?<\/div>\$\{roleSettings\}/);
-  assert.match(inspector, /<div class="inspector-kicker">\$\{t\('Selected step'\)\}<\/div>/);
+  assert.match(inspector, /<section class="inspector-section"><h2 class="inspector-section-title">\$\{esc\(title\)\}<\/h2><div id="node-editor"><\/div><\/section>/, 'the selected step is a section with only its title (no kicker, no badge)');
+  assert.equal(/Flow settings|Selected step|Fixed start/.test(inspector), false, 'the kickers and the badge are gone from the panel');
   assert.match(inspector, /querySelector\('#role-company-profile'\)\?\./);
   assert.match(inspector, /companyOptionsHtml\(flow\.companyId/);
 });
