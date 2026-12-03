@@ -1097,20 +1097,36 @@
   // ---- AI resume match (plano-avaliacao-curriculo.md): one row per application, written by the server. Only a level is shown (never a number):
   // high (3 green bars), medium (2 grey bars), low (1 red bar); "Evaluating…" while it runs and "Not evaluated" when it could not be done.
   let resumeMatchMap = new Map();
-  let resumeMatchSignature = '';
+  // What the cards on screen show: the board is redrawn only when what we know differs from it (also when the candidate window closes,
+  // because that window reads the analysis on its own while it is open).
+  let drawnMatchSignature = '';
+  const resumeMatchSignatureOf = rows => [...rows].map(row => row.id + row.state + (row.level || '') + (row.skipReason || '') + (row.evaluatedAt || '')).join('|');
+  const resumeMatchesChanged = () => resumeMatchSignatureOf(resumeMatchMap.values()) !== drawnMatchSignature;
   function setResumeMatches(rows) {
     resumeMatchMap = new Map(rows.map(row => [row.applicantId, row]));
-    resumeMatchSignature = rows.map(row => row.id + row.state + (row.level || '') + (row.skipReason || '') + (row.evaluatedAt || '')).join('|');
+    scheduleResumeMatchPoll();
   }
   const resumeMatchFor = applicantId => resumeMatchMap.get(applicantId) || null;
   async function refreshResumeMatches(force = false) {
     if (!workspace || !hasPermission('applicants')) return;
     try {
       const rows = await window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter);
-      const before = resumeMatchSignature;
       setResumeMatches(rows);
-      if (resumeMatchSignature !== before && root.querySelector('.applicants-page') && (force || !modalRoot.innerHTML)) renderApplicantBoard();
-    } catch (error) { /* keep what the board shows; the next check tries again */ }
+      if (resumeMatchesChanged() && root.querySelector('.applicants-page') && (force || !modalRoot.innerHTML)) renderApplicantBoard();
+    } catch (error) { scheduleResumeMatchPoll(); /* keep what the board shows; the next check tries again */ }
+  }
+  // While a card says "Evaluating…", the board looks again every 10 seconds (the normal check is once a minute). It stops when none is left
+  // or the board is closed, and sends no request while the browser tab is hidden.
+  const RESUME_MATCH_POLL_MS = 10000;
+  let resumeMatchPollTimer = null;
+  function scheduleResumeMatchPoll() {
+    if (resumeMatchPollTimer || ![...resumeMatchMap.values()].some(row => row.state === 'pending')) return;
+    resumeMatchPollTimer = setTimeout(() => {
+      resumeMatchPollTimer = null;
+      if (!root.querySelector('.applicants-page')) return;
+      if (document.visibilityState !== 'visible') { scheduleResumeMatchPoll(); return; } // no request while the tab is hidden
+      void refreshResumeMatches();
+    }, RESUME_MATCH_POLL_MS);
   }
   const MATCH_LEVEL = () => ({ high: [t('High match'), 3], medium: [t('Medium match'), 2], low: [t('Low match'), 1] });
   // Skipped for one of these reasons = "Not evaluated" on the card too; the others (no criteria, no plan, AI off) are explained only in the tab.
@@ -1201,7 +1217,6 @@
         busy = false;
         if (match) resumeMatchMap.set(applicant.id, match);
         render(match); onChange(match);
-        resumeMatchSignature = ''; // the card follows when the board is drawn again
       } catch (error) {
         busy = false;
         const code = error && error.code;
@@ -1758,7 +1773,7 @@
     layer.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeLayer));
   }
   function closeLayer() { const hook = layerCloseHook; layerCloseHook = null; modalRoot.querySelector('#modal-layer')?.remove(); if (hook) hook(); }
-  function closeModal() { const hook = modalCloseHook; modalCloseHook = null; modalRoot.innerHTML = ''; root.querySelector('.app-shell')?.classList.remove('is-creating-flow'); if (hook) hook(); }
+  function closeModal() { const hook = modalCloseHook; modalCloseHook = null; modalRoot.innerHTML = ''; root.querySelector('.app-shell')?.classList.remove('is-creating-flow'); if (hook) hook(); if (root.querySelector('.applicants-page') && resumeMatchesChanged()) renderApplicantBoard(); }
 
   // ---- Workspaces: a person can own up to 5 and belong to others. The header shows a selector; Settings lists them all. ----
   const MAX_OWNED_WORKSPACES = 5;
@@ -5077,6 +5092,7 @@
   // Redraws the board. The board is rebuilt every time, so where the person was (the board's own scroll, the page scroll) is saved and put back:
   // moving a card, opening or closing Failed or a background update must not send them back to the top left. Only a new search starts from the top.
   function renderApplicantBoard({ resetScroll = false } = {}) {
+    drawnMatchSignature = resumeMatchSignatureOf(resumeMatchMap.values());
     const content = root.querySelector('#applicants-content');
     if (!content) return;
     const oldBoard = content.querySelector('.kanban-board');

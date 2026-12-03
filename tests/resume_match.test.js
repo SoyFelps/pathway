@@ -151,3 +151,67 @@ test('model text: accented letters written as escapes come back as letters; a fa
   assert.equal(looksLikePdf(new TextEncoder().encode('not a pdf')), false);
   assert.equal(looksLikePdf(new TextEncoder().encode('%PDF-1.7\n' + 'x'.repeat(300))), true);
 });
+
+// The board follows the analysis: every 10 seconds while a card says "Evaluating…", and at once when the candidate window closes.
+function boardHarness({ rows, visible = true, onBoard = true, modalOpen = false }) {
+  const builder = read('builder.js');
+  const source = builder.slice(builder.indexOf('  let resumeMatchMap = new Map();'), builder.indexOf('  const MATCH_LEVEL = () =>'));
+  const timers = [];
+  const state = { rows, visible, onBoard, modalOpen, draws: 0, requests: 0 };
+  const env = {
+    workspace: { id: 'ws' }, hasPermission: () => true, applicantFilter: '',
+    root: { querySelector: selector => (selector === '.applicants-page' && state.onBoard ? {} : null) },
+    modalRoot: { get innerHTML() { return state.modalOpen ? '<div>' : ''; } },
+    document: { get visibilityState() { return state.visible ? 'visible' : 'hidden'; } },
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    window: { PathwayBackend: { listResumeMatches: async () => { state.requests++; return state.rows; } } },
+  };
+  const make = new Function(...Object.keys(env), 'renderApplicantBoard', source + '; return { setResumeMatches, refreshResumeMatches, resumeMatchesChanged, map: () => resumeMatchMap, markDrawn: () => { drawnMatchSignature = resumeMatchSignatureOf(resumeMatchMap.values()); } };');
+  let api;
+  api = make(...Object.values(env), () => { state.draws++; api.markDrawn(); });
+  const runTimer = async () => { const next = timers.shift(); next.fn(); await new Promise(resolve => setImmediate(resolve)); return next; };
+  return { api, state, timers, runTimer };
+}
+const matchRow = (applicantId, stateName, level = null) => ({ id: 'm-' + applicantId, applicantId, state: stateName, level, skipReason: null, evaluatedAt: level ? '2026-12-03T19:00:00Z' : null });
+
+test('the board looks again every 10 seconds while a card is evaluating, and stops when none is left', async () => {
+  const h = boardHarness({ rows: [matchRow('a', 'pending'), matchRow('b', 'done', 'high')] });
+  h.api.setResumeMatches(h.state.rows); h.api.markDrawn();
+  assert.equal(h.timers.length, 1); assert.equal(h.timers[0].ms, 10000);
+  h.state.rows = [matchRow('a', 'pending'), matchRow('b', 'done', 'high')];
+  await h.runTimer();
+  assert.equal(h.state.requests, 1); assert.equal(h.state.draws, 0, 'nothing changed: the board is not redrawn');
+  assert.equal(h.timers.length, 1, 'still evaluating: one more check');
+  h.state.rows = [matchRow('a', 'done', 'medium'), matchRow('b', 'done', 'high')];
+  await h.runTimer();
+  assert.equal(h.state.draws, 1, 'the result arrived: the card changes');
+  assert.equal(h.timers.length, 0, 'nothing evaluating any more: no more quick checks');
+});
+
+test('the quick check sends no request while the tab is hidden and ends when the board is closed', async () => {
+  const h = boardHarness({ rows: [matchRow('a', 'pending')], visible: false });
+  h.api.setResumeMatches(h.state.rows);
+  await h.runTimer();
+  assert.equal(h.state.requests, 0); assert.equal(h.timers.length, 1, 'it waits for the tab to come back');
+  h.state.visible = true; h.state.onBoard = false;
+  await h.runTimer();
+  assert.equal(h.state.requests, 0); assert.equal(h.timers.length, 0);
+});
+
+test('a window open over the board: the quick check keeps the result, and closing the window redraws the card', async () => {
+  const h = boardHarness({ rows: [matchRow('a', 'pending')], modalOpen: true });
+  h.api.setResumeMatches(h.state.rows); h.api.markDrawn();
+  h.state.rows = [matchRow('a', 'done', 'low')];
+  await h.runTimer();
+  assert.equal(h.state.draws, 0, 'not redrawn under an open window');
+  assert.equal(h.api.resumeMatchesChanged(), true, 'but the change is remembered');
+  const builder = read('builder.js');
+  assert.ok(builder.includes("if (hook) hook(); if (root.querySelector('.applicants-page') && resumeMatchesChanged()) renderApplicantBoard(); }"), 'closing any window redraws the board when the analysis changed');
+  assert.ok(builder.includes('function renderApplicantBoard({ resetScroll = false } = {}) {\n    drawnMatchSignature = resumeMatchSignatureOf(resumeMatchMap.values());'), 'every drawing remembers what the cards show');
+  // The candidate window reads the analysis by itself and writes it in the same map: the board sees the difference when it closes.
+  const start = builder.indexOf('function mountResumeMatchPanel(');
+  const panel = builder.slice(start, builder.indexOf('host.addEventListener(', start));
+  assert.ok(panel.includes('if (mine) resumeMatchMap.set(applicant.id, mine); else resumeMatchMap.delete(applicant.id);'));
+  h.api.map().set('a', matchRow('a', 'done', 'low')); h.api.markDrawn();
+  assert.equal(h.api.resumeMatchesChanged(), false, 'after drawing, nothing is pending');
+});
