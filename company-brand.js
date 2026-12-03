@@ -1,0 +1,36 @@
+/* The company look of the candidate-side pages (interview.html and meeting.html): the header shows the company logo (or its name in text)
+   followed by "Powered by Nellio", and the primary buttons take the company's primary colour. A job with no company, or a company with no
+   colour, keeps the Nellio green. Owner decision, 2026-12-03. The server sends the logo address and the colour (#rrggbb) of the company. */
+(function () {
+  const esc = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  function safeLogo(value) {
+    try {
+      const url = new URL(value);
+      const supabase = new URL(window.PATHWAY_SUPABASE_CONFIG?.url || '');
+      return url.protocol === 'https:' && url.origin === supabase.origin && url.pathname.startsWith('/storage/v1/object/public/company-logos/') ? url.href : '';
+    } catch (_) { return ''; }
+  }
+  const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const luminance = hex => 0.2126 * lin(channel(hex, 0)) + 0.7152 * lin(channel(hex, 1)) + 0.0722 * lin(channel(hex, 2));
+  const darken = (hex, amount) => '#' + [0, 1, 2].map(i => Math.round(channel(hex, i) * (1 - amount)).toString(16).padStart(2, '0')).join('');
+
+  /** Inline style for the page root: the primary button colour, its hover and a readable text colour (a pale brand colour gets dark text). */
+  function style(view) {
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(view?.brandColor || '')) ? String(view.brandColor).toLowerCase() : '';
+    if (!color) return '';
+    return `--fill:${color};--fill-deep:${darken(color, 0.18)};--brand-on:${luminance(color) > 0.4 ? '#17251e' : '#ffffff'}`;
+  }
+
+  /** The header: before the page has loaded, the Nellio logo; after, the company logo (or its name) and "Powered by Nellio". */
+  function headerHtml(view, nellioLabel) {
+    if (!view) return `<header class="candidate-header"><div class="candidate-header-brands"><a class="brand" href="./" aria-label="${esc(nellioLabel)}"><img class="brand-logo" src="brand/nellio-logo.svg" alt="Nellio"></a></div></header>`;
+    const name = esc(view.companyName || '');
+    const logo = safeLogo(view.brandLogoUrl);
+    const mark = logo ? `<img class="candidate-header-logo" src="${esc(logo)}" alt="${name}">` : `<span class="candidate-header-company">${name}</span>`;
+    return `<header class="candidate-header"><div class="candidate-header-brands">${mark}<span class="candidate-header-divider" aria-hidden="true"></span><span class="candidate-powered">Powered by Nellio</span></div></header>`;
+  }
+
+  window.NellioBrand = { style, headerHtml };
+})();

@@ -1882,7 +1882,6 @@
   'This site is not allowed to use the interview service.': 'Este sitio no tiene permiso para usar el servicio de entrevistas.',
   'Too many changes. Try again later.': 'Demasiados cambios. Inténtelo de nuevo más tarde.',
   'You can suggest up to 3 times.': 'Se pueden sugerir hasta 3 horarios.',
-  'Interview invitation': 'Invitación a entrevista',
   'Loading your interview…': 'Cargando su entrevista…',
   'When': 'Cuándo',
   'Format': 'Formato',

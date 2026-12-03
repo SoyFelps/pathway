@@ -61,8 +61,8 @@
   const whenText = () => view && view.startsAt ? localTime(view.startsAt, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
   function shell(inner, wide) {
-    const brand = view ? esc(view.companyName || t('Hiring team')) : '';
-    return `<div class="candidate-app"><header class="candidate-header"><div class="candidate-header-brands"><a class="brand" href="./" aria-label="${t('Nellio home')}"><img class="brand-logo" src="brand/nellio-logo.svg" alt="Nellio"></a></div><span class="candidate-header-note">${brand || t('Interview')}</span></header><main class="${wide ? 'meeting-main is-wide' : 'meeting-main'}">${inner}</main><footer class="candidate-footer">${t('Powered by Nellio · A clearer way to hire')}</footer></div>`;
+    const brand = window.NellioBrand;
+    return `<div class="candidate-app"${brand && view && brand.style(view) ? ` style="${esc(brand.style(view))}"` : ''}>${brand ? brand.headerHtml(view, t('Nellio home')) : ''}<main class="${wide ? 'meeting-main is-wide' : 'meeting-main'}">${inner}</main><footer class="candidate-footer">${t('Powered by Nellio · A clearer way to hire')}</footer></div>`;
   }
   // When there is no picture, the tile shows the initials and the name (like other meeting apps); a struck microphone when muted.
   const initials = name => String(name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';

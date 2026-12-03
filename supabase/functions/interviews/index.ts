@@ -295,6 +295,7 @@ function candidateView(ctx: Context) {
   const event = calendarEventOf(ctx);
   return {
     state: iv.state, language: ctx.language, candidateName: ctx.candidateName, jobTitle: ctx.jobTitle, companyName: ctx.companyName,
+    brandLogoUrl: ctx.brandLogoUrl, brandColor: ctx.brandColor,
     kind: iv.kind, startsAt: iv.starts_at, timeZone: iv.time_zone, durationMinutes: iv.duration_minutes,
     when: formatWhen(startsAt, iv.duration_minutes, iv.time_zone, ctx.language),
     meetingLink: on ? iv.meeting_link : null, address: on ? iv.address : null, notes: on ? iv.notes : null,

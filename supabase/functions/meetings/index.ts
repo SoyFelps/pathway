@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { companyLogoUrl } from "./brand-mail.ts";
 import { hashSecret, looksLikeSecret, MAX_PEOPLE, newChannelKey, newSecret, roomStatus, roomWindow } from "./logic.ts";
 import {
   buildMinutesRequest, buildTranscribeRequest, callGemini, type Language, mergeTranscript, MINUTES_MODELS, parseMinutes, parseUtterances, type Role,
@@ -110,12 +111,16 @@ async function context(interviewId: string) {
   const { data: flow } = await admin!.from("application_flows").select("job_title,company_id,interview_language").eq("id", iv.flow_id).maybeSingle();
   const { data: workspace } = await admin!.from("workspaces").select("name").eq("id", iv.workspace_id).maybeSingle();
   let companyName = workspace?.name || "";
+  let brandLogoUrl: string | null = null;
+  let brandColor: string | null = null;
   if (flow?.company_id) {
-    const { data: company } = await admin!.from("workspace_companies").select("name").eq("id", flow.company_id).maybeSingle();
+    const { data: company } = await admin!.from("workspace_companies").select("name,logo_path,primary_color").eq("id", flow.company_id).maybeSingle();
     if (company?.name) companyName = company.name;
+    brandLogoUrl = companyLogoUrl(projectUrl, company?.logo_path);
+    brandColor = company?.primary_color || null;
   }
   const language: Language = flow?.interview_language === "pt" || flow?.interview_language === "es" ? flow.interview_language : "en";
-  return { iv: iv as Row, jobTitle: String(flow?.job_title || ""), companyName: String(companyName || ""), language };
+  return { iv: iv as Row, jobTitle: String(flow?.job_title || ""), companyName: String(companyName || ""), brandLogoUrl, brandColor, language };
 }
 type Context = NonNullable<Awaited<ReturnType<typeof context>>>;
 
@@ -211,7 +216,7 @@ async function actionJoin(req: Request, body: Record<string, unknown>) {
   const tr = transcription ? await transcriptRow(ctx.iv.id) : null;
   const consentNeeded = role === "candidate" && transcription && !ctx.iv.transcription_consent_at;
   const view: Row = {
-    status, language: ctx.language, jobTitle: ctx.jobTitle, companyName: ctx.companyName,
+    status, language: ctx.language, jobTitle: ctx.jobTitle, companyName: ctx.companyName, brandLogoUrl: ctx.brandLogoUrl, brandColor: ctx.brandColor,
     startsAt: ctx.iv.starts_at, timeZone: ctx.iv.time_zone, durationMinutes: ctx.iv.duration_minutes,
     opensAt: window?.opensAt.toISOString() || null, closesAt: window?.closesAt.toISOString() || null, maxPeople: MAX_PEOPLE,
     role, transcription, transcriptionEnded: Boolean(tr?.ended_at), consentNeeded,

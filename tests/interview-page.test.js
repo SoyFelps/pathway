@@ -53,7 +53,8 @@ test('every fixed text of the page that does not go through t() literally has a 
 });
 
 test('the page reuses the candidate page components instead of inventing new ones', () => {
-  for (const cls of ['candidate-app', 'candidate-header', 'candidate-form-card', 'candidate-field', 'candidate-apply', 'candidate-back', 'prototype-note', 'invalid-screen', 'btn btn-primary']) assert.ok(js.includes(cls), cls);
+  for (const cls of ['candidate-app', 'candidate-form-card', 'candidate-field', 'candidate-apply', 'candidate-back', 'prototype-note', 'invalid-screen', 'btn btn-primary']) assert.ok(js.includes(cls), cls);
+  assert.ok(read('company-brand.js').includes('candidate-header'), 'the header of the company look reuses the candidate header');
   for (const file of ['interview.js', 'i18n.js']) assert.ok(html.includes(file), file + ' is loaded');
   assert.equal(html.includes('backend.js') || html.includes('candidate.js'), false, 'only what the page needs is loaded');
 });
