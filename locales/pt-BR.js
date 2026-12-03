@@ -468,7 +468,7 @@
   // ===== Phase 3.1: sign-in, sign-up, password recovery, account deletion (auth.js) =====
   'Opening your workspace…': 'Abrindo seu workspace…',
   'That email and password do not match. Check them and try again.': 'E-mail e senha não conferem. Verifique e tente novamente.',
-  'An account with this email already exists. Switch to Sign in to accept your invitation.': 'Já existe uma conta com este e-mail. Vá em Entrar para aceitar o convite.',
+  'An account with this email already exists. Sign in or reset your password.': 'Já existe uma conta com este e-mail. Entre ou redefina sua senha.',
   'Choose a longer password and try again.': 'Escolha uma senha mais longa e tente novamente.',
   'Too many attempts in a short time. Please wait a moment and try again.': 'Muitas tentativas em pouco tempo. Aguarde um pouco e tente novamente.',
   'For security, wait {seconds} seconds before asking again.': 'Por segurança, aguarde {seconds} segundos antes de pedir de novo.',

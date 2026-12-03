@@ -31,7 +31,7 @@
   function friendlyError(error) {
     const message = String(error && error.message || error || 'Something went wrong.');
     if (/Invalid login credentials/i.test(message)) return t('That email and password do not match. Check them and try again.');
-    if (/User already registered/i.test(message)) return t('An account with this email already exists. Switch to Sign in to accept your invitation.');
+    if (/User already registered|already been registered|email_exists/i.test(message)) return t('An account with this email already exists. Sign in or reset your password.');
     if (/Password should be at least/i.test(message)) return t('Choose a longer password and try again.');
     // Supabase asks the same address to wait between e-mails: "For security purposes, you can only request this after 12 seconds."
     const wait = message.match(/only request this after (\d+) seconds?/i);
@@ -202,6 +202,8 @@
       if (state.mode === 'signup') {
         const { data, error } = await window.PathwayBackend.signUp(state.email, state.password, state.workspaceName, inviteToken, state.firstName, state.lastName, captchaToken);
         if (error) throw error;
+        // Supabase answers "success" for an address that already has an account, with no identities and NO e-mail; tell the person instead of waiting for a mail that never comes (owner decision, 2026-12-03).
+        if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('User already registered');
         if (!data.session) {
           busy = false; state.password = '';
           renderAuth('', inviteToken ? t('Check your email to confirm your account. After confirmation, Nellio will add you to the invited workspace automatically.') : t('Check your email for the confirmation link. Your private workspace will be ready once you confirm your account.'));
