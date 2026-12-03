@@ -1508,7 +1508,7 @@
     const base = Math.floor(100 / count), extra = 100 - base * count;
     return list.map((item, index) => ({ ...item, weight: base + (index < extra ? 1 : 0) }));
   }
-  function mountResumeRequirementsField(host, flow, saveFlow, getDescription) {
+  function mountResumeRequirementsField(host, flow, saveFlow, getDescription, options = {}) {
     if (!host) return null;
     const B = window.PathwayBackend;
     // [] on the server means "the description alone"; the same as one description line at 100%.
@@ -1518,8 +1518,10 @@
       const rows = stored.map(item => item.kind === 'description' ? { kind: 'description', weight: String(item.weight) } : { kind: 'requirement', text: String(item.text || ''), weight: String(item.weight) });
       return rows.length ? rows : [{ kind: 'description', weight: '100' }];
     };
-    let list = fromStored();
-    let manual = flow.resumeWeightsManual === true;
+    // The larger window (options.large) starts from the draft of the field in the panel and hands its own draft back when it closes.
+    const copyRows = rows => rows.map(item => ({ ...item }));
+    let list = options.initialDraft ? copyRows(options.initialDraft.list) : fromStored();
+    let manual = options.initialDraft ? options.initialDraft.manual === true : flow.resumeWeightsManual === true;
     let pointsShown = false, points = null;
     const hasDescription = () => resumeDescriptionUsable(getDescription());
     const clean = () => B.cleanResumeRequirements(list.map(item => item.kind === 'description' ? { kind: 'description', weight: Number(item.weight) } : { kind: 'requirement', text: item.text, weight: Number(item.weight) }));
@@ -1548,7 +1550,7 @@
           ? '<button type="button" class="icon-btn resume-req-remove is-locked" disabled title="' + t('The job description line cannot be removed.') + '" aria-label="' + t('The job description line cannot be removed.') + '">×</button>'
           : '<button type="button" class="icon-btn resume-req-remove" data-index="' + index + '" aria-label="' + t('Remove requirement {number}', { number: index + 1 }) + '">×</button>';
         if (item.kind === 'description') return '<div class="ai-question-row resume-req-row is-description"><span class="resume-req-description">' + t('Fit with the job description') + (hasDescription() ? '' : '<small>' + t('The job has no description yet: this line is left out.') + '</small>') + '</span>' + weight + remove + '</div>';
-        return '<div class="ai-question-row resume-req-row"><input class="text-input resume-req-text" data-index="' + index + '" maxlength="80" value="' + esc(item.text) + '" placeholder="' + t('e.g. 3+ years with Figma') + '" aria-label="' + t('Requirement {number}', { number: index + 1 }) + '">' + weight + remove + '</div>';
+        return '<div class="ai-question-row resume-req-row"><input class="text-input resume-req-text" data-index="' + index + '" maxlength="80" value="' + esc(item.text) + '" placeholder="' + t('e.g. Figma') + '" aria-label="' + t('Requirement {number}', { number: index + 1 }) + '">' + weight + remove + '</div>';
       }).join('');
       host.innerHTML = '<p class="field-help">' + t('The AI uses the requirements and the job description to evaluate each resume. The weights add up to 100%.') + '</p>'
         + (list.length ? '<div class="ai-questions resume-req-list">' + rows + '</div>' : '<p class="field-help is-warning">' + t('Without a description or requirements, resumes are not evaluated.') + '</p>')
@@ -1586,7 +1588,11 @@
       syncActions();
     };
     paint();
-    return { refresh: () => { if (!host.isConnected) return; const focused = document.activeElement && host.contains(document.activeElement); if (!focused) paint(); } };
+    return {
+      refresh: () => { if (!host.isConnected) return; const focused = document.activeElement && host.contains(document.activeElement); if (!focused) paint(); },
+      getDraft: () => ({ list: copyRows(list), manual }),
+      setDraft: draft => { if (!draft) return; list = copyRows(draft.list); manual = draft.manual === true; if (host.isConnected) paint(); }
+    };
   }
 
   function mountInterviewQuestionsField(host, getList, setList, options) {
@@ -1732,7 +1738,7 @@
   }
   function setModal(html) {
     const applicantReview = html.includes('applicant-review-layout');
-    const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"') || html.includes('id="ai-usage-modal"');
+    const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"') || html.includes('id="resume-req-modal"') || html.includes('id="ai-usage-modal"');
     modalRoot.innerHTML = `<div class="modal-backdrop${applicantReview ? ' applicant-review-backdrop' : ''}" role="presentation"><section class="modal${applicantReview ? ' applicant-review-shell' : ''}${wideModal ? ' modal-wide' : ''}" role="dialog" aria-modal="true">${html}</section></div>`;
     modalRoot.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); });
     modalRoot.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeModal));
@@ -6372,6 +6378,17 @@
 
   // The AI interview questions in a larger window (desktop only), with everything the field in the panel does: write with AI, add, remove, Revert and
   // Save questions. It starts from the draft in the panel; what is still unsaved when it closes goes back to the panel, so nothing typed here is lost.
+  // The requirements in a larger window, like the AI interview questions: it starts from the panel's draft and gives its draft back when it closes.
+  function openResumeRequirementsEditor(panelField, flow, saveFlow, getDescription) {
+    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Job details') + '</div><h2>' + t('Requirements') + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="resume-req-modal"><div id="resume-req-modal-field"></div></div><div class="modal-actions"><button class="btn btn-primary" data-close type="button">' + t('Close') + '</button></div>');
+    const host = modalRoot.querySelector('#resume-req-modal-field');
+    if (!host) return;
+    const bigField = mountResumeRequirementsField(host, flow, saveFlow, getDescription, { large: true, initialDraft: panelField ? panelField.getDraft() : null });
+    modalCloseHook = () => { if (panelField && bigField) panelField.setDraft(bigField.getDraft()); };
+    host.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+    host.querySelector('.resume-req-text')?.focus();
+  }
+
   function openInterviewQuestionsEditor(panelField, getList, setList, options) {
     setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Job details') + '</div><h2>' + t('AI interview questions') + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><div id="ai-questions-modal"><div id="ai-questions-modal-field"></div></div><div class="modal-actions"><button class="btn btn-primary" data-close type="button">' + t('Close') + '</button></div>');
     const host = modalRoot.querySelector('#ai-questions-modal-field');
@@ -6387,7 +6404,7 @@
     const selected = flow.nodes.find(node => node.id === selectedId) || flow.nodes[0];
     const [title] = typeInfo(selected);
     const roleSettings = selected.type === 'candidateInfo'
-      ? `<section class="inspector-section"><h2 class="inspector-section-title">${t('Job details')}</h2><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-requirements-label">${t('Requirements')}</h2><div class="field-group" id="role-requirements-group"><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-responsible-label">${t('Responsible')}</h2><div class="field-group"><div id="role-responsible"></div></div></section>`
+      ? `<section class="inspector-section"><h2 class="inspector-section-title">${t('Job details')}</h2><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-requirements-label">${t('Requirements')}</h2><button type="button" class="icon-btn expand-btn" id="expand-requirements" aria-label="${t('Open the requirements in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group" id="role-requirements-group"><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-responsible-label">${t('Responsible')}</h2><div class="field-group"><div id="role-responsible"></div></div></section>`
       : '';
     // The AI interview questions are part of the job details but come LAST, below the candidate-details step.
     const aiSection = selected.type === 'candidateInfo' ? '<section class="inspector-section"><h2 class="inspector-section-title"><label for="role-interview-language">' + t('Job language') + '</label></h2><div class="field-group" id="role-language-group"><select class="select-input" id="role-interview-language"></select><small class="field-help" id="role-language-help"></small></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-ai-questions-label">' + t('AI interview questions') + '</h2><button type="button" class="icon-btn expand-btn" id="expand-ai-questions" aria-label="' + t('Open the AI interview questions in a larger window') + '" title="' + t('Larger window') + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group"><div id="role-ai-questions"></div></div></section>' : '';
@@ -6412,6 +6429,8 @@
     refreshLanguage = mountInterviewLanguageField(panel, flow, save);
     // The requirements editor follows the description: its line is shown or noted as left out while the description is too short.
     const requirementsField = mountResumeRequirementsField(panel.querySelector('#role-requirements'), flow, save, () => panel.querySelector('#role-description')?.value ?? flow.jobDescription);
+    const requirementsDescription = () => panel.querySelector('#role-description')?.value ?? flow.jobDescription;
+    panel.querySelector('#expand-requirements')?.addEventListener('click', () => openResumeRequirementsEditor(requirementsField, flow, save, requirementsDescription));
     if (requirementsField) { let reqTimer = 0; panel.querySelector('#role-description')?.addEventListener('input', () => { clearTimeout(reqTimer); reqTimer = setTimeout(requirementsField.refresh, 500); }); }
     const editor = panel.querySelector('#node-editor');
     if (selected.type === 'candidateInfo') {
