@@ -2435,7 +2435,7 @@
     bindFlowCards();
   }
   function bindFlowFilters() {
-    root.querySelectorAll('.flow-filters select').forEach(select => upgradeSelect(select));
+    root.querySelectorAll('.flow-filters select').forEach(select => upgradeSelect(select, { filter: true }));
     root.querySelector('#flow-search')?.addEventListener('input', event => { flowFilters.search = event.target.value; paintFlowGrid(); });
     root.querySelector('#flow-company-filter')?.addEventListener('change', event => { flowFilters.company = event.target.value; paintFlowGrid(); });
     root.querySelector('#flow-responsible-filter')?.addEventListener('change', event => { flowFilters.responsible = event.target.value; paintFlowGrid(); });
@@ -2654,11 +2654,14 @@
     return found ? found.label : (applicantFilter ? t('Untitled role') : t('All jobs'));
   }
   // The list of the filters of the Applicants page (jobs and responsible): a text field that narrows the list as you type, with keyboard support.
-  // cfg: { inputId, listId, idPrefix, options(), value(), label(), empty }
+  // cfg: { inputId, listId, idPrefix, options(), value(), label(), empty, filter }. filter: true = a filter of a page, whose border takes the main
+  // colour while it filters something (any value but '' = "All jobs", "All responsibles"…), so the person sees at once that the list is narrowed.
   function mountApplicantCombobox(scope, cfg, onPick) {
     const input = scope.querySelector('#' + cfg.inputId);
     const list = scope.querySelector('#' + cfg.listId);
     if (!input || !list) return { sync() {} };
+    const markFilter = () => { if (cfg.filter) markFiltering(input, cfg.value()); };
+    markFilter();
     let shown = [];
     let active = -1;
     const isOpen = () => !list.hidden;
@@ -2695,19 +2698,22 @@
     // mousedown (not click) so the input keeps focus and does not close the list before the choice is made
     list.addEventListener('mousedown', event => { event.preventDefault(); const node = event.target.closest('[data-index]'); if (node) choose(Number(node.dataset.index)); });
     // sync: refresh the text unless the person is typing in the field; refresh: always (right after a choice, while the field still has the focus)
-    return { sync() { if (document.activeElement !== input) input.value = cfg.label(); }, refresh() { input.value = cfg.label(); } };
+    return { sync() { markFilter(); if (document.activeElement !== input) input.value = cfg.label(); }, refresh() { markFilter(); input.value = cfg.label(); } };
   }
+  /** A page filter that is not on its "all" value ('') gets the class is-filtering (primary border, styles.css). */
+  function markFiltering(field, value) { if (field) field.classList.toggle('is-filtering', String(value ?? '') !== ''); }
   function mountApplicantJobCombobox(scope, onPick) {
-    return mountApplicantCombobox(scope, { inputId: 'applicant-flow-filter', listId: 'applicant-job-list', idPrefix: 'applicant-job-opt', options: applicantJobOptions, value: () => applicantFilter, label: applicantJobLabel, empty: t('No jobs match') }, onPick);
+    return mountApplicantCombobox(scope, { inputId: 'applicant-flow-filter', listId: 'applicant-job-list', idPrefix: 'applicant-job-opt', options: applicantJobOptions, value: () => applicantFilter, label: applicantJobLabel, empty: t('No jobs match'), filter: true }, onPick);
   }
   function mountApplicantResponsibleCombobox(scope, onPick) {
-    return mountApplicantCombobox(scope, { inputId: 'applicant-responsible-filter', listId: 'applicant-responsible-list', idPrefix: 'applicant-responsible-opt', options: applicantResponsibleOptions, value: () => applicantResponsible, label: applicantResponsibleLabel, empty: t('No people match') }, onPick);
+    return mountApplicantCombobox(scope, { inputId: 'applicant-responsible-filter', listId: 'applicant-responsible-list', idPrefix: 'applicant-responsible-opt', options: applicantResponsibleOptions, value: () => applicantResponsible, label: applicantResponsibleLabel, empty: t('No people match'), filter: true }, onPick);
   }
 
   // Puts our list (the one of the job filter) in place of a native select. The select is only hidden: its options, value, hidden, disabled and title are
   // mirrored, and choosing an item sets the select and fires its `change` event, so the code that already used the select keeps working as it was.
   let upgradedSelectCount = 0;
-  // options.search: the person can type to narrow a long list (the time zones); options.empty is the text when nothing matches.
+  // options.search: the person can type to narrow a long list (the time zones); options.empty is the text when nothing matches;
+  // options.filter: it is a filter of a page (primary border while it is not on its "all" option, whose value is '').
   function upgradeSelect(select, options = {}) {
     if (!select || select.dataset.upgraded) return null;
     select.dataset.upgraded = '1';
@@ -2723,7 +2729,7 @@
     if (options.search) input.readOnly = false;
     const choices = () => [...select.options].map(option => ({ value: option.value, label: option.textContent }));
     const current = () => { const option = select.options[select.selectedIndex]; return option ? option.textContent : ''; };
-    const box = mountApplicantCombobox(wrap, { inputId: id, listId: id + '-list', idPrefix: id + '-opt', options: choices, value: () => select.value, label: current, empty: options.empty || '' },
+    const box = mountApplicantCombobox(wrap, { inputId: id, listId: id + '-list', idPrefix: id + '-opt', options: choices, value: () => select.value, label: current, empty: options.empty || '', filter: Boolean(options.filter) },
       value => { select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); box.refresh(); });
     const sync = () => {
       wrap.hidden = select.hidden;
@@ -3107,9 +3113,9 @@
     bindSidebar();
     bindPlanControl();
     ivBoxes = [];
-    if (hasPermission('flows')) ivBoxes.push(mountApplicantCombobox(root, { inputId: 'iv-responsible-filter', listId: 'iv-responsible-filter-list', idPrefix: 'iv-responsible-opt', options: ivResponsibleOptions, value: () => ivResponsible, label: () => ivLabelOf(ivResponsibleOptions, ivResponsible, t('All responsibles')), empty: t('No people match') }, value => { ivResponsible = value; ivShown = IV_PAGE_SIZE; ivBoxes.forEach(box => box.refresh()); renderInterviewsBody(); }));
-    ivBoxes.push(mountApplicantCombobox(root, { inputId: 'iv-job-filter', listId: 'iv-job-filter-list', idPrefix: 'iv-job-opt', options: ivJobOptions, value: () => ivJob, label: () => ivLabelOf(ivJobOptions, ivJob, ivJob ? t('Untitled role') : t('All jobs')), empty: t('No jobs match') }, value => { ivJob = value; ivShown = IV_PAGE_SIZE; ivBoxes.forEach(box => box.refresh()); renderInterviewsBody(); }));
-    ivBoxes.push(mountApplicantCombobox(root, { inputId: 'iv-status-filter', listId: 'iv-status-filter-list', idPrefix: 'iv-status-opt', options: ivStatusOptions, value: () => ivStatus, label: () => ivLabelOf(ivStatusOptions, ivStatus, t('All statuses')), empty: t('No statuses match') }, value => { ivStatus = value; ivShown = IV_PAGE_SIZE; ivBoxes.forEach(box => box.refresh()); renderInterviewsBody(); }));
+    if (hasPermission('flows')) ivBoxes.push(mountApplicantCombobox(root, { inputId: 'iv-responsible-filter', listId: 'iv-responsible-filter-list', idPrefix: 'iv-responsible-opt', options: ivResponsibleOptions, value: () => ivResponsible, label: () => ivLabelOf(ivResponsibleOptions, ivResponsible, t('All responsibles')), empty: t('No people match'), filter: true }, value => { ivResponsible = value; ivShown = IV_PAGE_SIZE; ivBoxes.forEach(box => box.refresh()); renderInterviewsBody(); }));
+    ivBoxes.push(mountApplicantCombobox(root, { inputId: 'iv-job-filter', listId: 'iv-job-filter-list', idPrefix: 'iv-job-opt', options: ivJobOptions, value: () => ivJob, label: () => ivLabelOf(ivJobOptions, ivJob, ivJob ? t('Untitled role') : t('All jobs')), empty: t('No jobs match'), filter: true }, value => { ivJob = value; ivShown = IV_PAGE_SIZE; ivBoxes.forEach(box => box.refresh()); renderInterviewsBody(); }));
+    ivBoxes.push(mountApplicantCombobox(root, { inputId: 'iv-status-filter', listId: 'iv-status-filter-list', idPrefix: 'iv-status-opt', options: ivStatusOptions, value: () => ivStatus, label: () => ivLabelOf(ivStatusOptions, ivStatus, t('All statuses')), empty: t('No statuses match'), filter: true }, value => { ivStatus = value; ivShown = IV_PAGE_SIZE; ivBoxes.forEach(box => box.refresh()); renderInterviewsBody(); }));
     ivBoxes.forEach(box => box.refresh());
     renderInterviewsScope();
     root.querySelector('#iv-search').addEventListener('input', event => { ivSearch = event.target.value; ivShown = IV_PAGE_SIZE; renderInterviewsBody(); });
@@ -3460,6 +3466,7 @@
     const pickerInput = root.querySelector('#report-picker-input');
     if (pickerInput) {
       pickerInput.dataset.label = data.selectedJob ? (data.selectedJob.title || t('Untitled role')) : t('All jobs');
+      markFiltering(pickerInput, reportFlow);
       if (document.activeElement !== pickerInput) pickerInput.value = pickerInput.dataset.label;
     }
     const companySelect = root.querySelector('#report-company');
@@ -3592,7 +3599,7 @@
     const fillIfShort = () => { if (isOpen() && !failed && jobs.length < total && list.scrollHeight <= list.clientHeight + 4) void loadMore(); };
     const show = () => { list.hidden = false; input.setAttribute('aria-expanded', 'true'); };
     const open = () => { if (isOpen()) return; show(); input.select(); query = ''; void load(); };
-    const close = () => { clearTimeout(timer); requestId++; list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); input.value = currentLabel(); };
+    const close = () => { clearTimeout(timer); requestId++; list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); input.value = currentLabel(); markFiltering(input, reportFlow); };
     const choose = index => {
       const item = entries()[index];
       if (!item) return;
@@ -3654,7 +3661,7 @@
       void loadReport();
     }));
     root.querySelector('#report-company')?.addEventListener('change', event => { reportCompany = event.target.value; reportFlow = ''; void loadReport(); });
-    upgradeSelect(root.querySelector('#report-company'));
+    upgradeSelect(root.querySelector('#report-company'), { filter: true });
     mountReportPicker();
     root.querySelector('#report-export')?.addEventListener('click', event => { void exportReportCsv(event.currentTarget); });
     // Custom column names live in the board setup, which people with the Candidates permission can read; without it a generic name is shown.

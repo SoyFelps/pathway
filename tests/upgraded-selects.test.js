@@ -22,8 +22,8 @@ test('one component puts our list in place of a native select and keeps the sele
 
 test('every filter list outside the Applicants page is upgraded', () => {
   const builder = read('builder.js');
-  assert.ok(builder.includes("root.querySelectorAll('.flow-filters select').forEach(select => upgradeSelect(select));"), 'Dashboard: company and responsible');
-  assert.ok(builder.includes("upgradeSelect(root.querySelector('#report-company'));"), 'Reports: company');
+  assert.ok(builder.includes("root.querySelectorAll('.flow-filters select').forEach(select => upgradeSelect(select, { filter: true }));"), 'Dashboard: company and responsible');
+  assert.ok(builder.includes("upgradeSelect(root.querySelector('#report-company'), { filter: true });"), 'Reports: company');
   assert.ok(builder.includes("upgradeSelect(slot.querySelector('#rpt-steps-version'));"), 'Reports: form version');
   assert.ok(builder.includes("upgradeSelect(content.querySelector('#rpt-jobs-sort'));"), 'Reports: sort jobs');
   assert.ok(builder.includes("const select = root.querySelector('#diversity-job');\n    upgradeSelect(select);"), 'Diversity: job');
