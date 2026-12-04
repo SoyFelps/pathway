@@ -6106,7 +6106,9 @@
     if (!anchor.isConnected || root.querySelector('#session-card')) return;
     const card = document.createElement('section');
     card.id = 'session-card'; card.className = 'plan-management-card session-card';
-    (root.querySelector('#ai-credits-card') || anchor).insertAdjacentElement('afterend', card);
+    // Last card of the page: after the invitation and people cards (the team cards are already drawn when this runs).
+    const teamCards = root.querySelectorAll('.team-card');
+    (teamCards[teamCards.length - 1] || anchor).insertAdjacentElement('afterend', card);
     const paint = () => {
       const never = !sessionIdleMinutes;
       if (!isOwner) {
