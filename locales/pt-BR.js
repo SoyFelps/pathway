@@ -343,7 +343,6 @@
   'Create your first flow': 'Criar sua primeira vaga',
   '“{title}” was unpublished because its data is incomplete.': '“{title}” foi despublicada porque os dados estão incompletos.',
   'New applicants could not be loaded': 'Não foi possível carregar os novos candidatos',
-  'Flows': 'Vagas',
   'This area is unavailable for this account.': 'Esta área não está disponível para esta conta.',
   'The workspace owner has not enabled {area} access for your account.': 'O dono do workspace não liberou o acesso a {area} para a sua conta.',
   '{area} access is unavailable': 'Acesso a {area} indisponível',
