@@ -23,7 +23,7 @@ test('"Reports" is a team permission: on by default, in invitations, members, th
   assert.match(edge, /can_view_reports: permissions\.reports !== false/);
   assert.match(edge, /p_can_view_reports: permissions\.can_view_reports/);
   assert.match(edge, /p_can_view_reports: p\.can_view_reports/);
-  assert.match(edge, /can_view_reports: p\.can_view_reports,\s*(\.\.\.\(p\.can_diversity[^\n]*\n\s*)?\}\)\.eq\("id", invitationId\)/);
+  assert.match(edge, /can_view_reports: p\.can_view_reports,\s*(\.\.\.\(p\.can_diversity[^\n]*\n\s*)?(\.\.\.\(p\.can_manage_companies[^\n]*\n\s*)?\}\)\.eq\("id", invitationId\)/);
   assert.equal((edge.match(/can_customize_stages,can_view_reports/g) || []).length >= 3, true, 'members and invitations are read with the new column');
   assert.match(read('backend.js'), /can_view_reports: row\.can_view_reports/);
 });
@@ -108,9 +108,9 @@ test('report text coming from the database is escaped before it reaches the page
 test('the Reports styles exist and the changed files carry a new cache version', () => {
   const css = read('styles.css');
   ['.reports-page', '.rpt-stats', '.rpt-chart', '.rpt-table'].forEach(selector => assert.ok(css.includes(selector), selector));
-  assert.match(read('index.html'), /builder\.js\?v=mw3-20261204w/);
-  assert.match(read('index.html'), /backend\.js\?v=mw3-20261204w/);
-  assert.match(read('index.html'), /styles\.css\?v=mw3-20261204w/);
+  assert.match(read('index.html'), /builder\.js\?v=mw3-20261204x/);
+  assert.match(read('index.html'), /backend\.js\?v=mw3-20261204x/);
+  assert.match(read('index.html'), /styles\.css\?v=mw3-20261204x/);
 });
 
 const scaling = read('supabase/migrations/20261020230000_report_scaling_and_step_counts.sql');

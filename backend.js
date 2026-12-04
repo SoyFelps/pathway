@@ -386,7 +386,7 @@
     await requireSession();
     const { data, error } = await client.rpc('list_team_overview', { p_workspace_id: workspaceId });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ userId: row.user_id, email: row.email, isOwner: Boolean(row.is_owner), can_flows: row.can_flows, can_applicants: row.can_applicants, can_manage_team: row.can_manage_team, can_customize_stages: row.can_customize_stages, can_view_reports: row.can_view_reports, can_diversity: row.can_diversity, memberSince: row.member_since, firstName: row.first_name || '', lastName: row.last_name || '' }));
+    return (data || []).map(row => ({ userId: row.user_id, email: row.email, isOwner: Boolean(row.is_owner), can_flows: row.can_flows, can_applicants: row.can_applicants, can_manage_team: row.can_manage_team, can_customize_stages: row.can_customize_stages, can_view_reports: row.can_view_reports, can_diversity: row.can_diversity, can_manage_companies: row.can_manage_companies, memberSince: row.member_since, firstName: row.first_name || '', lastName: row.last_name || '' }));
   }
   // Internal team comments: one list per candidate (same job + same e-mail address, so repeat applications share it).
   const mapComment = row => ({ id: row.id, authorId: row.author_id || null, authorName: row.author_name, body: row.body, createdAt: row.created_at, mentions: Array.isArray(row.mentions) ? row.mentions.map(item => ({ userId: item.userId, name: String(item.name || '') })) : [] });
@@ -1009,7 +1009,7 @@
       if (team.workspace) {
         const subscription = { status: team.premiumActive ? 'active' : 'expired', currentPeriodEnd: null, cancelAtPeriodEnd: false, hasBillingHistory: false, active: Boolean(team.premiumActive), plan: team.plan || null };
         const member = team.member || {};
-        const [flows, companies] = team.premiumActive && member.can_flows ? await Promise.all([listFlows(team.workspace.id), listCompanies(team.workspace.id)]) : [[], []];
+        const [flows, companies] = team.premiumActive && (member.can_flows || member.can_manage_companies) ? await Promise.all([member.can_flows ? listFlows(team.workspace.id) : Promise.resolve([]), listCompanies(team.workspace.id)]) : [[], []];
         return { session: authData.session, user, profile, workspace: team.workspace, workspaces, subscription, flows, companies, isOwner: false, teamMember: member, canCreateWorkspace: false };
       }
     }
