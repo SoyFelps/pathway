@@ -224,6 +224,19 @@
     if (error) throw translatedError(error);
     return data;
   }
+  // Session timeout of a workspace (2026-12-03): { idleTimeoutMinutes: 30..720, or null = never }. Everyone in the workspace reads it; only the owner writes it (the database checks).
+  async function getSessionSettings(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.rpc('get_session_settings', { p_workspace_id: workspaceId || currentWorkspaceId });
+    if (error) throw translatedError(error);
+    return data;
+  }
+  async function setSessionSettings(workspaceId, idleMinutes) {
+    await requireSession();
+    const { data, error } = await client.rpc('set_session_settings', { p_workspace_id: workspaceId || currentWorkspaceId, p_idle_minutes: idleMinutes });
+    if (error) throw translatedError(error);
+    return data;
+  }
   // Where the AI credits of the running period went (the owner only; the database checks): one row per use, newest first. Credits only.
   async function getAiUsageHistory(workspaceId) {
     await requireSession();
@@ -1464,6 +1477,8 @@
     listAiInterviewNotices,
     getAiCreditSummary,
     setAiSettings,
+    getSessionSettings,
+    setSessionSettings,
     getAiUsageHistory,
     markAiInterviewNoticeSeen,
     acceptTeamInvitation,

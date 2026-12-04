@@ -4184,6 +4184,7 @@
       root.innerHTML = renderMyTeamMarkup(data);
       bindSidebar(); bindPlanControl();
       void mountAiCredits(root.querySelector('.my-team-heading'), { owner: false });
+      void mountSessionCard(root.querySelector('.my-team-heading'));
       root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); hasPermission('flows') ? renderDashboard() : renderAccessMessage('flows'); });
       
       root.querySelector('#team-upgrade')?.addEventListener('click', showPlanChoice);
@@ -6042,6 +6043,94 @@
       } finally { if (button.isConnected) { button.disabled = false; button.innerHTML = '↓ &nbsp;' + t('Download resume'); } }
     }));
   }
+  // ---- Session timeout (2026-12-03; rules and limits in session-timeout.js) ---------------------------------------------------------
+  // The owner of the workspace chooses the idle time (card on the Workspace page); the fixed rule of 24 hours is for everyone.
+  let sessionTimer = null;
+  let sessionIdleMinutes = window.NellioSessionTimeout ? window.NellioSessionTimeout.DEFAULT_IDLE_MINUTES : 240;
+  let sessionSettingsAt = 0;
+  const sessionChoices = () => [[30, t('30 minutes')], [60, t('1 hour')], [120, t('2 hours')], [240, t('4 hours')], [480, t('8 hours')], [720, t('12 hours')]];
+  function sessionTimeLabel(minutes) { const found = sessionChoices().find(item => item[0] === minutes); return found ? found[1] : ''; }
+  async function refreshSessionSettings(force = false) {
+    if (!workspace || !window.PathwayBackend.getSessionSettings) return;
+    if (!force && Date.now() - sessionSettingsAt < 60000) return;
+    sessionSettingsAt = Date.now();
+    try { const saved = await window.PathwayBackend.getSessionSettings(workspace.id); sessionIdleMinutes = saved && saved.idleTimeoutMinutes ? saved.idleTimeoutMinutes : null; }
+    catch (_) { /* keep the last known value; the next look tries again */ }
+  }
+  function startSessionTimeout() {
+    if (!window.NellioSessionTimeout) return;
+    if (sessionTimer) sessionTimer.stop();
+    const signInAt = Date.parse((user && user.last_sign_in_at) || '') || 0;
+    sessionSettingsAt = 0; sessionIdleMinutes = window.NellioSessionTimeout.DEFAULT_IDLE_MINUTES;
+    void refreshSessionSettings(true);
+    sessionTimer = window.NellioSessionTimeout.start({
+      getSignInAt: () => signInAt,
+      getIdleMinutes: () => sessionIdleMinutes,
+      onWarn: showSessionWarning,
+      onWarnEnd: hideSessionWarning,
+      onExpire: reason => { void endSessionByInactivity(reason); }
+    });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshSessionSettings(); });
+  function showSessionWarning(msLeft) {
+    const seconds = Math.max(0, Math.ceil(msLeft / 1000));
+    const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    let box = document.getElementById('session-warning');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'session-warning'; box.className = 'modal-backdrop'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'session-warning-title');
+      box.innerHTML = '<div class="modal"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Security') + '</div><h2 id="session-warning-title">' + t('Are you still there?') + '</h2></div></div><p class="session-warning-text"></p><div class="modal-actions"><button class="btn btn-primary" id="session-stay" type="button">' + t('Stay signed in') + '</button></div></div>';
+      document.body.appendChild(box);
+      box.querySelector('#session-stay').addEventListener('click', () => { if (sessionTimer) sessionTimer.touch(); hideSessionWarning(); });
+      box.querySelector('#session-stay').focus();
+    }
+    box.querySelector('.session-warning-text').textContent = t('You will be signed out in {time} because of inactivity.', { time });
+  }
+  function hideSessionWarning() { document.getElementById('session-warning')?.remove(); }
+  // The session ended for inactivity: nothing is saved on the way out (an unfinished edit must not be written by a person who is gone).
+  // The address stays as it is, so after signing in again the person lands on the same screen.
+  async function endSessionByInactivity(reason) {
+    hideSessionWarning();
+    clearTimeout(cloudSaveTimer); clearTimeout(saveTimer); pendingCloudSave = null;
+    try { await window.PathwayBackend.signOutLocal(); } catch (_) { /* the session is gone from this browser anyway */ }
+    const email = user && user.email;
+    flows = []; companies = []; applicants = []; workspace = null; myWorkspaces = []; user = null; modalRoot.innerHTML = '';
+    window.PathwayAuth.showSignIn(reason === 'daily'
+      ? t('For your security, you were signed out after more than 24 hours. Sign in again to continue.')
+      : t('You were signed out because of inactivity. Sign in again to continue.'), email);
+  }
+  // The card of the Workspace page: the owner chooses, everyone else just reads what applies to them.
+  async function mountSessionCard(anchor) {
+    if (!anchor || !workspace || !window.PathwayBackend.getSessionSettings) return;
+    await refreshSessionSettings(true);
+    if (!anchor.isConnected || root.querySelector('#session-card')) return;
+    const card = document.createElement('section');
+    card.id = 'session-card'; card.className = 'plan-management-card session-card';
+    (root.querySelector('#ai-credits-card') || anchor).insertAdjacentElement('afterend', card);
+    const paint = () => {
+      const never = !sessionIdleMinutes;
+      if (!isOwner) {
+        card.innerHTML = '<div class="plan-section-heading"><div class="eyebrow">' + t('Security') + '</div><p>' + (never ? t('This workspace does not sign you out because of inactivity.') : t('This workspace signs you out after {time} of inactivity.', { time: sessionTimeLabel(sessionIdleMinutes) })) + '</p></div>';
+        return;
+      }
+      const options = sessionChoices().map(item => '<option value="' + item[0] + '"' + (item[0] === sessionIdleMinutes ? ' selected' : '') + '>' + item[1] + '</option>').join('') + '<option value="off"' + (never ? ' selected' : '') + '>' + t('Never') + '</option>';
+      card.innerHTML = '<div class="plan-section-heading"><div class="eyebrow">' + t('Security') + '</div><h2>' + t('Session timeout') + '</h2><p>' + t('Sign people out of this workspace after a period of inactivity.') + '</p></div>'
+        + '<div class="field-group session-field"><label for="session-timeout-select">' + t('Sign out after') + '</label><select class="select-input" id="session-timeout-select">' + options + '</select></div>'
+        + (never ? '<p class="session-note">' + t('With the timeout turned off, the people of this workspace stay signed in on any computer until they sign out.') + '</p>' : '')
+        + '<p class="session-note">' + t('For everyone, once 24 hours have passed since signing in, a pause of 10 minutes also signs the person out.') + '</p>';
+      card.querySelector('#session-timeout-select').addEventListener('change', async event => {
+        const select = event.currentTarget; const value = select.value === 'off' ? null : Number(select.value);
+        select.disabled = true;
+        try {
+          await window.PathwayBackend.setSessionSettings(workspace.id, value);
+          sessionIdleMinutes = value; showToast(t('Session timeout saved.'));
+        } catch (error) { showToast(error.message || t('Could not save the session timeout. Please try again.')); }
+        paint();
+      });
+    };
+    paint();
+  }
+
   async function doSignOut() {
     try { await window.PathwayBackend.signOut(); flows = []; companies = []; applicants = []; workspace = null; myWorkspaces = []; user = null; setRoute('login'); window.PathwayAuth.renderAuth(); }
     catch (error) { showToast(t('Could not sign out: {reason}', { reason: error.message || t('please retry') })); }
@@ -6713,6 +6802,7 @@
     applicants = []; applicantFilter = ''; applicantSearch = ''; applicantResponsible = ''; applicantAdvanced = [];
     flowFilters = { search: '', company: '', responsible: '' };
     startNotifications();
+    startSessionTimeout();
     planChange = null;
     if (isOwner && workspace) void refreshPlanChange();
     const requestedPage = window.location.hash.replace(/^#/, '');

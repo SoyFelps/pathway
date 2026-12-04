@@ -380,5 +380,11 @@
     });
     passwordInput.focus();
   }
-  window.PathwayAuth = { start, renderAuth, showLoading, showAccountDeletionConfirmation };
+  // The session ended for inactivity (session-timeout.js): the sign-in tab, with the e-mail already filled in and a notice.
+  function showSignIn(notice, email) {
+    state = { mode: 'signin', workspaceName: '', firstName: '', lastName: '', email: String(email || ''), password: '' };
+    renderAuth('', notice || '');
+  }
+
+  window.PathwayAuth = { start, renderAuth, showSignIn, showLoading, showAccountDeletionConfirmation };
 })();

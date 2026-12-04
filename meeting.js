@@ -23,6 +23,8 @@
   let effectNote = '';
   let bgBusy = false;
   let room = null;
+  // While a person is IN the room, the hiring app counts it as activity (session-timeout.js reads this key), so a long interview never signs the recruiter out.
+  setInterval(() => { if (room) { try { localStorage.setItem('nellio-last-activity', String(Date.now())); } catch (_) { /* no storage: nothing to share */ } } }, 60000);
   let supabase = null;
   let micOn = true, camOn = true;
   let wakeLock = null;

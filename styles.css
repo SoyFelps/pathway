@@ -1642,3 +1642,6 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media(max-width:1180px){.iv-list{grid-template-columns:minmax(120px,1fr) minmax(150px,1.3fr) minmax(160px,1.2fr)}}
 @media(max-width:760px){.iv-list{grid-template-columns:minmax(0,1fr)}}
 }
+/* Session timeout (2026-12-03): the card of the Workspace page and the warning window */
+.session-card .session-field{max-width:260px;margin:14px 0 0}.session-card .session-note{margin:12px 0 0;font-size:11px;line-height:1.55;color:var(--muted)}.session-card .plan-section-heading p{margin-top:6px}
+.session-warning-text{margin:6px 0 20px;font-size:14px;line-height:1.6;color:var(--text-medium)}
