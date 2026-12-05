@@ -1067,7 +1067,7 @@
   'Always included': 'Siempre incluidos',
   'Resume link': 'Enlace al currículum',
   'Required': 'Obligatorio',
-  'Optional details': 'Datos opcionales',
+  'Optional details': 'Datos adicionales',
   'Completion title': 'Título de cierre',
   'Fixed text. Every candidate sees the standard confirmation screen.': 'Texto fijo. Todos los candidatos ven la pantalla de confirmación estándar.',
   'This is the last step of the journey. Candidates who reach it are saved in New, unless an Auto-fail answer on the way sends them to Failed. You can create more than one ending.': 'Este es el último paso del recorrido. Los candidatos que llegan aquí quedan en Nuevo, salvo que una respuesta con descarte automático en el camino los envíe a Descartados. Puedes crear más de un final.',
