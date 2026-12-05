@@ -994,7 +994,6 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .resume-req-weight .text-input{width:50px;padding-left:6px;padding-right:6px;text-align:right;-moz-appearance:textfield;appearance:textfield}
 .resume-req-weight .text-input::-webkit-outer-spin-button,.resume-req-weight .text-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .resume-req-description{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px dashed var(--border-strong);border-radius:8px;font-size:13px;color:var(--text-strong)}
-.resume-req-description small{font-size:11px;color:var(--amber-dark)}
 .resume-req-tools{display:flex;flex-wrap:wrap;gap:4px 12px}
 .resume-req-total-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .resume-req-total{font-size:12px;font-weight:700;color:var(--text-strong)}
