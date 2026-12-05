@@ -111,7 +111,12 @@
     const placeholder = key === 'name' ? t('e.g. Alex Morgan') : key === 'email' ? t('you@example.com') : '';
     // Searchable country / city lists and the pronouns list (see geo.js); without it they fall back to plain text.
     if (G && (meta.type === 'country' || meta.type === 'city')) {
-      return `<div class="candidate-field"><label for="candidate-${C.esc(key)}">${C.esc(t(meta.label))}</label><input id="candidate-${C.esc(key)}" name="${C.esc(key)}" type="text" data-geo="${meta.type}" maxlength="150" placeholder="${t('Type or select')}" required></div>`;
+      if (meta.type === 'idDocument') {
+      const hints = { cpf: '000.000.000-00', ssn: '000-00-0000', passport: 'AB1234567' };
+      const message = { cpf: t('Enter a valid CPF.'), ssn: t('Enter a valid Social Security number.'), passport: t('Enter a valid passport number.') }[key];
+      return `<div class="candidate-field"><label for="candidate-${C.esc(key)}">${C.esc(t(meta.label))}</label><input id="candidate-${C.esc(key)}" name="${C.esc(key)}" type="text" data-id-document="${C.esc(key)}" data-invalid-message="${C.esc(message)}" maxlength="20" autocomplete="off" inputmode="${key === 'passport' ? 'text' : 'numeric'}" placeholder="${C.esc(hints[key])}" required></div>`;
+    }
+    return `<div class="candidate-field"><label for="candidate-${C.esc(key)}">${C.esc(t(meta.label))}</label><input id="candidate-${C.esc(key)}" name="${C.esc(key)}" type="text" data-geo="${meta.type}" maxlength="150" placeholder="${t('Type or select')}" required></div>`;
     }
     if (G && meta.type === 'phone') {
       return `<div class="candidate-field candidate-phone"><label for="candidate-phone">${C.esc(t(meta.label))}</label><div class="phone-row"><div class="phone-country-wrap" data-geo="phone-country"></div><input id="candidate-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" data-geo="phone-number" maxlength="40" required></div></div>`;
@@ -215,6 +220,10 @@
       // Going back to this page: the stored country is the English name, the field shows it in the page language.
       Object.entries(state.info).forEach(([key, value]) => { const input = form.elements[key]; if (input && input.type !== 'file' && input.type !== 'checkbox' && key !== 'pronouns' && key !== 'phone') input.value = key === 'country' && G ? G.countryLabel(value, tr.language) : value; });
       if (G) { G.enhanceForm(form, tr); G.fillPronouns(form, state.info.pronouns); G.fillPhone(form, state.info.phone); }
+      form.querySelectorAll('[data-id-document]').forEach(input => {
+        const check = () => input.setCustomValidity(!input.value.trim() || C.normalizeIdDocument(input.dataset.idDocument, input.value) ? '' : input.dataset.invalidMessage);
+        input.addEventListener('input', check); check();
+      });
       const resumeInput = form.elements.resume;
       if (state.resumeFile) resumeInput.required = false;
       bindResumeUpload(form, () => state.resumeFile);
@@ -231,6 +240,7 @@
         delete state.info.pronounsOther;
         if (G && form.elements.phone) state.info.phone = G.readPhone(form);
         if (G && form.elements.country) state.info.country = G.countryValue(state.info.country, tr.language); // stored in English
+        ['cpf', 'ssn', 'passport'].forEach(key => { if (key in state.info) state.info[key] = C.normalizeIdDocument(key, state.info[key]); });
         const picked = data.get('resume');
         if (picked && picked.size) state.resumeFile = picked;
         if (live) state.info.privacyAcknowledged = true; // Consent is recorded when the candidate submits under the notice.

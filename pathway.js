@@ -10,12 +10,38 @@
     { key: 'linkedin', label: 'LinkedIn profile', type: 'url' },
     { key: 'portfolio', label: 'Portfolio website', type: 'url' },
     { key: 'pronouns', label: 'Pronouns', type: 'pronouns' },
+    { key: 'cpf', label: 'CPF (Brazil)', type: 'idDocument' },
+    { key: 'ssn', label: 'Social Security number (USA)', type: 'idDocument' },
+    { key: 'passport', label: 'Passport number', type: 'idDocument' },
     // Not a field of the first page: it adds a second, voluntary page (gender identity, sexual orientation, race and ethnicity, disability).
     { key: 'diversity', label: 'Diversity questions', type: 'diversity', hint: 'A second, voluntary page' }
   ];
   // Details that employers can no longer ask for but that older applications may still hold: kept readable in the candidate panel.
   const LEGACY_FIELD_LABELS = { address: 'Address', workAuthorization: 'Work authorization', currentCountry: 'Current country' };
   const infoFieldLabel = key => (OPTIONAL_FIELDS.find(field => field.key === key) || {}).label || LEGACY_FIELD_LABELS[key] || key;
+  // CPF, SSN and passport: returns the cleaned value to store (CPF 123.456.789-09, SSN 123-45-6789, passport in capitals) or '' when it is not valid.
+  // The edge function `applications` has the same rules (a test keeps them identical).
+  function normalizeIdDocument(key, raw) {
+    const text = String(raw == null ? '' : raw).trim();
+    const digits = text.replace(/[^0-9]/g, '');
+    if (key === 'cpf') {
+      if (!/^[0-9.\-\s]+$/.test(text) || digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return '';
+      const check = length => { let sum = 0; for (let i = 0; i < length; i += 1) sum += Number(digits[i]) * (length + 1 - i); const rest = (sum * 10) % 11; return rest === 10 ? 0 : rest; };
+      if (check(9) !== Number(digits[9]) || check(10) !== Number(digits[10])) return '';
+      return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+    }
+    if (key === 'ssn') {
+      if (!/^[0-9\-\s]+$/.test(text) || digits.length !== 9) return '';
+      const area = Number(digits.slice(0, 3));
+      if (area === 0 || area === 666 || area >= 900 || digits.slice(3, 5) === '00' || digits.slice(5) === '0000') return '';
+      return digits.replace(/^(\d{3})(\d{2})(\d{4})$/, '$1-$2-$3');
+    }
+    if (key === 'passport') {
+      const clean = text.replace(/[\s-]/g, '').toUpperCase();
+      return /^[A-Z0-9]{6,9}$/.test(clean) ? clean : '';
+    }
+    return '';
+  }
   const FIELD_META = {
     name: { label: 'Full name', type: 'text', autocomplete: 'name' },
     email: { label: 'Email address', type: 'email', autocomplete: 'email' },
@@ -344,5 +370,5 @@
     }).join('') + '</div>';
   }
 
-  window.PathwayCore = { PLANS, planCardsHtml, END_LABEL, lockEndSteps, infoFieldLabel, candidateKey, groupApplicants, STORAGE_KEY, ANSWERS_KEY, REQUIRED_FIELDS, OPTIONAL_FIELDS, FIELD_META, clone, uid, esc, isDigitsOnlyAnswer, createNode, flowIsUsable, createFlow, createSampleFlow, normalizeFlow, nextNode, startAfterInfo, encodeFlow, decodeFlow, saveFlows, loadFlows };
+  window.PathwayCore = { normalizeIdDocument, PLANS, planCardsHtml, END_LABEL, lockEndSteps, infoFieldLabel, candidateKey, groupApplicants, STORAGE_KEY, ANSWERS_KEY, REQUIRED_FIELDS, OPTIONAL_FIELDS, FIELD_META, clone, uid, esc, isDigitsOnlyAnswer, createNode, flowIsUsable, createFlow, createSampleFlow, normalizeFlow, nextNode, startAfterInfo, encodeFlow, decodeFlow, saveFlows, loadFlows };
 })();

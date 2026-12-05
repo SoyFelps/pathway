@@ -23,7 +23,7 @@ const plain = value => JSON.parse(JSON.stringify(value)); // values made inside 
 test('the details an employer can ask for: work authorization and address are gone, the rest are lists where it matters', () => {
   const core = loadCore();
   const byKey = Object.fromEntries(core.OPTIONAL_FIELDS.map(field => [field.key, field]));
-  assert.deepEqual(plain(core.OPTIONAL_FIELDS.map(field => field.key)), ['phone', 'country', 'city', 'linkedin', 'portfolio', 'pronouns', 'diversity']);
+  assert.deepEqual(plain(core.OPTIONAL_FIELDS.map(field => field.key)), ['phone', 'country', 'city', 'linkedin', 'portfolio', 'pronouns', 'cpf', 'ssn', 'passport', 'diversity']);
   assert.equal(byKey.country.label, 'Country of birth');
   assert.equal(byKey.country.type, 'country');
   assert.equal(byKey.city.label, 'Current location', 'one field: the current location is a city');
@@ -122,7 +122,7 @@ test('the server uses the very same lists as the form and refuses anything else'
   assert.match(ts, /PRONOUN_OTHER_MAX = 40/);
   const index = read('supabase/functions/applications/index.ts');
   assert.match(index, /import \{ COUNTRY_NAMES, DIVERSITY, DIVERSITY_KEYS, PRONOUNS, PRONOUN_OTHER, PRONOUN_OTHER_MAX \} from "\.\/geo\.ts"/);
-  assert.match(index, /new Set\(\["phone", "country", "city", "linkedin", "portfolio", "pronouns"\]\)/);
+  assert.match(index, /new Set\(\["phone", "country", "city", "linkedin", "portfolio", "pronouns", "cpf", "ssn", "passport"\]\)/);
   assert.doesNotMatch(index, /workAuthorization|"address"/, 'work authorization and address are not accepted any more');
   assert.match(index, /countries\.has\(text\)/);
   assert.match(index, /Choose your pronouns from the list/);

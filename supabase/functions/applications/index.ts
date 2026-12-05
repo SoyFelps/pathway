@@ -238,12 +238,12 @@ async function validateApplicantSubmission(snapshot: Record<string, unknown>, in
   const configured = snapshot.candidateInfoFields && typeof snapshot.candidateInfoFields === "object"
     ? snapshot.candidateInfoFields as Record<string, unknown> : {};
   // Details the employer may ask for (address, work authorization and the separate current-country list are no longer offered, so they are never stored).
-  const allowedOptional = new Set(["phone", "country", "city", "linkedin", "portfolio", "pronouns"]);
+  const allowedOptional = new Set(["phone", "country", "city", "linkedin", "portfolio", "pronouns", "cpf", "ssn", "passport"]);
   const countries = new Set(COUNTRY_NAMES);
   const rawInfo = input.candidateInfo && typeof input.candidateInfo === "object" && !Array.isArray(input.candidateInfo)
     ? input.candidateInfo as Record<string, unknown> : {};
   const detailNames: Record<string, string> = {
-    phone: "phone number", country: "country of birth", city: "current location", linkedin: "LinkedIn profile", portfolio: "portfolio website", pronouns: "pronouns",
+    phone: "phone number", country: "country of birth", city: "current location", linkedin: "LinkedIn profile", portfolio: "portfolio website", pronouns: "pronouns", cpf: "CPF", ssn: "Social Security number", passport: "passport number",
   };
   const candidateInfo: Record<string, string> = {};
   // Every detail the employer asked for is required (lists offer "Prefer not to say" where a person may not want to answer).
@@ -265,6 +265,12 @@ async function validateApplicantSubmission(snapshot: Record<string, unknown>, in
         const parsed = new URL(text);
         if (!["http:", "https:"].includes(parsed.protocol)) throw new Error();
       } catch { throw new Error(`Enter a valid ${key === "linkedin" ? "LinkedIn" : "portfolio"} URL.`); }
+    }
+    if (key === "cpf" || key === "ssn" || key === "passport") {
+      const normalized = normalizeIdDocument(key, text);
+      if (!normalized) throw new Error(key === "cpf" ? "Enter a valid CPF." : key === "ssn" ? "Enter a valid Social Security number." : "Enter a valid passport number.");
+      candidateInfo[key] = normalized;
+      continue;
     }
     candidateInfo[key] = text;
   }
@@ -294,6 +300,29 @@ async function validateApplicantSubmission(snapshot: Record<string, unknown>, in
     autoFailReason: autoFailReasons.length ? autoFailReasons.join("; ").slice(0, 600) : null,
     filename, contentType, resume,
   };
+}
+
+// CPF, SSN and passport (same rules as normalizeIdDocument in pathway.js; a test keeps them identical): the cleaned value, or "" when invalid.
+function normalizeIdDocument(key: string, raw: string): string {
+  const text = String(raw ?? "").trim();
+  const digits = text.replace(/[^0-9]/g, "");
+  if (key === "cpf") {
+    if (!/^[0-9.\-\s]+$/.test(text) || digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return "";
+    const check = (length: number) => { let sum = 0; for (let i = 0; i < length; i += 1) sum += Number(digits[i]) * (length + 1 - i); const rest = (sum * 10) % 11; return rest === 10 ? 0 : rest; };
+    if (check(9) !== Number(digits[9]) || check(10) !== Number(digits[10])) return "";
+    return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  }
+  if (key === "ssn") {
+    if (!/^[0-9\-\s]+$/.test(text) || digits.length !== 9) return "";
+    const area = Number(digits.slice(0, 3));
+    if (area === 0 || area === 666 || area >= 900 || digits.slice(3, 5) === "00" || digits.slice(5) === "0000") return "";
+    return digits.replace(/^(\d{3})(\d{2})(\d{4})$/, "$1-$2-$3");
+  }
+  if (key === "passport") {
+    const clean = text.replace(/[\s-]/g, "").toUpperCase();
+    return /^[A-Z0-9]{6,9}$/.test(clean) ? clean : "";
+  }
+  return "";
 }
 
 // Best effort: a failed confirmation e-mail must never fail or undo an application that is already saved.
