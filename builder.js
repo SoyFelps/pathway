@@ -1527,11 +1527,13 @@
     if (!host) return null;
     const B = window.PathwayBackend;
     // [] on the server means "the description alone"; the same as one description line at 100%.
-    const normalize = list => (list && list.length === 1 && list[0].kind === 'description') ? [] : (list || []);
+    // The job description line comes first, the requirements after it (the server does not care about the order).
+    const descriptionFirst = list => [...list.filter(item => item.kind === 'description'), ...list.filter(item => item.kind !== 'description')];
+    const normalize = list => (list && list.length === 1 && list[0].kind === 'description') ? [] : descriptionFirst(list || []);
     const fromStored = () => {
       const stored = Array.isArray(flow.resumeRequirements) ? flow.resumeRequirements : [];
       const rows = stored.map(item => item.kind === 'description' ? { kind: 'description', weight: String(item.weight) } : { kind: 'requirement', text: String(item.text || ''), weight: String(item.weight) });
-      return rows.length ? rows : [{ kind: 'description', weight: '100' }];
+      return rows.length ? descriptionFirst(rows) : [{ kind: 'description', weight: '100' }];
     };
     // The larger window (options.large) starts from the draft of the field in the panel and hands its own draft back when it closes.
     const copyRows = rows => rows.map(item => ({ ...item }));
@@ -1577,11 +1579,10 @@
       host.querySelectorAll('.resume-req-weight-input').forEach(input => input.addEventListener('input', event => { list[Number(event.target.dataset.index)].weight = event.target.value; manual = true; syncActions(); }));
       host.querySelectorAll('.resume-req-remove:not(.is-locked)').forEach(button => button.addEventListener('click', event => { list.splice(Number(event.currentTarget.dataset.index), 1); reweigh(); paint(); }));
       host.querySelector('#resume-req-add')?.addEventListener('click', () => {
-        const at = list.filter(item => item.kind === 'requirement').length; // requirements first, the description line last
-        list.splice(at, 0, { kind: 'requirement', text: '', weight: '' }); reweigh(); paint();
-        host.querySelectorAll('.resume-req-text')[at]?.focus();
+        list.push({ kind: 'requirement', text: '', weight: '' }); reweigh(); paint();
+        [...host.querySelectorAll('.resume-req-text')].pop()?.focus();
       });
-      host.querySelector('#resume-req-add-description')?.addEventListener('click', () => { list.push({ kind: 'description', weight: '' }); reweigh(); paint(); });
+      host.querySelector('#resume-req-add-description')?.addEventListener('click', () => { list.unshift({ kind: 'description', weight: '' }); reweigh(); paint(); });
       host.querySelector('#resume-req-spread')?.addEventListener('click', () => { manual = false; reweigh(); paint(); });
       host.querySelector('#resume-req-points')?.addEventListener('click', async () => {
         pointsShown = !pointsShown; paint();
