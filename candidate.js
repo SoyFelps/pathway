@@ -109,13 +109,13 @@
     const required = 'required'; // every detail the employer asks for is required (lists offer "Prefer not to say" where a person may not want to answer)
     const type = meta.type === 'file' ? 'file' : ['country', 'city', 'pronouns'].includes(meta.type) ? 'text' : meta.type;
     const placeholder = key === 'name' ? t('e.g. Alex Morgan') : key === 'email' ? t('you@example.com') : '';
-    // Searchable country / city lists and the pronouns list (see geo.js); without it they fall back to plain text.
-    if (G && (meta.type === 'country' || meta.type === 'city')) {
-      if (meta.type === 'idDocument') {
+    if (meta.type === 'idDocument') {
       const hints = { cpf: '000.000.000-00', ssn: '000-00-0000', passport: 'AB1234567' };
       const message = { cpf: t('Enter a valid CPF.'), ssn: t('Enter a valid Social Security number.'), passport: t('Enter a valid passport number.') }[key];
-      return `<div class="candidate-field"><label for="candidate-${C.esc(key)}">${C.esc(t(meta.label))}</label><input id="candidate-${C.esc(key)}" name="${C.esc(key)}" type="text" data-id-document="${C.esc(key)}" data-invalid-message="${C.esc(message)}" maxlength="20" autocomplete="off" inputmode="${key === 'passport' ? 'text' : 'numeric'}" placeholder="${C.esc(hints[key])}" required></div>`;
+      return `<div class="candidate-field"><label for="candidate-${C.esc(key)}">${C.esc(t(meta.label))}</label><input id="candidate-${C.esc(key)}" name="${C.esc(key)}" type="text" data-id-document="${C.esc(key)}" data-invalid-message="${C.esc(message)}" maxlength="14" autocomplete="off" inputmode="${key === 'passport' ? 'text' : 'numeric'}" placeholder="${C.esc(hints[key])}" required></div>`;
     }
+    // Searchable country / city lists and the pronouns list (see geo.js); without it they fall back to plain text.
+    if (G && (meta.type === 'country' || meta.type === 'city')) {
     return `<div class="candidate-field"><label for="candidate-${C.esc(key)}">${C.esc(t(meta.label))}</label><input id="candidate-${C.esc(key)}" name="${C.esc(key)}" type="text" data-geo="${meta.type}" maxlength="150" placeholder="${t('Type or select')}" required></div>`;
     }
     if (G && meta.type === 'phone') {
@@ -221,8 +221,17 @@
       Object.entries(state.info).forEach(([key, value]) => { const input = form.elements[key]; if (input && input.type !== 'file' && input.type !== 'checkbox' && key !== 'pronouns' && key !== 'phone') input.value = key === 'country' && G ? G.countryLabel(value, tr.language) : value; });
       if (G) { G.enhanceForm(form, tr); G.fillPronouns(form, state.info.pronouns); G.fillPhone(form, state.info.phone); }
       form.querySelectorAll('[data-id-document]').forEach(input => {
-        const check = () => input.setCustomValidity(!input.value.trim() || C.normalizeIdDocument(input.dataset.idDocument, input.value) ? '' : input.dataset.invalidMessage);
-        input.addEventListener('input', check); check();
+        // The field only takes the right shape: CPF 000.000.000-00, SSN 000-00-0000, passport 6 to 9 letters or digits.
+        const kind = input.dataset.idDocument;
+        const shape = value => {
+          if (kind === 'passport') return value.replace(/[^0-9A-Za-z]/g, '').toUpperCase().slice(0, 9);
+          const digits = value.replace(/[^0-9]/g, '').slice(0, kind === 'cpf' ? 11 : 9);
+          return kind === 'cpf' ? digits.replace(/^(\d{1,3})(\d{1,3})?(\d{1,3})?(\d{1,2})?$/, (m, a, b2, c2, d) => a + (b2 ? '.' + b2 : '') + (c2 ? '.' + c2 : '') + (d ? '-' + d : ''))
+            : digits.replace(/^(\d{1,3})(\d{1,2})?(\d{1,4})?$/, (m, a, b2, c2) => a + (b2 ? '-' + b2 : '') + (c2 ? '-' + c2 : ''));
+        };
+        const check = () => input.setCustomValidity(!input.value.trim() || C.normalizeIdDocument(kind, input.value) ? '' : input.dataset.invalidMessage);
+        input.addEventListener('input', () => { const shaped = shape(input.value); if (shaped !== input.value) input.value = shaped; check(); });
+        input.value = shape(input.value); check();
       });
       const resumeInput = form.elements.resume;
       if (state.resumeFile) resumeInput.required = false;
