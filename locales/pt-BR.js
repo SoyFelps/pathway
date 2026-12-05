@@ -1069,7 +1069,7 @@
   'Required': 'Obrigatório',
   'CPF (Brazil)': 'CPF (Brasil)',
   'Social Security number (USA)': 'Social Security Number (EUA)',
-  'Passport number': 'Número do passaporte',
+  'Passport': 'Passaporte',
   'Enter a valid CPF.': 'Digite um CPF válido.',
   'Enter a valid Social Security number.': 'Digite um número de Social Security válido.',
   'Enter a valid passport number.': 'Digite um número de passaporte válido.',

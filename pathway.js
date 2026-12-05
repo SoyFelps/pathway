@@ -12,7 +12,7 @@
     { key: 'pronouns', label: 'Pronouns', type: 'pronouns' },
     { key: 'cpf', label: 'CPF (Brazil)', type: 'idDocument' },
     { key: 'ssn', label: 'Social Security number (USA)', type: 'idDocument' },
-    { key: 'passport', label: 'Passport number', type: 'idDocument' },
+    { key: 'passport', label: 'Passport', type: 'idDocument' },
     // Not a field of the first page: it adds a second, voluntary page (gender identity, sexual orientation, race and ethnicity, disability).
     { key: 'diversity', label: 'Diversity questions', type: 'diversity', hint: 'A second, voluntary page' }
   ];
