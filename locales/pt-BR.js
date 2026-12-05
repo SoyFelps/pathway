@@ -1073,7 +1073,7 @@
   'Enter a valid CPF.': 'Digite um CPF válido.',
   'Enter a valid Social Security number.': 'Digite um número de Social Security válido.',
   'Enter a valid passport number.': 'Digite um número de passaporte válido.',
-  'Optional details': 'Dados adicionais',
+  'Additional details': 'Dados adicionais',
   'Completion title': 'Título de conclusão',
   'Fixed text. Every candidate sees the standard confirmation screen.': 'Texto fixo. Todo candidato vê a tela de confirmação padrão.',
   'This is the last step of the journey. Candidates who reach it are saved in New, unless an Auto-fail answer on the way sends them to Failed. You can create more than one ending.': 'Este é o último passo da jornada. Os candidatos que chegam aqui ficam em Novo, a menos que uma resposta com reprovação automática no caminho os mande para Reprovados. Você pode criar mais de um final.',
