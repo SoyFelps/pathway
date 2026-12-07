@@ -92,7 +92,7 @@ async function brandOf(companyId: string | null, workspaceId: string): Promise<B
 
 async function testContext(test: Row) {
   const [{ data: flow }, { data: applicant }] = await Promise.all([
-    admin!.from("application_flows").select("id,workspace_id,job_title,company_id,interview_language,culture_test_enabled").eq("id", test.flow_id).maybeSingle(),
+    admin!.from("application_flows").select("id,workspace_id,job_title,company_id,interview_language").eq("id", test.flow_id).maybeSingle(),
     admin!.from("applicants").select("candidate_name").eq("flow_id", test.flow_id).ilike("candidate_email", test.candidate_email.replace(/[\\%_]/g, "\\$&")).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const brand = await brandOf(test.company_id || flow?.company_id || null, test.workspace_id);
@@ -176,7 +176,6 @@ async function sendPending(test: Row): Promise<"sent" | "blocked" | "retry"> {
   let reason: string | null = null;
   let culture: Row | null = null;
   if (!(await planActive(test.workspace_id))) reason = "no_plan";
-  else if (ctx.flow.culture_test_enabled === false) reason = "disabled";
   else if (!companyId) reason = "no_company";
   else {
     const { data } = await admin!.from("culture_profiles").select("scores,statement_set").eq("company_id", companyId).maybeSingle();

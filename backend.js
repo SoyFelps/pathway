@@ -433,11 +433,6 @@
     return payload.profile ? mapCultureProfile(payload.profile) : null;
   }
   // The switch of a job (people who can edit jobs). Live: never an unpublished change.
-  async function setFlowCultureTest(flowCloudId, enabled) {
-    await requireSession();
-    const { error } = await client.rpc('set_flow_culture_test', { p_flow_id: flowCloudId, p_enabled: Boolean(enabled) });
-    if (error) throw translatedError(error);
-  }
   async function listCultureTestNotices(workspaceId) {
     await requireSession();
     const { data, error } = await client.rpc('get_culture_test_notices', { p_workspace_id: workspaceId });
@@ -1110,9 +1105,9 @@
 
   async function listFlows(workspaceId) {
     await requireSession();
-    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,culture_test_enabled,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
+    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, cultureTestEnabled: row.culture_test_enabled !== false, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
+    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
   }
 
   function saveFlow(flow, workspace) {
@@ -1570,7 +1565,6 @@
     resendCultureRater,
     cancelCultureRater,
     answerCompanyCulture,
-    setFlowCultureTest,
     listCultureTestNotices,
     markCultureTestNoticeSeen,
     markCandidateInterviewNoticeSeen,

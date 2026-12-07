@@ -115,8 +115,9 @@ test('the database: new tables follow the explicit-grants rule and the browser n
   assert.ok(migration.includes("if new.status = 'team_fit' then"), 'entering the Culture Fit column creates the test');
   assert.ok(migration.includes("t.state in ('pending', 'blocked', 'invited')"), 'leaving the column cancels it only before the candidate started');
   assert.ok(migration.includes("cron.schedule('culture-test-tick', '10 seconds'"));
-  assert.ok(migration.includes("- 'culture_test_enabled'"), 'the job switch is never an unpublished change');
-  assert.ok(migration.includes("public.workspace_user_has_permission(v_workspace, 'flows')"), 'the switch needs the Jobs permission');
+  const noSwitch = read('supabase/migrations/20261207120000_culture_fit_no_switch.sql');
+  assert.ok(noSwitch.includes('drop column if exists culture_test_enabled') && noSwitch.includes('drop function if exists public.set_flow_culture_test'), 'no job switch: the test is always on');
+  assert.ok(!noSwitch.slice(noSwitch.indexOf('create or replace function public.set_flow_updated_at')).includes("'culture_test_enabled'"), 'updated_at trigger no longer reads the dropped column');
 });
 
 test('the function: public actions by link, team actions signed in with permission checks, the plan and the overwrite of a culture', () => {
@@ -155,5 +156,5 @@ test('the public page and the app: same funnel component, the panel tab, the bel
   assert.ok(read('culture.js').includes('window.NellioCultureFunnel.mount('));
   assert.ok(builder.includes('window.NellioCultureFunnel.mount('), 'the app uses the same funnel to answer a company culture');
   assert.ok(builder.includes("{ key: 'team_fit', label: 'Culture Fit', color: 'stage-team-fit' }"), 'the column is now called Culture Fit (key unchanged)');
-  for (const piece of ['data-right-tab="culture"', 'mountCulturePanel(', 'listCultureTestNotices(', 'markCultureTestNoticeSeen(', 'setFlowCultureTest(', 'showCompanyCulture(', 'listCultureTestEvents(']) assert.ok(builder.includes(piece), piece);
+  for (const piece of ['data-right-tab="culture"', 'mountCulturePanel(', 'listCultureTestNotices(', 'markCultureTestNoticeSeen(', 'showCompanyCulture(', 'listCultureTestEvents(']) assert.ok(builder.includes(piece), piece);
 });
