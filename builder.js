@@ -78,7 +78,7 @@
     { key: 'failed', label: 'Failed', color: 'stage-failed', locked: true },
     { key: 'new', label: 'New', color: 'stage-new', locked: true },
     { key: 'screening', label: 'Screening', color: 'stage-screening', defaultOn: true },
-    { key: 'team_fit', label: 'Team Fit', color: 'stage-team-fit' },
+    { key: 'team_fit', label: 'Culture Fit', color: 'stage-team-fit' },
     { key: 'skill_fit', label: 'Skill Fit', color: 'stage-skill-fit' },
     { key: 'ai_interview', label: 'AI Interview', color: 'stage-ai-interview', defaultOn: true },
     { key: 'interview', label: 'Interview', color: 'stage-interview', defaultOn: true },
@@ -250,7 +250,7 @@
   const NOTIF_REFRESH_MS = 60000;
   const BELL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
   async function refreshNotifications(force = false) {
-    if (!workspace || !hasPermission('applicants')) { notifications = []; mentionNotifs = []; aiNotifs = []; interviewNotifs = []; paintNotifications(); return; }
+    if (!workspace || !hasPermission('applicants')) { notifications = []; mentionNotifs = []; aiNotifs = []; interviewNotifs = []; cultureNotifs = []; paintNotifications(); return; }
     if (!force && Date.now() - notifLoadedAt < 15000) return;
     try {
       notifications = await window.PathwayBackend.listFlowNotifications(workspace.id);
@@ -259,11 +259,12 @@
     try { mentionNotifs = await window.PathwayBackend.listCommentMentions(workspace.id); } catch (error) { /* keep what we had */ }
     try { aiNotifs = await window.PathwayBackend.listAiInterviewNotices(workspace.id); } catch (error) { /* keep what we had */ }
     try { interviewNotifs = await window.PathwayBackend.listCandidateInterviewNotices(workspace.id); } catch (error) { /* keep what we had */ }
+    try { cultureNotifs = await window.PathwayBackend.listCultureTestNotices(workspace.id); } catch (error) { /* keep what we had */ }
     if (interviewNotifs.some(item => item.state === 'reschedule_requested')) await loadInterviewProposals();
     // The notifications page, when open, follows the bell: it is redrawn only if something changed.
     if (root.querySelector('.notifications-page')) void refreshNotificationPage();
     // On the board, the interview tags (sent, completed, badge) follow what happened since the board was loaded.
-    if (root.querySelector('.applicants-page') && !modalRoot.innerHTML) { void refreshAiInterviewTags(); void refreshInterviewTags(); void refreshResumeMatches(); }
+    if (root.querySelector('.applicants-page') && !modalRoot.innerHTML) { void refreshAiInterviewTags(); void refreshInterviewTags(); void refreshResumeMatches(); void refreshCultureTests(); }
     // Already looking at that job's board: show the new candidates there instead of lighting the bell.
     const onBoard = root.querySelector('.applicants-page') && !modalRoot.innerHTML;
     const showingThatJob = applicantFilter && notifications.some(item => item.flowId === applicantFilter);
@@ -274,24 +275,34 @@
   function paintNotifications() {
     const host = root.querySelector('#notif'); if (!host) return;
     const badge = host.querySelector('.notif-badge'), menu = host.querySelector('.notif-menu'), button = host.querySelector('#notif-bell');
-    const total = notifications.length + mentionNotifs.length + aiNotifs.length + interviewNotifs.length;
+    const total = notifications.length + mentionNotifs.length + aiNotifs.length + interviewNotifs.length + cultureNotifs.length;
     badge.textContent = total > 9 ? '9+' : String(total);
     badge.hidden = !total;
     button.setAttribute('aria-label', total ? t('Notifications, {count} unread', { count: total }) : t('Notifications'));
     const mentionItems = mentionNotifs.map(item => '<button type="button" class="notif-item" data-notif-mention-flow="' + esc(item.flowId) + '" data-notif-mention-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifMentionText(item.authorName) + '</span><span class="notif-sub">' + esc(item.candidateName) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '') + '</span></button>').join('');
     const aiItems = aiNotifs.map(item => '<button type="button" class="notif-item" data-notif-ai="' + esc(item.id) + '" data-notif-ai-flow="' + esc(item.flowId) + '" data-notif-ai-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifAiText(item.candidateName) + '</span><span class="notif-sub">' + notifImpressionText(item.impression) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '') + '</span></button>').join('');
     const interviewItems = interviewNotifs.map(item => '<button type="button" class="notif-item" data-notif-iv="' + esc(item.id) + '" data-notif-iv-flow="' + esc(item.flowId) + '" data-notif-iv-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifInterviewText(item.state, item.candidateName) + '</span><span class="notif-sub">' + interviewNoticeSub(item.id, item.jobTitle) + '</span></button>').join('');
+    const cultureItems = cultureNotifs.map(item => '<button type="button" class="notif-item" data-notif-culture="' + esc(item.id) + '" data-notif-culture-flow="' + esc(item.flowId) + '" data-notif-culture-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifCultureText(item.candidateName) + '</span><span class="notif-sub">' + esc(CULTURE_LEVEL()[item.fitLevel] ? CULTURE_LEVEL()[item.fitLevel][0] : t('Culture fit')) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '') + '</span></button>').join('');
     menu.innerHTML = (total
-      ? interviewItems + aiItems + mentionItems + notifications.map(item => '<button type="button" class="notif-item" data-notif-flow="' + esc(item.flowId) + '"><span class="notif-text">' + notifJobText(item.jobTitle) + '</span><span class="notif-sub">' + tn('{count} new candidate', '{count} new candidates', item.newCount) + (item.companyName ? ' · ' + esc(item.companyName) : '') + '</span></button>').join('')
+      ? interviewItems + cultureItems + aiItems + mentionItems + notifications.map(item => '<button type="button" class="notif-item" data-notif-flow="' + esc(item.flowId) + '"><span class="notif-text">' + notifJobText(item.jobTitle) + '</span><span class="notif-sub">' + tn('{count} new candidate', '{count} new candidates', item.newCount) + (item.companyName ? ' · ' + esc(item.companyName) : '') + '</span></button>').join('')
       : `<div class="notif-empty">${t('You are all caught up.')}</div>`) + `<div class="notif-footer"><button type="button" class="notif-see-all" data-notif-all>${t('See all')}</button></div>`;
   }
   // Notification texts, shared by the bell and the notifications page (names are escaped before going into the sentence).
   const notifMentionText = author => t('{name} mentioned you in a comment', { name: '<strong>' + esc(author || t('A teammate')) + '</strong>' });
+  const notifCultureText = candidate => t('{name} completed the culture fit test', { name: '<strong>' + esc(candidate) + '</strong>' });
   const notifAiText = candidate => t('{name} finished the AI interview', { name: '<strong>' + esc(candidate) + '</strong>' });
   const notifJobText = title => t('There are new applications for {job}', { job: '<strong>' + esc(title || t('Untitled role')) + '</strong>' });
   const notifImpressionText = impression => !impression ? t('Evaluation pending') : impression === 'positive' ? t('Positive impression') : impression === 'mixed' ? t('Mixed impression') : t('Negative impression');
   // Opens what a notification is about (the bell and the notifications page share this): a finished AI interview, a mention, or a job's new candidates.
   function openNotificationTarget(target) {
+    const cultureNotice = target.closest('[data-notif-culture]');
+    if (cultureNotice) {
+      const noticeId = cultureNotice.dataset.notifCulture;
+      cultureNotifs = cultureNotifs.filter(item => item.id !== noticeId); paintNotifications();
+      window.PathwayBackend.markCultureTestNoticeSeen(noticeId).catch(() => {});
+      pendingCandidateOpen = { flowId: cultureNotice.dataset.notifCultureFlow, email: String(cultureNotice.dataset.notifCultureEmail || '').trim().toLowerCase() };
+      pendingOpenCultureTab = true; applicantFilter = pendingCandidateOpen.flowId; applicantSearch = ''; void renderApplicants(); return true;
+    }
     const interviewNotice = target.closest('[data-notif-iv]');
     if (interviewNotice) {
       const noticeId = interviewNotice.dataset.notifIv;
@@ -465,7 +476,7 @@
       notifTimer = setInterval(() => { if (document.visibilityState === 'visible') void refreshNotifications(true); }, NOTIF_REFRESH_MS);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshNotifications(); });
     }
-    notifications = []; aiNotifs = []; interviewNotifs = []; notifLoadedAt = 0; mountNotificationBell();
+    notifications = []; aiNotifs = []; interviewNotifs = []; cultureNotifs = []; notifLoadedAt = 0; mountNotificationBell();
   }
   // ---- Human interviews (the Interview column): tag on the card, schedule window, tab in the candidate panel, bell notices -----------
   // Plan: plano-entrevistas.md. The browser only READS the interviews (database policy); every change goes through the checked
@@ -1231,6 +1242,133 @@
     });
     render(resumeMatchFor(applicant.id));
     void refreshPeople().then(() => { if (!busy) void load(); });
+  }
+  // ---- Culture fit (plano-fit-cultural.md): one test per candidate and job, sent when the card enters the Culture Fit column (team_fit).
+  // The team sees a level (high / medium / low, never a number), the dimensions of both sides, the points in common and the points to talk about.
+  let cultureMap = new Map();
+  let cultureNotifs = [];
+  let pendingOpenCultureTab = false;
+  const cultureKey = (flowId, email) => flowId + '|' + String(email || '').trim().toLowerCase();
+  // The newest test of each candidate is the one shown (an older expired or cancelled one is history).
+  function setCultureTests(rows) {
+    const next = new Map();
+    for (const row of rows) { const key = cultureKey(row.flowId, row.email); const known = next.get(key); if (!known || String(row.createdAt || '') >= String(known.createdAt || '')) next.set(key, row); }
+    cultureMap = next;
+  }
+  // The board follows the tests (sent, done) once a minute, with the bell; it is redrawn only when something changed.
+  const cultureSignature = () => [...cultureMap.values()].map(row => row.id + row.state + (row.fitLevel || '') + (row.blockedReason || '')).join('|');
+  async function refreshCultureTests() {
+    if (!workspace || !hasPermission('applicants')) return;
+    try {
+      const before = cultureSignature();
+      setCultureTests(await window.PathwayBackend.listCultureTests(workspace.id, applicantFilter));
+      if (cultureSignature() !== before && root.querySelector('.applicants-page') && !modalRoot.innerHTML) renderApplicantBoard();
+    } catch (error) { /* keep what the board shows */ }
+  }
+  const cultureFor = (flowId, email) => cultureMap.get(cultureKey(flowId, email)) || null;
+  const CULTURE_LEVEL = () => ({ high: [t('High culture fit'), 3], medium: [t('Medium culture fit'), 2], low: [t('Low culture fit'), 1] });
+  // [label, filled bars, tone] of a test, or null when nothing should be shown (same chip as the resume analysis).
+  function cultureLook(test) {
+    if (!test) return null;
+    if (test.state === 'completed' && CULTURE_LEVEL()[test.fitLevel]) { const [label, bars] = CULTURE_LEVEL()[test.fitLevel]; return [label, bars, test.fitLevel]; }
+    if (test.state === 'invited' || test.state === 'started') return [t('Culture test sent'), 0, 'wait'];
+    if (test.state === 'blocked') return [t('Culture test not sent'), 0, 'none'];
+    return null;
+  }
+  function cultureChip(test, onCard) {
+    const look = cultureLook(test);
+    if (!look) return '';
+    return '<span class="match-chip culture-chip is-' + look[2] + (onCard ? ' is-card' : '') + '" title="' + esc(t('Culture fit') + ': ' + look[0]) + '">' + matchBarsSvg(look[1]) + '<span>' + esc(look[0]) + '</span></span>';
+  }
+  const CULTURE_BLOCKED_TEXT = () => ({
+    no_plan: t('Culture fit needs a paid plan.'),
+    no_company: t('This job has no company, so there is no culture to compare with. Choose a company in the job details, then click Try again.'),
+    no_culture: t('The company of this job has no culture described yet. Describe it on the Companies page: the test goes out by itself as soon as it is saved.'),
+    disabled: t('The culture fit test is turned off for this job. Turn it on in the job details, then click Try again.')
+  });
+  const CULTURE_EVENT_LABEL = () => ({
+    sent: t('Culture fit test sent'), resent: t('Culture fit test sent again'), reminder: t('Culture fit reminder sent'), started: t('Culture fit test started'),
+    completed: t('Culture fit test completed'), expired: t('Culture fit link expired'), cancelled: t('Culture fit test cancelled'), blocked: t('Culture fit test could not be sent')
+  });
+  // What one side's points mean, in words (company and candidate use the same scale: -3 to 3).
+  function culturePointLabel(points) {
+    return points >= 3 ? t('Most important') : points === 2 ? t('Very important') : points === 1 ? t('Important') : points === 0 ? t('Neutral') : points === -2 ? t('Less important') : t('Least important');
+  }
+  function cultureDimensionsHtml(dimensions) {
+    const company = (dimensions && dimensions.company) || {}, candidate = (dimensions && dimensions.candidate) || {};
+    const width = value => Math.max(4, Math.round(((Number(value) || 0) + 3) / 6 * 100));
+    return '<div class="culture-legend"><span class="culture-key is-company"></span>' + t('Company') + '<span class="culture-key is-candidate"></span>' + t('Candidate') + '</div><ul class="culture-dims">'
+      + window.NellioCulture.DIMENSIONS.map(item => '<li><span class="culture-dim-name">' + esc(t(item.label)) + '</span><span class="culture-bar is-company"><span style="width:' + width(company[item.key]) + '%"></span></span><span class="culture-bar is-candidate"><span style="width:' + width(candidate[item.key]) + '%"></span></span></li>').join('')
+      + '</ul>';
+  }
+  const cultureText = id => { const item = window.NellioCulture.statement(id); return item ? t(item.text) : id; };
+  function cultureResultHtml(test) {
+    const result = test.result || {};
+    const common = Array.isArray(result.common) ? result.common : [];
+    const talk = Array.isArray(result.talk) ? result.talk : [];
+    const list = ids => '<ul class="culture-list">' + ids.map(id => '<li>' + esc(cultureText(id)) + '</li>').join('') + '</ul>';
+    return '<div class="match-head-chip">' + cultureChip(test, false) + '</div>'
+      + '<h4 class="match-section-title">' + t('How each side sees the work') + '</h4>' + cultureDimensionsHtml(result.dimensions)
+      + (common.length ? '<h4 class="match-section-title">' + t('Where they agree') + '</h4>' + list(common) : '')
+      + (talk.length ? '<h4 class="match-section-title">' + t('Worth talking about') + '</h4><ul class="match-criteria">' + talk.map(item => '<li class="match-criterion"><div><strong>' + esc(cultureText(item.id)) + '</strong><span class="culture-sides">' + esc(t('Company: {company} · Candidate: {candidate}', { company: culturePointLabel(item.company), candidate: culturePointLabel(item.candidate) })) + '</span><span class="culture-ask">' + esc(t('Ask for an example of a time when this was present, or missing, at work, and how they felt about it.')) + '</span></div></li>').join('') + '</ul>' : '')
+      + (Array.isArray(result.candidateTop) && result.candidateTop.length ? '<h4 class="match-section-title">' + t('What matters most to the candidate') + '</h4>' + list(result.candidateTop) : '')
+      + (Array.isArray(result.candidateLeast) && result.candidateLeast.length ? '<h4 class="match-section-title">' + t('What matters least to the candidate') + '</h4>' + list(result.candidateLeast) : '')
+      + '<p class="match-disclaimer">' + t('Compares what the candidate values with how the company described itself. Use it to guide a conversation, never as the only reason for a decision.') + '</p>';
+  }
+  // The "Culture fit" tab of the candidate panel.
+  function mountCulturePanel(host, flowId, email) {
+    if (!host) return;
+    let busy = false, confirming = false;
+    const dateOf = value => value ? window.PathwayI18n.formatDate(value, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const render = (errorText = '') => {
+      if (!host.isConnected) return;
+      const test = cultureFor(flowId, email);
+      const look = cultureLook(test);
+      const title = !test ? t('No culture fit test') : test.state === 'pending' ? t('Sending…') : test.state === 'expired' ? t('Link expired') : test.state === 'cancelled' ? t('Test cancelled') : test.state === 'started' ? t('Started, not finished') : look ? look[0] : '';
+      const head = '<header class="applicant-ai-head"><div><span class="eyebrow">' + t('Culture fit') + '</span><h3>' + esc(title) + '</h3></div><button type="button" class="btn btn-sm applicant-ai-close" data-culture-close>' + t('Close') + '</button></header>';
+      let body = '';
+      const canAct = hasPermission('applicants') && !workspaceIsFree();
+      const buttons = [];
+      if (test && test.state === 'completed') body = cultureResultHtml(test) + '<p class="match-when">' + esc(t('Completed on {date}', { date: dateOf(test.completedAt) })) + '</p>';
+      else if (test && test.state === 'pending') body = '<p class="muted">' + t('The test is being sent to the candidate.') + '</p>';
+      else if (test && test.state === 'blocked') { body = '<div class="ai-note is-warn">' + esc(CULTURE_BLOCKED_TEXT()[test.blockedReason] || t('The test could not be sent.')) + '</div>'; if (canAct) buttons.push(['resend', t('Try again'), true]); }
+      else if (test && (test.state === 'invited' || test.state === 'started')) {
+        body = '<p class="muted">' + esc(t('Sent on {date}. The link works until {until}.', { date: dateOf(test.invitedAt), until: dateOf(test.expiresAt) })) + '</p>'
+          + (test.startedAt ? '<p class="muted">' + esc(t('The candidate started on {date}.', { date: dateOf(test.startedAt) })) + '</p>' : '')
+          + (test.reminderAt ? '<p class="muted">' + esc(t('Reminder sent on {date}.', { date: dateOf(test.reminderAt) })) + '</p>' : '');
+        if (canAct) { buttons.push(['resend', t('Re-send e-mail'), false]); if (test.state === 'invited') buttons.push(['cancel', t('Cancel test'), false]); }
+      } else if (test && (test.state === 'expired' || test.state === 'cancelled')) {
+        body = '<p class="muted">' + esc(test.state === 'expired' ? t('The link expired on {date} without an answer.', { date: dateOf(test.expiresAt) }) : t('The test was cancelled.')) + '</p>';
+        if (canAct) buttons.push(['resend', t('Send a new test'), true]);
+      } else body = '<p class="muted">' + t('This candidate has no culture fit test.') + '</p>';
+      const actions = !buttons.length || busy ? '' : confirming
+        ? '<div class="ai-actions"><span class="ai-confirm">' + t('Cancel this test? The link stops working.') + ' <button type="button" class="btn btn-sm btn-danger" data-culture-action="cancel-yes">' + t('Yes, cancel') + '</button><button type="button" class="btn btn-sm" data-culture-action="cancel-no">' + t('Back') + '</button></span></div>'
+        : '<div class="ai-actions">' + buttons.map(([action, label, primary]) => '<button type="button" class="btn btn-sm' + (primary ? ' btn-primary' : '') + '" data-culture-action="' + action + '">' + esc(label) + '</button>').join('') + '</div>';
+      host.innerHTML = head + '<div class="applicant-ai-body">' + (errorText ? '<div class="ai-note is-warn" role="alert">' + esc(errorText) + '</div>' : '') + body + (busy ? '<p class="muted">' + t('Working…') + '</p>' : '') + actions + '</div>';
+    };
+    const store = test => { if (test) cultureMap.set(cultureKey(test.flowId, test.email), test); };
+    host.addEventListener('click', async event => {
+      if (event.target.closest('[data-culture-close]')) { host.closest('.applicant-review-layout')?.classList.remove('is-previewing'); return; }
+      const action = event.target.closest('[data-culture-action]')?.dataset.cultureAction;
+      if (!action || busy) return;
+      if (action === 'cancel') { confirming = true; render(); return; }
+      if (action === 'cancel-no') { confirming = false; render(); return; }
+      const test = cultureFor(flowId, email);
+      if (!test) return;
+      confirming = false; busy = true; render();
+      try {
+        store(action === 'cancel-yes' ? await window.PathwayBackend.cancelCultureTest(test.id) : await window.PathwayBackend.resendCultureTest(test.id));
+        busy = false; render();
+        if (action === 'resend' && (cultureFor(flowId, email) || {}).state === 'invited') showToast(t('The culture fit test was sent.'));
+      } catch (error) { busy = false; render(error.message || t('Please try again.')); }
+    });
+    render();
+    // Read again on open: the board may be a minute old.
+    window.PathwayBackend.listCultureTests(workspace.id, flowId).then(rows => {
+      const wanted = String(email || '').trim().toLowerCase();
+      rows.filter(row => row.email === wanted).forEach(store);
+      if (!busy) render();
+    }).catch(() => {});
   }
   // rows arrive newest first: the first one of a candidate is the interview in play, older cancelled ones are history
   function setAiInterviews(rows) {
@@ -2004,8 +2142,100 @@
     root.querySelector('[data-route="settings"]')?.addEventListener('click', renderSettings);
   }
 
+  // ---- The culture of each company (plano-fit-cultural.md, section 4.1): one person describes it, in the app or through an e-mailed link
+  // (no account needed). A newer answer replaces the older one; tests already sent keep the culture they were sent with.
+  let cultureProfiles = new Map();
+  let cultureRaters = new Map();
+  async function loadCompanyCultures() {
+    if (!workspace) return;
+    const [profiles, raters] = await Promise.all([
+      window.PathwayBackend.listCultureProfiles(workspace.id).catch(() => null),
+      window.PathwayBackend.listCultureRaters(workspace.id).catch(() => null)
+    ]);
+    if (profiles) cultureProfiles = new Map(profiles.map(item => [item.companyId, item]));
+    if (raters) cultureRaters = new Map(raters.map(item => [item.companyId, item]));
+  }
+  function companyCultureLine(company) {
+    const profile = cultureProfiles.get(company.id), rater = cultureRaters.get(company.id);
+    const date = value => window.PathwayI18n.formatDate(value, { dateStyle: 'medium' });
+    if (rater) return '<span class="company-culture-dot is-wait"></span>' + esc(t('Culture: waiting for {name}', { name: rater.name }));
+    if (profile) return '<span class="company-culture-dot is-done"></span>' + esc(t('Culture described on {date}', { date: date(profile.answeredAt) }));
+    return '<span class="company-culture-dot"></span>' + esc(t('Culture not described yet'));
+  }
+  function paintCompanyCultureLines() {
+    root.querySelectorAll('[data-company-culture]').forEach(node => {
+      const company = companies.find(item => item.id === node.dataset.companyCulture);
+      if (company) node.innerHTML = companyCultureLine(company);
+    });
+  }
+  function companyCultureSummaryHtml(profile) {
+    const C = window.NellioCulture;
+    const scores = profile.scores || {};
+    const top = C.STATEMENTS.filter(item => scores[item.id] === 3).map(item => item.id);
+    const least = C.STATEMENTS.filter(item => scores[item.id] === -3).map(item => item.id);
+    const width = value => Math.max(4, Math.round(((Number(value) || 0) + 3) / 6 * 100));
+    const who = [profile.answeredByName, profile.answeredByRole].filter(Boolean).join(' · ');
+    return '<p class="muted">' + esc(t('Described on {date}', { date: window.PathwayI18n.formatDate(profile.answeredAt, { dateStyle: 'medium', timeStyle: 'short' }) })) + (who ? ' · ' + esc(t('By {name}', { name: who })) : '') + '</p>'
+      + '<ul class="culture-dims is-single">' + C.DIMENSIONS.map(item => '<li><span class="culture-dim-name">' + esc(t(item.label)) + '</span><span class="culture-bar is-company"><span style="width:' + width((profile.dimensions || {})[item.key]) + '%"></span></span></li>').join('') + '</ul>'
+      + (top.length ? '<h4 class="match-section-title">' + t('Describes it best') + '</h4><ul class="culture-list">' + top.map(id => '<li>' + esc(cultureText(id)) + '</li>').join('') + '</ul>' : '')
+      + (least.length ? '<h4 class="match-section-title">' + t('Describes it least') + '</h4><ul class="culture-list">' + least.map(id => '<li>' + esc(cultureText(id)) + '</li>').join('') + '</ul>' : '');
+  }
+  function showCompanyCulture(company, notice = '') {
+    const profile = cultureProfiles.get(company.id), rater = cultureRaters.get(company.id);
+    const paid = !workspaceIsFree();
+    const date = value => window.PathwayI18n.formatDate(value, { dateStyle: 'medium' });
+    const body = (profile ? companyCultureSummaryHtml(profile) : '<p class="muted">' + t('No culture described yet. Candidates moved to the Culture Fit column of this company\'s jobs get the test only after it is described.') + '</p>')
+      + (rater ? '<div class="ai-note">' + esc(t('Waiting for {name} ({email}) to answer. Invited on {date}; the link works until {until}.', { name: rater.name, email: rater.email, date: date(rater.invitedAt), until: date(rater.expiresAt) })) + '<div class="ai-actions"><button type="button" class="btn btn-sm" data-culture-rater="resend">' + t('Re-send e-mail') + '</button><button type="button" class="btn btn-sm" data-culture-rater="cancel">' + t('Cancel invitation') + '</button></div></div>' : '')
+      + (profile ? '<p class="field-help culture-replace-note">' + t('A new answer replaces the current culture. Tests already sent keep the culture they were sent with.') + '</p>' : '')
+      + (paid ? '' : '<div class="ai-note is-warn">' + t('Culture fit needs a paid plan.') + '</div>');
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${esc(company.name)}</div><h2>${t('Company culture')}</h2><p>${t('How the company works today. Candidates in the Culture Fit column are compared with it.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="company-culture-body">${notice ? `<div class="ai-note" role="status">${esc(notice)}</div>` : ''}<div class="company-culture-error auth-error" id="culture-error" role="alert"></div>${body}</div><div class="modal-actions"><button class="btn" type="button" data-close>${t('Close')}</button><button class="btn" type="button" id="culture-invite"${paid ? '' : ' disabled'}>${t('Invite someone by e-mail')}</button><button class="btn btn-primary" type="button" id="culture-answer"${paid ? '' : ' disabled'}>${profile ? t('Answer again') : t('Answer now')}</button></div>`);
+    const errorBox = modalRoot.querySelector('#culture-error');
+    const fail = error => { errorBox.textContent = error.message || t('Please try again.'); errorBox.classList.add('show'); };
+    modalRoot.querySelector('#culture-answer')?.addEventListener('click', () => showCompanyCultureAnswer(company));
+    modalRoot.querySelector('#culture-invite')?.addEventListener('click', () => showCompanyCultureInvite(company));
+    modalRoot.querySelectorAll('[data-culture-rater]').forEach(button => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        if (button.dataset.cultureRater === 'resend') { await window.PathwayBackend.resendCultureRater(rater.id); showToast(t('The invitation was sent again.')); button.disabled = false; return; }
+        await window.PathwayBackend.cancelCultureRater(rater.id);
+        cultureRaters.delete(company.id); paintCompanyCultureLines(); showCompanyCulture(company);
+      } catch (error) { button.disabled = false; fail(error); }
+    }));
+  }
+  function showCompanyCultureInvite(company) {
+    const replacing = cultureRaters.get(company.id);
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${esc(company.name)}</div><h2>${t('Invite someone to describe the culture')}</h2><p>${t('They get an e-mail with a link (no account needed). It works for 14 days.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><form id="culture-invite-form" class="company-form" novalidate><div class="field-group"><label for="culture-invite-name">${t('Name')}</label><input class="text-input" id="culture-invite-name" name="name" maxlength="120" required></div><div class="field-group"><label for="culture-invite-email">${t('Email address')}</label><input class="text-input" id="culture-invite-email" name="email" type="email" maxlength="254" required></div><div class="field-group"><label for="culture-invite-message">${t('Message (optional)')}</label><textarea class="text-area" id="culture-invite-message" name="message" rows="3" maxlength="1000"></textarea></div>${replacing ? `<p class="field-help">${esc(t('The invitation sent to {name} stops working.', { name: replacing.name }))}</p>` : ''}${cultureProfiles.get(company.id) ? `<p class="field-help">${t('Their answer will replace the current culture.')}</p>` : ''}<div class="company-form-error auth-error" id="culture-error" role="alert"></div><div class="modal-actions"><button class="btn" type="button" id="culture-back">${t('Back')}</button><button class="btn btn-primary" type="submit" id="culture-invite-submit">${t('Send invitation')}</button></div></form>`);
+    modalRoot.querySelector('#culture-back').addEventListener('click', () => showCompanyCulture(company));
+    modalRoot.querySelector('#culture-invite-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget, button = form.querySelector('#culture-invite-submit'), errorBox = form.querySelector('#culture-error');
+      button.disabled = true; errorBox.classList.remove('show');
+      try {
+        const result = await window.PathwayBackend.inviteCultureRater(company.id, { name: form.elements.name.value, email: form.elements.email.value, message: form.elements.message.value });
+        cultureRaters.set(company.id, result.rater); paintCompanyCultureLines();
+        showCompanyCulture(company, result.warning || t('Invitation sent to {email}.', { email: result.rater.email }));
+      } catch (error) { button.disabled = false; errorBox.textContent = error.message || t('Please try again.'); errorBox.classList.add('show'); }
+    });
+  }
+  function showCompanyCultureAnswer(company) {
+    let role = '';
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${esc(company.name)}</div><h2>${t('Describe the culture of {company}', { company: esc(company.name) })}</h2><p>${t('You will sort 36 short statements in five quick steps. It takes about 5 minutes.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="company-culture-body" id="culture-answer-box"><div class="field-group"><label for="culture-role">${t('Your role at {company} (optional)', { company: esc(company.name) })}</label><input class="text-input" id="culture-role" maxlength="120"></div>${cultureProfiles.get(company.id) ? `<p class="field-help">${t('A new answer replaces the current culture. Tests already sent keep the culture they were sent with.')}</p>` : ''}<div class="modal-actions"><button class="btn" type="button" id="culture-back">${t('Back')}</button><button class="btn btn-primary" type="button" id="culture-start">${t('Start')}</button></div></div>`);
+    modalRoot.querySelector('#culture-back').addEventListener('click', () => showCompanyCulture(company));
+    modalRoot.querySelector('#culture-start').addEventListener('click', () => {
+      role = modalRoot.querySelector('#culture-role').value.trim();
+      window.NellioCultureFunnel.mount(modalRoot.querySelector('#culture-answer-box'), {
+        t, mode: 'company', companyName: company.name,
+        onSubmit: async answers => {
+          const profile = await window.PathwayBackend.answerCompanyCulture(company.id, answers, role);
+          if (profile) cultureProfiles.set(company.id, profile);
+          paintCompanyCultureLines();
+          showCompanyCulture(company, t('The culture of {company} was saved.', { company: company.name }));
+        }
+      });
+    });
+  }
   function companyCardHtml(company) {
-    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
+    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-culture-line" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm" data-culture-company="${esc(company.id)}">${t('Culture')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
   }
 
   function renderMyCompanies() {
@@ -2027,6 +2257,11 @@
       const company = companies.find(item => item.id === button.dataset.deleteCompany);
       if (company) showDeleteCompany(company);
     }));
+    root.querySelectorAll('[data-culture-company]').forEach(button => button.addEventListener('click', () => {
+      const company = companies.find(item => item.id === button.dataset.cultureCompany);
+      if (company) showCompanyCulture(company);
+    }));
+    void loadCompanyCultures().then(paintCompanyCultureLines);
   }
 
   // Primary colour of a company (optional): painted on the AI interview page and its invitation e-mail. Empty = Witcher's default.
@@ -2772,15 +3007,17 @@
         if (!root.querySelector('.applicants-page')) return;
         jobCombobox.sync();
       }
-      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches] = await Promise.all([
+      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture] = await Promise.all([
         window.PathwayBackend.listApplicants(workspace.id, applicantFilter),
         window.PathwayBackend.getBoardConfig(workspace.id).catch(() => null),
         window.PathwayBackend.listAiInterviews(workspace.id, applicantFilter).catch(() => null),
         window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null)
+        window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null),
+        window.PathwayBackend.listCultureTests(workspace.id, applicantFilter).catch(() => null)
       ]);
       applicants = loadedApplicants;
       if (loadedMatches) setResumeMatches(loadedMatches);
+      if (loadedCulture) setCultureTests(loadedCulture);
       if (loadedBoardConfig) boardConfig = loadedBoardConfig;
       if (loadedInterviews) setAiInterviews(loadedInterviews);
       if (loadedHumanInterviews) setInterviews(loadedHumanInterviews);
@@ -5143,7 +5380,7 @@
         // A candidate who applied more than once shows a small count in the corner of the card (the full wording is its tooltip).
         const repeat = group.count > 1 ? `<span class="repeat-badge" role="img" aria-label="${t('Applied {count} times', { count: group.count })}" title="${t('This candidate applied {count} times', { count: group.count })}">${group.count}x</span>` : '';
         const picked = selectMode && selectedCandidates.has(group.key);
-        return `<article class="applicant-card${group.count > 1 ? ' has-repeat' : ''}${selectMode ? ' is-selectable' : ''}${picked ? ' is-selected' : ''}" data-applicant="${esc(applicant.id)}" data-ckey="${esc(group.key)}" draggable="${workspaceIsFree() || selectMode ? 'false' : 'true'}" tabindex="0" role="${selectMode ? 'checkbox' : 'button'}"${selectMode ? ` aria-checked="${picked}"` : ''} aria-label="${selectMode ? t('Select {name}', { name: esc(applicant.candidate_name) }) : t('Review {name}', { name: esc(applicant.candidate_name) })}${group.count > 1 ? ', ' + tn('{count} application', '{count} applications', group.count) : ''}">${selectMode ? '<span class="select-box" aria-hidden="true"></span>' : ''}${repeat}<h3 class="applicant-card-name">${esc(applicant.candidate_name)}</h3><div class="applicant-card-email">${esc(applicant.candidate_email)}</div><div class="applicant-card-meta"><span class="applicant-card-tags"><span class="resume-chip">↧ ${esc((applicant.resume_filename || 'Resume').split('.').pop().toUpperCase())}</span>${resumeMatchChip(resumeMatchFor(applicant.id), true)}</span><span>${esc(formatApplicantDate(applicant.submitted_at))}</span></div>${aiInterviewCardHtml(aiInterviewFor(applicant.flow_id, applicant.candidate_email))}${interviewCardHtml(interviewFor(applicant.flow_id, applicant.candidate_email))}</article>`;
+        return `<article class="applicant-card${group.count > 1 ? ' has-repeat' : ''}${selectMode ? ' is-selectable' : ''}${picked ? ' is-selected' : ''}" data-applicant="${esc(applicant.id)}" data-ckey="${esc(group.key)}" draggable="${workspaceIsFree() || selectMode ? 'false' : 'true'}" tabindex="0" role="${selectMode ? 'checkbox' : 'button'}"${selectMode ? ` aria-checked="${picked}"` : ''} aria-label="${selectMode ? t('Select {name}', { name: esc(applicant.candidate_name) }) : t('Review {name}', { name: esc(applicant.candidate_name) })}${group.count > 1 ? ', ' + tn('{count} application', '{count} applications', group.count) : ''}">${selectMode ? '<span class="select-box" aria-hidden="true"></span>' : ''}${repeat}<h3 class="applicant-card-name">${esc(applicant.candidate_name)}</h3><div class="applicant-card-email">${esc(applicant.candidate_email)}</div><div class="applicant-card-meta"><span class="applicant-card-tags"><span class="resume-chip">↧ ${esc((applicant.resume_filename || 'Resume').split('.').pop().toUpperCase())}</span>${resumeMatchChip(resumeMatchFor(applicant.id), true)}${cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)}</span><span>${esc(formatApplicantDate(applicant.submitted_at))}</span></div>${aiInterviewCardHtml(aiInterviewFor(applicant.flow_id, applicant.candidate_email))}${interviewCardHtml(interviewFor(applicant.flow_id, applicant.candidate_email))}</article>`;
       };
       if (stage.key === 'failed') {
         const openHead = `<div class="kanban-column-head"><div class="kanban-column-title">${columnBox()}<span class="stage-dot ${stage.color}"></span>${esc(stage.label)}</div><span class="kanban-count">${cards.length}</span></div>`;
@@ -5811,6 +6048,21 @@
           events.push({ at: item.createdAt, tone: 'interview', title: esc(labels[item.kind] || item.kind), detail: by });
         });
       } catch (error) { /* the rest of the history is still shown */ }
+      // The culture fit test: every line of its history (a resend says who did it).
+      try {
+        const wanted = String(group.latest.candidate_email || '').trim().toLowerCase();
+        const tests = (await window.PathwayBackend.listCultureTests(workspace.id, group.latest.flow_id)).filter(row => row.email === wanted);
+        const lines = tests.length ? await window.PathwayBackend.listCultureTestEvents(tests.map(row => row.id)) : [];
+        const labels = CULTURE_EVENT_LABEL();
+        lines.forEach(item => {
+          const person = item.actorUserId ? people.find(entry => entry.userId === item.actorUserId) : null;
+          const by = item.actorUserId ? t('By {name}', { name: esc(person ? personLabel(person) : t('a former team member')) }) : '';
+          const test = tests.find(row => row.id === item.testId);
+          const level = item.kind === 'completed' && test && CULTURE_LEVEL()[test.fitLevel] ? esc(CULTURE_LEVEL()[test.fitLevel][0]) : '';
+          const reason = item.kind === 'blocked' && item.data && CULTURE_BLOCKED_TEXT()[item.data.reason] ? esc(CULTURE_BLOCKED_TEXT()[item.data.reason]) : '';
+          events.push({ at: item.createdAt, tone: 'interview', title: esc(labels[item.kind] || item.kind), detail: [level, reason, by].filter(Boolean).join(' · ') });
+        });
+      } catch (error) { /* the rest of the history is still shown */ }
       if (!host.isConnected) return;
       const ai = aiInterviewFor(group.latest.flow_id, group.latest.candidate_email);
       if (ai) {
@@ -5864,11 +6116,14 @@
     // The Resume analysis tab: for an application that has an analysis, or when the workspace may ask for one.
     const matchRow = resumeMatchFor(applicant.id);
     const matchTab = Boolean(matchRow) || !workspaceIsFree();
+    // The Culture fit tab: for a candidate who has a culture fit test (sent, blocked, done or from before).
+    const cultureRow = cultureFor(applicant.flow_id, person.candidate_email);
     // The tab bar is always there (just "Resume" when there is no AI interview), because it also holds the close button of the panel on wide screens.
-    const rightTabs = `<div class="applicant-right-bar${aiRow || matchTab ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${matchTab ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="match">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
+    const rightTabs = `<div class="applicant-right-bar${aiRow || matchTab ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${matchTab ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="match">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="culture">${t('Culture fit')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
     const aiPane = aiRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="ai"><section class="applicant-ai-panel" id="applicant-ai-panel" aria-label="${t('AI interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
     const interviewPane = interviewRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="interview"><section class="applicant-ai-panel" id="applicant-interview-panel" aria-label="${t('Interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
     const matchPane = matchTab ? `<div class="applicant-right-pane is-hidden" data-right-pane="match"><section class="applicant-ai-panel" id="applicant-match-panel" aria-label="${t('Resume analysis')}"></section></div>` : '';
+    const culturePane = cultureRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="culture"><section class="applicant-ai-panel" id="applicant-culture-panel" aria-label="${t('Culture fit')}"></section></div>` : '';
     const logsPane = `<div class="applicant-right-pane is-hidden" data-right-pane="logs"><section class="applicant-logs-panel" id="applicant-logs-panel" aria-label="${t('Logs')}"></section></div>`;
 
     setModal(`<div class="applicant-review-layout" data-detail-applicant="${esc(person.id)}" data-detail-tab="${tab}">
@@ -5888,7 +6143,7 @@
           <section class="applicant-detail-section applicant-comments" aria-labelledby="applicant-comments-heading"><h3 id="applicant-comments-heading">${t('Team comments')}</h3><div class="comment-list" id="applicant-comment-list" aria-live="polite"><p class="comment-empty">${t('Loading comments…')}</p></div><form class="comment-form" id="applicant-comment-form" novalidate><label class="visually-hidden" for="applicant-comment-input">${t('Add a comment')}</label><textarea class="text-area" id="applicant-comment-input" maxlength="2000" rows="3" placeholder="${t('Write a comment for your team… Type @ to mention someone.')}"></textarea><div class="mention-menu" id="applicant-mention-menu" role="listbox" aria-label="${t('Mention a teammate')}" hidden></div><div class="comment-form-actions"><span class="comment-status" id="applicant-comment-status" role="status" aria-live="polite"></span><button class="btn btn-primary btn-sm" type="submit" id="applicant-comment-submit">${t('Add comment')}</button></div></form></section>
           <section class="applicant-delete-row" id="applicant-delete-row"></section>
         </div>
-        <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${matchTab ? `<button class="btn" id="mobile-open-match" type="button">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>
+        <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${matchTab ? `<button class="btn" id="mobile-open-match" type="button">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="btn" id="mobile-open-culture" type="button">${t('Culture fit')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>
       </section>
       <aside class="applicant-review-right" aria-label="${aiRow ? t('Resume preview and AI interview') : t('Resume preview')}">
         ${rightTabs}
@@ -5899,7 +6154,7 @@
           <iframe id="applicant-resume-frame" title="${t('PDF preview of {file}', { file: esc(filename) })}" loading="lazy" referrerpolicy="no-referrer"></iframe>
           <div class="applicant-pdf-pages" id="applicant-pdf-pages" role="document" aria-label="${t('PDF preview of {file}', { file: esc(filename) })}" hidden></div>
         </section>
-        </div>${matchPane}${aiPane}${interviewPane}${logsPane}</div>
+        </div>${matchPane}${aiPane}${interviewPane}${culturePane}${logsPane}</div>
       </aside>
     </div>`);
 
@@ -5967,6 +6222,16 @@
         chip.innerHTML = html;
       });
     };
+    let cultureMounted = false;
+    const openCultureTab = () => {
+      showRightPane('culture');
+      modalRoot.querySelector('.applicant-review-layout')?.classList.add('is-previewing');
+      if (cultureMounted) return;
+      cultureMounted = true;
+      const notice = cultureNotifs.find(item => item.flowId === applicant.flow_id && String(item.candidateEmail || '').trim().toLowerCase() === String(person.candidate_email || '').trim().toLowerCase());
+      if (notice) { cultureNotifs = cultureNotifs.filter(item => item !== notice); paintNotifications(); window.PathwayBackend.markCultureTestNoticeSeen(notice.id).catch(() => {}); }
+      mountCulturePanel(modalRoot.querySelector('#applicant-culture-panel'), applicant.flow_id, person.candidate_email);
+    };
     let logsMounted = false;
     const openLogsTab = () => {
       showRightPane('logs');
@@ -5975,12 +6240,14 @@
       logsMounted = true;
       void mountApplicantLogs(modalRoot.querySelector('#applicant-logs-panel'), group);
     };
-    modalRoot.querySelectorAll('[data-right-tab]').forEach(button => button.addEventListener('click', () => { if (button.dataset.rightTab === 'match') openMatchTab(); else if (button.dataset.rightTab === 'ai') openAiTab(); else if (button.dataset.rightTab === 'interview') openInterviewTab(); else if (button.dataset.rightTab === 'logs') openLogsTab(); else showRightPane('resume'); }));
+    modalRoot.querySelectorAll('[data-right-tab]').forEach(button => button.addEventListener('click', () => { if (button.dataset.rightTab === 'match') openMatchTab(); else if (button.dataset.rightTab === 'ai') openAiTab(); else if (button.dataset.rightTab === 'interview') openInterviewTab(); else if (button.dataset.rightTab === 'culture') openCultureTab(); else if (button.dataset.rightTab === 'logs') openLogsTab(); else showRightPane('resume'); }));
     modalRoot.querySelector('#mobile-open-logs')?.addEventListener('click', openLogsTab);
     modalRoot.querySelector('#mobile-open-ai')?.addEventListener('click', openAiTab);
     modalRoot.querySelector('#mobile-open-match')?.addEventListener('click', openMatchTab);
     modalRoot.querySelector('#open-match-tab')?.addEventListener('click', openMatchTab);
     modalRoot.querySelector('#mobile-open-interview')?.addEventListener('click', openInterviewTab);
+    modalRoot.querySelector('#mobile-open-culture')?.addEventListener('click', openCultureTab);
+    if (cultureRow && pendingOpenCultureTab) { pendingOpenCultureTab = false; openCultureTab(); }
     if (interviewRow && pendingOpenInterviewTab) { pendingOpenInterviewTab = false; openInterviewTab(); }
     if (aiRow && pendingOpenAiTab) { pendingOpenAiTab = false; openAiTab(); }
     modalRoot.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => showApplicantDetails(person.id, Number(button.dataset.tab))));
@@ -6536,7 +6803,7 @@
     const selected = flow.nodes.find(node => node.id === selectedId) || flow.nodes[0];
     const [title] = typeInfo(selected);
     const roleSettings = selected.type === 'candidateInfo'
-      ? `<section class="inspector-section"><h2 class="inspector-section-title">${t('Job details')}</h2><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-requirements-label">${t('Requirements')}</h2><button type="button" class="icon-btn expand-btn" id="expand-requirements" aria-label="${t('Open the requirements in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group" id="role-requirements-group"><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-responsible-label">${t('Responsible')}</h2><div class="field-group"><div id="role-responsible"></div></div></section>`
+      ? `<section class="inspector-section"><h2 class="inspector-section-title">${t('Job details')}</h2><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-requirements-label">${t('Requirements')}</h2><button type="button" class="icon-btn expand-btn" id="expand-requirements" aria-label="${t('Open the requirements in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group" id="role-requirements-group"><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-responsible-label">${t('Responsible')}</h2><div class="field-group"><div id="role-responsible"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title">${t('Culture fit')}</h2><div class="field-group"><label class="iv-switch"><input type="checkbox" role="switch" id="role-culture-test"${flow.cultureTestEnabled === false ? '' : ' checked'}${flow.cloudId ? '' : ' disabled'}><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Send the culture fit test')}</span></label><small class="field-help">${t('Candidates moved to the Culture Fit column get it by e-mail and are compared with the culture of the company of this job. Paid plans only.')}</small></div></section>`
       : '';
     // The AI interview questions are part of the job details but come LAST, below the candidate-details step.
     const aiSection = selected.type === 'candidateInfo' ? '<section class="inspector-section"><h2 class="inspector-section-title"><label for="role-interview-language">' + t('Job language') + '</label></h2><div class="field-group" id="role-language-group"><select class="select-input" id="role-interview-language"></select><small class="field-help" id="role-language-help"></small></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-ai-questions-label">' + t('AI interview questions') + '</h2><button type="button" class="icon-btn expand-btn" id="expand-ai-questions" aria-label="' + t('Open the AI interview questions in a larger window') + '" title="' + t('Larger window') + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group"><div id="role-ai-questions"></div></div></section>' : '';
@@ -6549,6 +6816,14 @@
     panel.querySelector('#role-description')?.addEventListener('input', event => syncRole('jobDescription', event.target.value));
     panel.querySelector('#expand-description')?.addEventListener('click', () => openJobDescriptionEditor(flow.jobDescription || '', value => { syncRole('jobDescription', value); const small = panel.querySelector('#role-description'); if (small) small.value = value; refreshLanguage(); }));
     const responsibleHost = panel.querySelector('#role-responsible');
+    // The culture fit switch is saved at once (like the responsible people, it never counts as an unpublished change).
+    panel.querySelector('#role-culture-test')?.addEventListener('change', async event => {
+      const input = event.currentTarget, enabled = input.checked;
+      input.disabled = true;
+      try { await window.PathwayBackend.setFlowCultureTest(flow.cloudId, enabled); flow.cultureTestEnabled = enabled; showToast(enabled ? t('The culture fit test is on for this job.') : t('The culture fit test is off for this job.')); }
+      catch (error) { input.checked = !enabled; showToast(error.message || t('Please try again.')); }
+      finally { input.disabled = false; }
+    });
     if (responsibleHost) mountResponsibleField(responsibleHost, 'role-responsible-label', () => flow.responsibleIds || [], ids => { flow.responsibleIds = ids; save({ internal: true }); });
     // Like the responsible people, the questions are never shown to candidates, so editing them does not count as an unpublished change.
     const questionsOptions = {

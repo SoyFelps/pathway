@@ -5,7 +5,7 @@ const path = require('path');
 const base = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(base, file), 'utf8');
 const found = new Set();
-const FUNCS = ['applications/index.ts', 'team/index.ts', 'billing/index.ts', 'delete-account/index.ts', 'ai-interview/index.ts', 'ai-interview/logic.ts', 'ai-questions/index.ts', 'interviews/index.ts', 'interviews/logic.ts'];
+const FUNCS = ['applications/index.ts', 'team/index.ts', 'billing/index.ts', 'delete-account/index.ts', 'ai-interview/index.ts', 'ai-interview/logic.ts', 'ai-questions/index.ts', 'interviews/index.ts', 'interviews/logic.ts', 'culture-test/index.ts', 'culture-test/logic.ts'];
 const sentence = text => /^[A-Z][^]*[.?!]$/.test(text) && /\s/.test(text) && !text.includes('${');
 for (const file of FUNCS) {
   const src = read('supabase/functions/' + file);

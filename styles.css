@@ -1268,6 +1268,23 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .interview-calendar h2{font:700 15px var(--display);margin:0 0 10px}
 .interview-calendar-links{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:520px){.interview-card{padding:22px 18px}.interview-details div{grid-template-columns:1fr;gap:2px}.interview-slot{grid-template-columns:1fr}}
+/* Culture fit (2026-12-07): the funnel of statements (culture-funnel.js) on the public page culture.html and in the app's window. It reuses the
+   answer options, the progress bar and the buttons of the candidate page; only the counter and the "full" state are new. */
+.culture-main{max-width:640px}
+.culture-heading{font:700 clamp(20px,3.6vw,25px)/1.25 var(--display);letter-spacing:-.5px;margin:0 0 8px}
+.culture-funnel .question-progress{margin-bottom:18px}
+.culture-count{font-size:12px;font-weight:600;color:var(--text-subtle);margin:0 0 12px}
+.culture-count.is-full{color:var(--green-text)}
+.culture-options{max-width:none;margin-bottom:6px}
+.culture-option{padding:11px 13px}
+.culture-option.is-checked{border-color:var(--green-selected);background:var(--bg-page)}
+.culture-option.is-off{opacity:.5;cursor:default}
+.culture-option.is-off:hover{border-color:var(--line);background:transparent}
+.culture-actions{position:sticky;bottom:0;background:var(--surface);padding:12px 0 4px;margin-top:12px;border-top:1px solid var(--line)}
+.culture-line{margin:0 0 12px}
+.culture-actions .candidate-back{margin:0}
+.modal .culture-actions{bottom:-25px;padding-bottom:20px}
+.culture-done{min-height:60vh}
 .interview-panel .interview-add{margin:0 auto 16px}
 
 /* Human interviews in the recruiter app (2026-11-19): tag on the card, the schedule window and the history of the Interview tab. Reuses the AI tag, the info grid, the field groups and the buttons. */
@@ -1338,6 +1355,29 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .match-evidence{display:block;margin-top:4px;font-size:12px;font-style:italic;color:var(--text-subtle);overflow-wrap:anywhere}
 .match-disclaimer{margin:16px 0 0;font-size:11px;color:var(--text-subtle)}
 .match-when{margin:6px 0 0;font-size:11px;color:var(--text-subtle)}
+/* Culture fit (2026-12-07): result of the candidate panel tab and the company culture window. */
+.culture-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:11px;color:var(--text-subtle)}
+.culture-key{display:inline-block;width:12px;height:6px;border-radius:3px;margin-left:6px}
+.culture-key:first-child{margin-left:0}
+.culture-key.is-company,.culture-bar.is-company>span{background:var(--green)}
+.culture-key.is-candidate,.culture-bar.is-candidate>span{background:var(--amber)}
+.culture-dims{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.culture-dims li{display:grid;grid-template-columns:minmax(110px,150px) 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:3px;align-items:center}
+.culture-dims.is-single li{grid-template-rows:auto}
+.culture-dim-name{grid-row:1 / span 2;font-size:12px;font-weight:600;color:var(--text-strong)}
+.culture-dims.is-single .culture-dim-name{grid-row:auto}
+.culture-bar{display:block;height:6px;border-radius:3px;background:var(--border-subtle);overflow:hidden}
+.culture-bar>span{display:block;height:100%;border-radius:3px}
+.culture-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px;color:var(--text-strong);line-height:1.45}
+.culture-sides{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--text-subtle)}
+.culture-ask{display:block;margin-top:4px;font-size:12px;font-style:italic;color:var(--text-subtle)}
+.company-culture-line{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:12px;color:var(--text-subtle)}
+.company-culture-dot{flex:0 0 8px;height:8px;border-radius:99px;background:var(--border-subtle);border:1px solid var(--line)}
+.company-culture-dot.is-wait{background:var(--amber);border-color:var(--amber)}
+.company-culture-dot.is-done{background:var(--green);border-color:var(--green)}
+.company-culture-body{display:grid;gap:12px}
+.company-culture-body .match-section-title{margin-bottom:0}
+.culture-replace-note{margin:0}
 .applicant-review-content .applicant-detail-actions .ai-recommend-chip{margin-left:12px}
 
 /* Interviews page (2026-11-21): the list of scheduled interviews, its filters and the Upcoming / Past / All switch. */

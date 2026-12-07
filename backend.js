@@ -360,6 +360,95 @@
     const { error } = await client.rpc('mark_candidate_interview_notice_seen', { p_interview_id: interviewId });
     if (error) throw translatedError(error);
   }
+  // ---- Culture fit (plano-fit-cultural.md): the browser reads the tests, the company cultures and the invitations (database policies);
+  // every change goes through the checked `culture-test` function. The internal correlation and the answers never reach the browser. ----
+  const CULTURE_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/culture-test`;
+  const mapCultureTest = row => ({
+    id: row.id, flowId: row.flow_id, email: row.candidate_email, applicantId: row.applicant_id || null, companyId: row.company_id || null, state: row.state,
+    blockedReason: row.blocked_reason || null, result: row.result || null, fitLevel: row.fit_level || null, language: row.language || null, sentBy: row.sent_by || null,
+    invitedAt: row.invited_at || null, reminderAt: row.reminder_at || null, startedAt: row.started_at || null, completedAt: row.completed_at || null,
+    expiresAt: row.expires_at || null, createdAt: row.created_at || null
+  });
+  const fromCultureResult = row => row ? ({
+    id: row.id, flowId: row.flowId, email: row.email, applicantId: row.applicantId || null, companyId: row.companyId || null, state: row.state, blockedReason: row.blockedReason || null,
+    result: row.result || null, fitLevel: row.fitLevel || null, language: row.language || null, sentBy: null, invitedAt: row.invitedAt || null, reminderAt: row.reminderAt || null,
+    startedAt: row.startedAt || null, completedAt: row.completedAt || null, expiresAt: row.expiresAt || null, createdAt: row.createdAt || null
+  }) : null;
+  async function listCultureTests(workspaceId, flowId = '') {
+    await requireSession();
+    let query = client.from('culture_tests').select('id,flow_id,candidate_email,applicant_id,company_id,state,blocked_reason,result,fit_level,language,sent_by,invited_at,reminder_at,started_at,completed_at,expires_at,created_at')
+      .eq('workspace_id', workspaceId).order('created_at', { ascending: true }).limit(5000);
+    if (flowId) query = query.eq('flow_id', flowId);
+    const { data, error } = await query;
+    if (error) throw translatedError(error);
+    return (data || []).map(mapCultureTest);
+  }
+  async function listCultureTestEvents(testIds) {
+    await requireSession();
+    const ids = [...new Set((testIds || []).filter(Boolean))];
+    const out = [];
+    for (let index = 0; index < ids.length; index += 100) {
+      const { data, error } = await client.from('culture_test_events').select('id,test_id,kind,actor,actor_user_id,data,created_at').in('test_id', ids.slice(index, index + 100)).order('created_at', { ascending: true });
+      if (error) throw translatedError(error);
+      for (const row of data || []) out.push({ id: row.id, testId: row.test_id, kind: row.kind, actor: row.actor, actorUserId: row.actor_user_id || null, data: row.data || {}, createdAt: row.created_at });
+    }
+    return out;
+  }
+  const mapCultureProfile = row => ({ companyId: row.company_id, dimensions: row.dimensions || {}, scores: row.scores || {}, answeredByName: row.answered_by_name || '', answeredByRole: row.answered_by_role || '', answeredByEmail: row.answered_by_email || '', answeredByUserId: row.answered_by_user_id || null, answeredAt: row.answered_at });
+  async function listCultureProfiles(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.from('culture_profiles').select('company_id,dimensions,scores,answered_by_name,answered_by_role,answered_by_email,answered_by_user_id,answered_at').eq('workspace_id', workspaceId);
+    if (error) throw translatedError(error);
+    return (data || []).map(mapCultureProfile);
+  }
+  const mapCultureRater = row => ({ id: row.id, companyId: row.company_id || row.companyId, name: row.name, email: row.email, state: row.state, roleTitle: row.role_title || row.roleTitle || '', invitedBy: row.invited_by || row.invitedBy || null, invitedAt: row.invited_at || row.invitedAt, completedAt: row.completed_at || row.completedAt || null, expiresAt: row.expires_at || row.expiresAt });
+  // The open invitations (at most one per company). Only people who manage companies can read them.
+  async function listCultureRaters(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.from('culture_raters').select('id,company_id,name,email,state,role_title,invited_by,invited_at,completed_at,expires_at').eq('workspace_id', workspaceId).in('state', ['invited', 'started']);
+    if (error) throw translatedError(error);
+    return (data || []).map(mapCultureRater);
+  }
+  async function callCulture(body) {
+    const session = await requireSession();
+    let result;
+    try {
+      result = await fetch(CULTURE_FUNCTION, { method: 'POST', headers: { apikey: config.publishableKey, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+    } catch (_) { throw new Error(t('Could not reach the server. Check your connection and try again.')); }
+    let payload = {};
+    try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
+    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('Something went wrong. Please try again.'));
+    return payload;
+  }
+  const resendCultureTest = async testId => fromCultureResult((await callCulture({ action: 'resend', testId })).test);
+  const cancelCultureTest = async testId => fromCultureResult((await callCulture({ action: 'cancel', testId })).test);
+  async function inviteCultureRater(companyId, form) {
+    const payload = await callCulture({ action: 'inviteRater', companyId, name: form.name, email: form.email, message: form.message || '' });
+    return { rater: mapCultureRater(payload.rater), emailSent: payload.emailSent !== false, warning: payload.warning ? t(payload.warning) : '' };
+  }
+  const resendCultureRater = async raterId => mapCultureRater((await callCulture({ action: 'resendRater', raterId })).rater);
+  const cancelCultureRater = raterId => callCulture({ action: 'cancelRater', raterId });
+  async function answerCompanyCulture(companyId, answers, roleTitle) {
+    const payload = await callCulture({ action: 'answerNow', companyId, answers, roleTitle: roleTitle || '' });
+    return payload.profile ? mapCultureProfile(payload.profile) : null;
+  }
+  // The switch of a job (people who can edit jobs). Live: never an unpublished change.
+  async function setFlowCultureTest(flowCloudId, enabled) {
+    await requireSession();
+    const { error } = await client.rpc('set_flow_culture_test', { p_flow_id: flowCloudId, p_enabled: Boolean(enabled) });
+    if (error) throw translatedError(error);
+  }
+  async function listCultureTestNotices(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.rpc('get_culture_test_notices', { p_workspace_id: workspaceId });
+    if (error) throw translatedError(error);
+    return (data || []).map(row => ({ id: row.test_id, flowId: row.flow_id, jobTitle: row.job_title, companyName: row.company_name, candidateName: row.candidate_name, candidateEmail: row.candidate_email, fitLevel: row.fit_level || null, noticeAt: row.notice_at }));
+  }
+  async function markCultureTestNoticeSeen(testId) {
+    await requireSession();
+    const { error } = await client.rpc('mark_culture_test_notice_seen', { p_test_id: testId });
+    if (error) throw translatedError(error);
+  }
   // Everything the person was notified about in the last 30 days, seen or not (the "All notifications" page). The day boundaries are the person's own.
   async function listNotificationHistory(workspaceId) {
     await requireSession();
@@ -1021,9 +1110,9 @@
 
   async function listFlows(workspaceId) {
     await requireSession();
-    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
+    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,culture_test_enabled,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
+    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, cultureTestEnabled: row.culture_test_enabled !== false, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
   }
 
   function saveFlow(flow, workspace) {
@@ -1471,6 +1560,19 @@
     resendInterview,
     startInterviewRound,
     listCandidateInterviewNotices,
+    listCultureTests,
+    listCultureTestEvents,
+    listCultureProfiles,
+    listCultureRaters,
+    resendCultureTest,
+    cancelCultureTest,
+    inviteCultureRater,
+    resendCultureRater,
+    cancelCultureRater,
+    answerCompanyCulture,
+    setFlowCultureTest,
+    listCultureTestNotices,
+    markCultureTestNoticeSeen,
     markCandidateInterviewNoticeSeen,
     getAiInterviewStatus,
     aiInterviewAction,
