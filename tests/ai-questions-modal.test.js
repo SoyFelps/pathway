@@ -38,7 +38,7 @@ test('the large window runs the same field with the same options: write with AI,
   assert.equal(body.includes("t('Done')"), false);
   assert.match(css, /#ai-questions-modal \+ \.modal-actions\{[^}]*border-top:1px solid var\(--border-subtle\)\}/, 'a dividing line above the Close button, like the one in the company form');
   assert.ok(body.includes("if (event.key === 'Escape') closeModal();"));
-  assert.ok(builder.includes('const wideModal = html.includes(\'id="job-description-modal"\') || html.includes(\'id="ai-questions-modal"\') || html.includes(\'id="resume-req-modal"\') || html.includes(\'id="ai-usage-modal"\');'));
+  assert.ok(builder.includes('const wideModal = html.includes(\'id="job-description-modal"\') || html.includes(\'id="ai-questions-modal"\') || html.includes(\'id="resume-req-modal"\') || html.includes(\'id="ai-usage-modal"\') || html.includes(\'id="culture-answer-box"\');'));
 });
 
 test('what is still unsaved when the window closes goes back to the panel, so nothing typed there is lost', () => {

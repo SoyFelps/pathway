@@ -1270,13 +1270,17 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media(max-width:520px){.interview-card{padding:22px 18px}.interview-details div{grid-template-columns:1fr;gap:2px}.interview-slot{grid-template-columns:1fr}}
 /* Culture fit (2026-12-07): the funnel of statements (culture-funnel.js) on the public page culture.html and in the app's window. It reuses the
    answer options, the progress bar and the buttons of the candidate page; only the counter and the "full" state are new. */
-.culture-main{max-width:640px}
+.culture-main{max-width:920px}
 .culture-heading{font:700 clamp(20px,3.6vw,25px)/1.25 var(--display);letter-spacing:-.5px;margin:0 0 8px}
 .culture-funnel .question-progress{margin-bottom:18px}
 .culture-count{font-size:12px;font-weight:600;color:var(--text-subtle);margin:0 0 12px}
 .culture-count.is-full{color:var(--green-text)}
-.culture-options{max-width:none;margin-bottom:6px}
-.culture-option{padding:11px 13px}
+/* 3 columns on a computer, 2 on a tablet, 1 on a phone (owner, 2026-12-07): the 36 statements fit on one screen. */
+.culture-options{max-width:none;margin-bottom:6px;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:860px){.culture-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.culture-options{grid-template-columns:1fr}}
+.culture-option{padding:10px 12px;align-items:flex-start;gap:10px;line-height:1.35}
+.culture-option input{flex:0 0 auto;margin:1px 0 0}
 .culture-option.is-checked{border-color:var(--green-selected);background:var(--bg-page)}
 .culture-option.is-off{opacity:.5;cursor:default}
 .culture-option.is-off:hover{border-color:var(--line);background:transparent}

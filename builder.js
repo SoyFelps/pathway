@@ -1891,7 +1891,7 @@
   }
   function setModal(html) {
     const applicantReview = html.includes('applicant-review-layout');
-    const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"') || html.includes('id="resume-req-modal"') || html.includes('id="ai-usage-modal"');
+    const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"') || html.includes('id="resume-req-modal"') || html.includes('id="ai-usage-modal"') || html.includes('id="culture-answer-box"');
     modalRoot.innerHTML = `<div class="modal-backdrop${applicantReview ? ' applicant-review-backdrop' : ''}" role="presentation"><section class="modal${applicantReview ? ' applicant-review-shell' : ''}${wideModal ? ' modal-wide' : ''}" role="dialog" aria-modal="true">${html}</section></div>`;
     modalRoot.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); });
     modalRoot.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeModal));
