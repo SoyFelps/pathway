@@ -1,5 +1,6 @@
 // E-mails of the culture fit test (pure helpers, no Deno or network access, so they can be unit-tested in Node).
-// To the CANDIDATE (language of the job): the invitation, the reminder (day 4 of 7, only if not started) and "sent again".
+// To the CANDIDATE (language of the job): the invitation, the reminder (day 4 of 7, only if not started) and "sent again"; worded like
+// the interview e-mails, with the same details box (job, company, deadline).
 // To the person who DESCRIBES a company's culture (language of the person who invited them): the invitation and the reminder (day 7 of 14).
 // Both carry the company brand (logo on top, its colour on the button), like the interview e-mails. One button, no attachment.
 
@@ -39,8 +40,13 @@ export function formatDay(date: Date, language: Language): string {
 
 export interface BuiltEmail { subject: string; text: string; html: string; fromName: string }
 
-function layout(i: { htmlLang: string; eyebrow: string; heading: string; greeting: string; paragraphs: string[]; quote?: string; button: { url: string; label: string }; footer: string; brand: Brand }): { html: string; text: string } {
+function layout(i: { htmlLang: string; eyebrow: string; heading: string; greeting: string; paragraphs: string[]; rows?: Array<[string, string]>; quote?: string; button: { url: string; label: string }; footer: string; brand: Brand }): { html: string; text: string } {
   const colors = mailColors(i.brand.color);
+  // The details box of the interview e-mails (job, company, deadline): a plain, factual block that reads as a message about the application.
+  const rows = i.rows || [];
+  const rowsHtml = rows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#f3f7f4;border-radius:8px;"><tr><td style="padding:16px;font-size:15px;line-height:1.7;color:#17251e;">${rows.map(([k, v]) => `<strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}`).join("<br>")}</td></tr></table>`
+    : "";
   const paragraphs = i.paragraphs.filter(Boolean).map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#34463a;">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("\n");
   const quote = i.quote ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#f3f7f4;border-radius:8px;"><tr><td style="padding:16px;font-size:15px;line-height:1.6;color:#17251e;">${escapeHtml(i.quote).replace(/\n/g, "<br>")}</td></tr></table>` : "";
   const button = `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${colors.accent};border:1px solid ${colors.edge};border-radius:8px;"><a href="${escapeHtml(i.button.url)}" style="display:inline-block;padding:12px 22px;color:${colors.text};font-size:15px;font-weight:700;text-decoration:none;">${escapeHtml(i.button.label)}</a></td></tr></table>`;
@@ -58,6 +64,7 @@ function layout(i: { htmlLang: string; eyebrow: string; heading: string; greetin
                 <h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;color:#17251e;">${escapeHtml(i.heading)}</h1>
                 <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#34463a;">${escapeHtml(i.greeting)}</p>
                 ${paragraphs}
+                ${rowsHtml}
                 ${quote}
                 ${button}
               </td>
@@ -73,7 +80,7 @@ function layout(i: { htmlLang: string; eyebrow: string; heading: string; greetin
     </table>
   </body>
 </html>`;
-  const text = [i.greeting, "", i.heading, "", ...i.paragraphs.filter(Boolean).flatMap((p) => [p, ""]), ...(i.quote ? [i.quote, ""] : []), `${i.button.label}: ${i.button.url}`, "", i.footer].join("\n");
+  const text = [i.greeting, "", i.heading, "", ...i.paragraphs.filter(Boolean).flatMap((p) => [p, ""]), ...rows.map(([k, v]) => `${k}: ${v}`), ...(rows.length ? [""] : []), ...(i.quote ? [i.quote, ""] : []), `${i.button.label}: ${i.button.url}`, "", i.footer].join("\n");
   return { html, text };
 }
 
@@ -87,38 +94,53 @@ export interface CandidateEmailInput {
 
 const CANDIDATE: Record<Language, {
   htmlLang: string; eyebrow: string; greeting: (n: string) => string; greetingNoName: string; fallbackJob: string; fallbackCompany: string;
-  subject: Record<CandidateKind, (j: string, c: string) => string>; heading: Record<CandidateKind, (c: string) => string>;
-  intro: (j: string, c: string) => string; how: string; until: (d: string) => string; button: string; footer: (c: string) => string;
+  subject: Record<CandidateKind, (j: string, c: string) => string>; heading: Record<CandidateKind, (j: string) => string>;
+  intro: Record<CandidateKind, (j: string, c: string) => string>; how: string; labels: { job: string; company: string; until: string };
+  button: string; footer: (c: string) => string;
 }> = {
+  // Written like the interview e-mails (which reach the main inbox): a plain subject about the application, a factual details box, no
+  // "exercise" or "short step" wording, which Gmail tends to file under Promotions (seen on staging, 2026-12-07).
   en: {
-    htmlLang: "en", eyebrow: "Culture fit", greeting: (n) => `Hi ${n},`, greetingNoName: "Hi,", fallbackJob: "the job", fallbackCompany: "the hiring team",
-    subject: { invite: (j, c) => `A short step for ${j} – ${c}`, reminder: (j, c) => `Reminder: a short step for ${j} – ${c}`, resend: (j, c) => `Your link for ${j} – ${c}` },
-    heading: { invite: (c) => `${c} would like to know what matters to you at work.`, reminder: (c) => `${c} is still waiting for your answers.`, resend: (c) => `Here is your link again.` },
-    intro: (j, c) => `As part of your application for ${j} at ${c}, please complete a short exercise: you choose, among statements about the workplace, the ones that matter most and least to you.`,
-    how: "It takes about 5 minutes. There are no right or wrong answers.",
-    until: (d) => `The link works until ${d}.`,
-    button: "Start the exercise",
-    footer: (c) => `This e-mail was sent by Nellio on behalf of ${c}. Please do not reply to it.`,
+    htmlLang: "en", eyebrow: "Your application", greeting: (n) => `Hi ${n},`, greetingNoName: "Hi,", fallbackJob: "the open role", fallbackCompany: "the hiring team",
+    subject: { invite: (j, c) => `Next step in your application: ${j} – ${c}`, reminder: (j, c) => `Reminder: next step in your application: ${j} – ${c}`, resend: (j, c) => `Your link for the next step: ${j} – ${c}` },
+    heading: { invite: (j) => `Next step in your application for ${j}.`, reminder: (j) => `Your application for ${j} is waiting for this step.`, resend: () => "Here is your link again." },
+    intro: {
+      invite: (j, c) => `${c} is reviewing your application for ${j}. The next step is a questionnaire about how you like to work: you sort statements about the workplace by how much they matter to you.`,
+      reminder: (j, c) => `A reminder that the questionnaire of your application for ${j} at ${c} has not been answered yet.`,
+      resend: (j, c) => `The hiring team sent you again the link to the questionnaire of your application for ${j} at ${c}.`,
+    },
+    how: "It takes about 5 minutes and there are no right or wrong answers.",
+    labels: { job: "Job", company: "Company", until: "Answer by" },
+    button: "Answer the questionnaire",
+    footer: (c) => `Automated message sent by Nellio on behalf of ${c}. Please do not reply to this e-mail.`,
   },
   pt: {
-    htmlLang: "pt-BR", eyebrow: "Fit cultural", greeting: (n) => `Olá, ${n},`, greetingNoName: "Olá,", fallbackJob: "a vaga", fallbackCompany: "a equipe de contratação",
-    subject: { invite: (j, c) => `Uma etapa rápida para ${j} – ${c}`, reminder: (j, c) => `Lembrete: uma etapa rápida para ${j} – ${c}`, resend: (j, c) => `Seu link para ${j} – ${c}` },
-    heading: { invite: (c) => `${c} quer saber o que é importante para você no trabalho.`, reminder: (c) => `${c} ainda aguarda suas respostas.`, resend: (c) => `Aqui está seu link de novo.` },
-    intro: (j, c) => `Como parte da sua candidatura para ${j} em ${c}, faça um exercício rápido: entre frases sobre o ambiente de trabalho, você escolhe as mais e as menos importantes para você.`,
-    how: "Leva cerca de 5 minutos. Não há respostas certas ou erradas.",
-    until: (d) => `O link vale até ${d}.`,
-    button: "Começar o exercício",
-    footer: (c) => `Este e-mail foi enviado pelo Nellio em nome de ${c}. Por favor, não responda.`,
+    htmlLang: "pt-BR", eyebrow: "Sua candidatura", greeting: (n) => `Olá, ${n},`, greetingNoName: "Olá,", fallbackJob: "a vaga em aberto", fallbackCompany: "a equipe de contratação",
+    subject: { invite: (j, c) => `Próxima etapa da sua candidatura: ${j} – ${c}`, reminder: (j, c) => `Lembrete: próxima etapa da sua candidatura: ${j} – ${c}`, resend: (j, c) => `Seu link para a próxima etapa: ${j} – ${c}` },
+    heading: { invite: (j) => `Próxima etapa da sua candidatura para ${j}.`, reminder: (j) => `Sua candidatura para ${j} aguarda esta etapa.`, resend: () => "Aqui está seu link de novo." },
+    intro: {
+      invite: (j, c) => `${c} está avaliando sua candidatura para ${j}. A próxima etapa é um questionário sobre como você gosta de trabalhar: você ordena frases sobre o ambiente de trabalho pela importância que elas têm para você.`,
+      reminder: (j, c) => `Um lembrete de que o questionário da sua candidatura para ${j} – ${c} ainda não foi respondido.`,
+      resend: (j, c) => `A equipe de contratação enviou de novo o link do questionário da sua candidatura para ${j} – ${c}.`,
+    },
+    how: "Leva cerca de 5 minutos e não há respostas certas ou erradas.",
+    labels: { job: "Vaga", company: "Empresa", until: "Responder até" },
+    button: "Responder o questionário",
+    footer: (c) => `Mensagem automática enviada pelo Nellio em nome de ${c}. Por favor, não responda a este e-mail.`,
   },
   es: {
-    htmlLang: "es", eyebrow: "Encaje cultural", greeting: (n) => `Hola, ${n}:`, greetingNoName: "Hola:", fallbackJob: "la vacante", fallbackCompany: "el equipo de contratación",
-    subject: { invite: (j, c) => `Un paso rápido para ${j} – ${c}`, reminder: (j, c) => `Recordatorio: un paso rápido para ${j} – ${c}`, resend: (j, c) => `Tu enlace para ${j} – ${c}` },
-    heading: { invite: (c) => `${c} quiere saber qué es importante para ti en el trabajo.`, reminder: (c) => `${c} todavía espera tus respuestas.`, resend: (c) => `Aquí tienes tu enlace de nuevo.` },
-    intro: (j, c) => `Como parte de tu postulación a ${j} en ${c}, haz un ejercicio breve: entre frases sobre el ambiente de trabajo, eliges las más y las menos importantes para ti.`,
-    how: "Toma unos 5 minutos. No hay respuestas correctas ni incorrectas.",
-    until: (d) => `El enlace funciona hasta el ${d}.`,
-    button: "Comenzar el ejercicio",
-    footer: (c) => `Este correo fue enviado por Nellio en nombre de ${c}. Por favor, no respondas.`,
+    htmlLang: "es", eyebrow: "Tu postulación", greeting: (n) => `Hola, ${n}:`, greetingNoName: "Hola:", fallbackJob: "la vacante", fallbackCompany: "el equipo de contratación",
+    subject: { invite: (j, c) => `Siguiente paso de tu postulación: ${j} – ${c}`, reminder: (j, c) => `Recordatorio: siguiente paso de tu postulación: ${j} – ${c}`, resend: (j, c) => `Tu enlace para el siguiente paso: ${j} – ${c}` },
+    heading: { invite: (j) => `Siguiente paso de tu postulación a ${j}.`, reminder: (j) => `Tu postulación a ${j} espera este paso.`, resend: () => "Aquí tienes tu enlace de nuevo." },
+    intro: {
+      invite: (j, c) => `${c} está revisando tu postulación a ${j}. El siguiente paso es un cuestionario sobre cómo te gusta trabajar: ordenas frases sobre el ambiente de trabajo según la importancia que tienen para ti.`,
+      reminder: (j, c) => `Un recordatorio de que el cuestionario de tu postulación a ${j} en ${c} aún no fue respondido.`,
+      resend: (j, c) => `El equipo de contratación te envió de nuevo el enlace al cuestionario de tu postulación a ${j} en ${c}.`,
+    },
+    how: "Toma unos 5 minutos y no hay respuestas correctas ni incorrectas.",
+    labels: { job: "Vacante", company: "Empresa", until: "Responder hasta" },
+    button: "Responder el cuestionario",
+    footer: (c) => `Mensaje automático enviado por Nellio en nombre de ${c}. Por favor, no respondas a este correo.`,
   },
 };
 
@@ -129,9 +151,10 @@ export function buildCandidateEmail(input: CandidateEmailInput): BuiltEmail {
   const job = singleLine(input.jobTitle, 120) || copy.fallbackJob;
   const company = singleLine(input.companyName, 80) || copy.fallbackCompany;
   const built = layout({
-    htmlLang: copy.htmlLang, eyebrow: copy.eyebrow, heading: copy.heading[input.kind](company),
+    htmlLang: copy.htmlLang, eyebrow: copy.eyebrow, heading: copy.heading[input.kind](job),
     greeting: name ? copy.greeting(name) : copy.greetingNoName,
-    paragraphs: [copy.intro(job, company), copy.how, copy.until(formatDay(input.expiresAt, language))],
+    paragraphs: [copy.intro[input.kind](job, company), copy.how],
+    rows: [[copy.labels.job, job], [copy.labels.company, company], [copy.labels.until, formatDay(input.expiresAt, language)]],
     button: { url: input.pageUrl, label: copy.button },
     footer: copy.footer(company),
     brand: { name: company, logoUrl: input.brandLogoUrl, color: input.brandColor },
