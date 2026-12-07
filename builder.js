@@ -1266,17 +1266,62 @@
     } catch (error) { /* keep what the board shows */ }
   }
   const cultureFor = (flowId, email) => cultureMap.get(cultureKey(flowId, email)) || null;
+  // Keeps the newest test of a candidate (a placeholder always gives way to what the server says).
+  function storeCultureTest(row) {
+    if (!row) return;
+    const key = cultureKey(row.flowId, row.email);
+    const known = cultureMap.get(key);
+    if (!known || known.placeholder || String(row.createdAt || '') >= String(known.createdAt || '')) cultureMap.set(key, row);
+  }
+  // Entering the Culture Fit column creates a new test on the server (in the same save) unless one is already in play:
+  // show it as "Preparing the test…" right away, then follow it until it is sent, without waiting for the minute check.
+  const CULTURE_OPEN = ['pending', 'blocked', 'invited', 'started'];
+  function expectCultureTests(groups) {
+    for (const group of groups) {
+      const latest = group.latest || group.items[0];
+      const known = cultureFor(latest.flow_id, latest.candidate_email);
+      if (known && CULTURE_OPEN.includes(known.state)) continue;
+      cultureMap.set(cultureKey(latest.flow_id, latest.candidate_email), { id: '', flowId: latest.flow_id, email: String(latest.candidate_email || '').trim().toLowerCase(), state: 'pending', createdAt: new Date().toISOString(), placeholder: true });
+    }
+  }
+  let cultureWatchTimer = null;
+  function watchCultureTests() {
+    clearTimeout(cultureWatchTimer);
+    const startedAt = Date.now();
+    const tick = async () => {
+      if (!root.querySelector('.applicants-page')) return;
+      await refreshCultureTests();
+      const settingUp = [...cultureMap.values()].some(row => row.state === 'pending');
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 120000 && (settingUp || elapsed < 12000)) cultureWatchTimer = setTimeout(tick, 3000);
+    };
+    cultureWatchTimer = setTimeout(tick, 1500);
+  }
   const CULTURE_LEVEL = () => ({ high: [t('High culture fit'), 3], medium: [t('Medium culture fit'), 2], low: [t('Low culture fit'), 1] });
   // [label, filled bars, tone] of a test, or null when nothing should be shown (same chip as the resume analysis).
-  function cultureLook(test) {
+  // On the card the row already says "Culture fit", so the chip is shorter there.
+  const CULTURE_CARD_LEVEL = () => ({ high: [t('High fit'), 3], medium: [t('Medium fit'), 2], low: [t('Low fit'), 1] });
+  function cultureLook(test, onCard) {
     if (!test) return null;
-    if (test.state === 'completed' && CULTURE_LEVEL()[test.fitLevel]) { const [label, bars] = CULTURE_LEVEL()[test.fitLevel]; return [label, bars, test.fitLevel]; }
-    if (test.state === 'invited' || test.state === 'started') return [t('Culture test sent'), 0, 'wait'];
-    if (test.state === 'blocked') return [t('Culture test not sent'), 0, 'none'];
+    const levels = onCard ? CULTURE_CARD_LEVEL() : CULTURE_LEVEL();
+    if (test.state === 'completed' && levels[test.fitLevel]) { const [label, bars] = levels[test.fitLevel]; return [label, bars, test.fitLevel]; }
+    if (test.state === 'pending') return [t('Preparing the test…'), 0, 'wait'];
+    if (test.state === 'invited' || test.state === 'started') return [onCard ? t('Test sent') : t('Culture test sent'), 0, 'wait'];
+    if (test.state === 'blocked') return [onCard ? t('Test not sent') : t('Culture test not sent'), 0, 'none'];
     return null;
   }
+  const CARD_RESUME_ICON = '<svg class="card-check-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
+  const CARD_CULTURE_ICON = '<svg class="card-check-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.1A5 5 0 0 1 21 19"/></svg>';
+  // The analyses of a card (resume, culture fit), one per line, so it is clear which result is which.
+  function cardChecksHtml(applicant) {
+    const rows = [
+      [t('Resume'), CARD_RESUME_ICON, resumeMatchChip(resumeMatchFor(applicant.id), true)],
+      [t('Culture fit'), CARD_CULTURE_ICON, cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)]
+    ].filter(row => row[2]);
+    return rows.length ? '<div class="applicant-card-checks">' + rows.map(([name, icon, chip]) => '<div class="card-check"><span class="card-check-name">' + icon + esc(name) + '</span>' + chip + '</div>').join('') + '</div>' : '';
+  }
   function cultureChip(test, onCard) {
-    const look = cultureLook(test);
+    const look = cultureLook(test, onCard);
     if (!look) return '';
     return '<span class="match-chip culture-chip is-' + look[2] + (onCard ? ' is-card' : '') + '" title="' + esc(t('Culture fit') + ': ' + look[0]) + '">' + matchBarsSvg(look[1]) + '<span>' + esc(look[0]) + '</span></span>';
   }
@@ -1315,21 +1360,23 @@
       + '<p class="match-disclaimer">' + t('Compares what the candidate values with how the company described itself. Use it to guide a conversation, never as the only reason for a decision.') + '</p>';
   }
   // The "Culture fit" tab of the candidate panel.
-  function mountCulturePanel(host, flowId, email) {
+  function mountCulturePanel(host, flowId, email, inColumn) {
     if (!host) return;
     let busy = false, confirming = false;
+    // In the column with no test known yet (someone else just moved the card): the server is creating it.
+    if (inColumn && !cultureFor(flowId, email)) expectCultureTests([{ items: [{ flow_id: flowId, candidate_email: email }] }]);
     const dateOf = value => value ? window.PathwayI18n.formatDate(value, { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const render = (errorText = '') => {
       if (!host.isConnected) return;
       const test = cultureFor(flowId, email);
       const look = cultureLook(test);
-      const title = !test ? t('No culture fit test') : test.state === 'pending' ? t('Sending…') : test.state === 'expired' ? t('Link expired') : test.state === 'cancelled' ? t('Test cancelled') : test.state === 'started' ? t('Started, not finished') : look ? look[0] : '';
+      const title = !test ? t('No culture fit test') : test.state === 'pending' ? t('Preparing the test…') : test.state === 'expired' ? t('Link expired') : test.state === 'cancelled' ? t('Test cancelled') : test.state === 'started' ? t('Started, not finished') : look ? look[0] : '';
       const head = '<header class="applicant-ai-head"><div><span class="eyebrow">' + t('Culture fit') + '</span><h3>' + esc(title) + '</h3></div><button type="button" class="btn btn-sm applicant-ai-close" data-culture-close>' + t('Close') + '</button></header>';
       let body = '';
       const canAct = hasPermission('applicants') && !workspaceIsFree();
       const buttons = [];
       if (test && test.state === 'completed') body = cultureResultHtml(test) + '<p class="match-when">' + esc(t('Completed on {date}', { date: dateOf(test.completedAt) })) + '</p>';
-      else if (test && test.state === 'pending') body = '<p class="muted">' + t('The test is being sent to the candidate.') + '</p>';
+      else if (test && test.state === 'pending') body = '<p class="muted">' + t('The test is being prepared and will be e-mailed to the candidate in a few seconds.') + '</p>';
       else if (test && test.state === 'blocked') { body = '<div class="ai-note is-warn">' + esc(CULTURE_BLOCKED_TEXT()[test.blockedReason] || t('The test could not be sent.')) + '</div>'; if (canAct) buttons.push(['resend', t('Try again'), true]); }
       else if (test && (test.state === 'invited' || test.state === 'started')) {
         body = '<p class="muted">' + esc(t('Sent on {date}. The link works until {until}.', { date: dateOf(test.invitedAt), until: dateOf(test.expiresAt) })) + '</p>'
@@ -1346,6 +1393,14 @@
       host.innerHTML = head + '<div class="applicant-ai-body">' + (errorText ? '<div class="ai-note is-warn" role="alert">' + esc(errorText) + '</div>' : '') + body + (busy ? '<p class="muted">' + t('Working…') + '</p>' : '') + actions + '</div>';
     };
     const store = test => { if (test) cultureMap.set(cultureKey(test.flowId, test.email), test); };
+    // While the test is being prepared, look again every 3 seconds (for 2 minutes at most) so the tab follows without reopening.
+    let polls = 0;
+    const follow = () => {
+      const test = cultureFor(flowId, email);
+      if (!host.isConnected || polls >= 40 || !test || test.state !== 'pending') return;
+      polls++;
+      setTimeout(() => { if (host.isConnected) void reload().then(follow); }, 3000);
+    };
     host.addEventListener('click', async event => {
       if (event.target.closest('[data-culture-close]')) { host.closest('.applicant-review-layout')?.classList.remove('is-previewing'); return; }
       const action = event.target.closest('[data-culture-action]')?.dataset.cultureAction;
@@ -1363,11 +1418,12 @@
     });
     render();
     // Read again on open: the board may be a minute old.
-    window.PathwayBackend.listCultureTests(workspace.id, flowId).then(rows => {
+    const reload = () => window.PathwayBackend.listCultureTests(workspace.id, flowId).then(rows => {
       const wanted = String(email || '').trim().toLowerCase();
-      rows.filter(row => row.email === wanted).forEach(store);
+      rows.filter(row => row.email === wanted).forEach(storeCultureTest);
       if (!busy) render();
     }).catch(() => {});
+    void reload().then(follow);
   }
   // rows arrive newest first: the first one of a candidate is the interview in play, older cancelled ones are history
   function setAiInterviews(rows) {
@@ -5379,7 +5435,7 @@
         // A candidate who applied more than once shows a small count in the corner of the card (the full wording is its tooltip).
         const repeat = group.count > 1 ? `<span class="repeat-badge" role="img" aria-label="${t('Applied {count} times', { count: group.count })}" title="${t('This candidate applied {count} times', { count: group.count })}">${group.count}x</span>` : '';
         const picked = selectMode && selectedCandidates.has(group.key);
-        return `<article class="applicant-card${group.count > 1 ? ' has-repeat' : ''}${selectMode ? ' is-selectable' : ''}${picked ? ' is-selected' : ''}" data-applicant="${esc(applicant.id)}" data-ckey="${esc(group.key)}" draggable="${workspaceIsFree() || selectMode ? 'false' : 'true'}" tabindex="0" role="${selectMode ? 'checkbox' : 'button'}"${selectMode ? ` aria-checked="${picked}"` : ''} aria-label="${selectMode ? t('Select {name}', { name: esc(applicant.candidate_name) }) : t('Review {name}', { name: esc(applicant.candidate_name) })}${group.count > 1 ? ', ' + tn('{count} application', '{count} applications', group.count) : ''}">${selectMode ? '<span class="select-box" aria-hidden="true"></span>' : ''}${repeat}<h3 class="applicant-card-name">${esc(applicant.candidate_name)}</h3><div class="applicant-card-email">${esc(applicant.candidate_email)}</div><div class="applicant-card-meta"><span class="applicant-card-tags"><span class="resume-chip">↧ ${esc((applicant.resume_filename || 'Resume').split('.').pop().toUpperCase())}</span>${resumeMatchChip(resumeMatchFor(applicant.id), true)}${cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)}</span><span>${esc(formatApplicantDate(applicant.submitted_at))}</span></div>${aiInterviewCardHtml(aiInterviewFor(applicant.flow_id, applicant.candidate_email))}${interviewCardHtml(interviewFor(applicant.flow_id, applicant.candidate_email))}</article>`;
+        return `<article class="applicant-card${group.count > 1 ? ' has-repeat' : ''}${selectMode ? ' is-selectable' : ''}${picked ? ' is-selected' : ''}" data-applicant="${esc(applicant.id)}" data-ckey="${esc(group.key)}" draggable="${workspaceIsFree() || selectMode ? 'false' : 'true'}" tabindex="0" role="${selectMode ? 'checkbox' : 'button'}"${selectMode ? ` aria-checked="${picked}"` : ''} aria-label="${selectMode ? t('Select {name}', { name: esc(applicant.candidate_name) }) : t('Review {name}', { name: esc(applicant.candidate_name) })}${group.count > 1 ? ', ' + tn('{count} application', '{count} applications', group.count) : ''}">${selectMode ? '<span class="select-box" aria-hidden="true"></span>' : ''}${repeat}<h3 class="applicant-card-name">${esc(applicant.candidate_name)}</h3><div class="applicant-card-email">${esc(applicant.candidate_email)}</div><div class="applicant-card-meta"><span class="applicant-card-tags"><span class="resume-chip">↧ ${esc((applicant.resume_filename || 'Resume').split('.').pop().toUpperCase())}</span></span><span>${esc(formatApplicantDate(applicant.submitted_at))}</span></div>${cardChecksHtml(applicant)}${aiInterviewCardHtml(aiInterviewFor(applicant.flow_id, applicant.candidate_email))}${interviewCardHtml(interviewFor(applicant.flow_id, applicant.candidate_email))}</article>`;
       };
       if (stage.key === 'failed') {
         const openHead = `<div class="kanban-column-head"><div class="kanban-column-title">${columnBox()}<span class="stage-dot ${stage.color}"></span>${esc(stage.label)}</div><span class="kanban-count">${cards.length}</span></div>`;
@@ -5603,6 +5659,8 @@
     const updated = await applyStageInChunks(members, status);
     const moved = movers.filter(group => group.items.every(member => updated.has(member.id)));
     const failedCount = movers.length - moved.length;
+    if (status === 'team_fit') expectCultureTests(moved);
+    if (status === 'team_fit' || moved.some(group => before.get(group.items[0].id)?.status === 'team_fit')) watchCultureTests();
     moved.forEach(group => selectedCandidates.delete(group.key));
     renderApplicantBoard();
     const parts = [];
@@ -5744,6 +5802,8 @@
           const member = members.find(item => item.id === row.id);
           if (member) { member.status = row.status; member.updated_at = row.updated_at; }
         });
+        if (status === 'team_fit') expectCultureTests([group]);
+        if (status === 'team_fit' || previous.includes('team_fit')) watchCultureTests();
       }
       if (positionOf.size) {
         // The stage is already saved here; if only the order fails, the card stays in its new stage and the order goes back to what it was.
@@ -6116,7 +6176,7 @@
     const matchRow = resumeMatchFor(applicant.id);
     const matchTab = Boolean(matchRow) || !workspaceIsFree();
     // The Culture fit tab: for a candidate who has a culture fit test (sent, blocked, done or from before).
-    const cultureRow = cultureFor(applicant.flow_id, person.candidate_email);
+    const cultureRow = cultureFor(applicant.flow_id, person.candidate_email) || (group.status === 'team_fit' ? { state: 'pending' } : null);
     // The tab bar is always there (just "Resume" when there is no AI interview), because it also holds the close button of the panel on wide screens.
     const rightTabs = `<div class="applicant-right-bar${aiRow || matchTab ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${matchTab ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="match">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="culture">${t('Culture fit')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
     const aiPane = aiRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="ai"><section class="applicant-ai-panel" id="applicant-ai-panel" aria-label="${t('AI interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
@@ -6229,7 +6289,7 @@
       cultureMounted = true;
       const notice = cultureNotifs.find(item => item.flowId === applicant.flow_id && String(item.candidateEmail || '').trim().toLowerCase() === String(person.candidate_email || '').trim().toLowerCase());
       if (notice) { cultureNotifs = cultureNotifs.filter(item => item !== notice); paintNotifications(); window.PathwayBackend.markCultureTestNoticeSeen(notice.id).catch(() => {}); }
-      mountCulturePanel(modalRoot.querySelector('#applicant-culture-panel'), applicant.flow_id, person.candidate_email);
+      mountCulturePanel(modalRoot.querySelector('#applicant-culture-panel'), applicant.flow_id, person.candidate_email, group.status === 'team_fit');
     };
     let logsMounted = false;
     const openLogsTab = () => {

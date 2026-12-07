@@ -1343,6 +1343,11 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .match-chip.is-none,.match-chip.is-wait{background:var(--border-subtle);color:var(--text-subtle)}
 .match-chip.is-wait .match-bars{animation:ai-sparkle-pulse 1.2s ease-in-out infinite}
 .match-chip.is-card{padding:2px 8px 2px 6px;font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* The analyses of a card (resume, culture fit): one line each, name and icon on the left, result on the right. */
+.applicant-card-checks{display:grid;gap:5px;margin-top:9px;padding-top:9px;border-top:1px solid var(--border-subtle)}
+.card-check{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.card-check-name{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;font-size:11px;font-weight:600;color:var(--text-subtle);white-space:nowrap}
+.card-check-icon{display:block;flex:0 0 auto}
 .match-chip-button{border:0;background:none;padding:0;margin-left:auto;cursor:pointer;border-radius:99px;flex:0 0 auto}
 .match-chip-button:focus-visible{outline:2px solid var(--green-focus);outline-offset:2px}
 .match-chip-button:hover .match-chip{filter:brightness(.97)}
