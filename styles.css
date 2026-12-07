@@ -1357,7 +1357,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .match-criterion.is-partial .match-verdict{background:var(--amber-bg);color:var(--amber-text)}
 .match-weight{font-size:11px;font-weight:600;color:var(--text-subtle)}
 .match-evidence{display:block;margin-top:4px;font-size:12px;font-style:italic;color:var(--text-subtle);overflow-wrap:anywhere}
-.match-disclaimer{margin:16px 0 0;font-size:11px;color:var(--text-subtle)}
+.match-disclaimer{margin:16px 0 0;font-size:13px;line-height:1.5;color:var(--text-subtle)}
 .match-when{margin:6px 0 0;font-size:11px;color:var(--text-subtle)}
 /* Culture fit (2026-12-07): result of the candidate panel tab and the company culture window. */
 .culture-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:11px;color:var(--text-subtle)}
@@ -1374,7 +1374,6 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .culture-bar>span{display:block;height:100%;border-radius:3px}
 .culture-list{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px;color:var(--text-strong);line-height:1.45}
 .culture-sides{display:block;margin-top:4px;font-size:12px;font-weight:600;color:var(--text-subtle)}
-.culture-ask{display:block;margin-top:4px;font-size:12px;font-style:italic;color:var(--text-subtle)}
 .company-culture-line{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:12px;color:var(--text-subtle)}
 .company-culture-dot{flex:0 0 8px;height:8px;border-radius:99px;background:var(--border-subtle);border:1px solid var(--line)}
 .company-culture-dot.is-wait{background:var(--amber);border-color:var(--amber)}

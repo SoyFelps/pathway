@@ -2391,7 +2391,6 @@
   'Where they agree': 'Onde concordam',
   'Worth talking about': 'Vale conversar',
   'Company: {company} · Candidate: {candidate}': 'Empresa: {company} · Candidato: {candidate}',
-  'Ask for an example of a time when this was present, or missing, at work, and how they felt about it.': 'Peça um exemplo de uma vez em que isso esteve presente, ou faltou, no trabalho, e como a pessoa se sentiu.',
   'What matters most to the candidate': 'O que mais importa para o candidato',
   'What matters least to the candidate': 'O que menos importa para o candidato',
   'Compares what the candidate values with how the company described itself. Use it to guide a conversation, never as the only reason for a decision.': 'Compara o que o candidato valoriza com a forma como a empresa se descreveu. Use para guiar uma conversa, nunca como o único motivo de uma decisão.',
