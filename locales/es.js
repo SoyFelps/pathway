@@ -2538,4 +2538,5 @@
   'Write the name of the person.': 'Escribe el nombre de la persona.',
   'You already sent your answers. Thank you!': 'Ya enviaste tus respuestas. ¡Gracias!',
   'You do not have access to jobs in this workspace.': 'No tienes acceso a las vacantes de este workspace.',
+  'If you still need it, ask whoever sent you the link for a new one.': 'Si todavía lo necesita, pida un enlace nuevo a quien se lo envió.',
 };

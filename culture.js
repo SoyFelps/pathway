@@ -34,7 +34,7 @@
   }
 
   function renderInvalid(reason) {
-    root.innerHTML = `<main class="invalid-screen"><section class="invalid-content"><div class="invalid-mark" aria-hidden="true">!</div><div class="eyebrow" style="margin-bottom:13px">${esc(t('Link unavailable'))}</div><h1>${esc(t('This link is invalid or incomplete.'))}</h1><p>${esc(t(reason || 'This link was not found.'))}</p><a class="btn btn-primary" href="./">${esc(t('Back to Nellio'))}</a></section></main>`;
+    root.innerHTML = `<main class="invalid-screen"><section class="invalid-content"><div class="invalid-mark" aria-hidden="true">!</div><div class="eyebrow" style="margin-bottom:13px">${esc(t('Link unavailable'))}</div><h1>${esc(t(reason || 'This link was not found.'))}</h1><p>${esc(t('If you still need it, ask whoever sent you the link for a new one.'))}</p><a class="btn btn-primary" href="./">${esc(t('Back to Nellio'))}</a></section></main>`;
   }
 
   function renderDone() {
