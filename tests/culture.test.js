@@ -86,6 +86,9 @@ test('points and the fit: identical answers are a high fit, opposite answers a l
   assert.ok(opposite.result.talk.length > 0 && opposite.result.talk.length <= 5);
   assert.ok(opposite.result.talk.every(item => Math.abs(item.company - item.candidate) >= 3));
   assert.deepEqual([levelOf(HIGH_FIT), levelOf(MEDIUM_FIT), levelOf(MEDIUM_FIT - 0.001)], ['high', 'medium', 'low']);
+  // Calibrated limits (2026-12-07): high from 0.40, medium from 0.25.
+  assert.deepEqual([HIGH_FIT, MEDIUM_FIT], [0.4, 0.25]);
+  assert.deepEqual([levelOf(0.399), levelOf(0.249)], ['medium', 'low']);
 });
 
 test('links: a random 43-character secret, only its hash stored; the order of the cards is a shuffle of all 36', async () => {

@@ -58,9 +58,9 @@ export const STEPS = [
 export type StepKey = typeof STEPS[number]["key"];
 export type Funnel = Record<StepKey, string[]>;
 
-/** Levels of the fit (owner decision 2026-12-07; to be calibrated on staging). */
-export const HIGH_FIT = 0.5;
-export const MEDIUM_FIT = 0.2;
+/** Levels of the fit (owner decision 2026-12-07, calibrated on staging the same day: 40 real tests + simulation; review after ~50 real answers). */
+export const HIGH_FIT = 0.4;
+export const MEDIUM_FIT = 0.25;
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const EMAIL_RE = /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\]+\.[^\s@<>",;:()[\]\\]{2,}$/;
