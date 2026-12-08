@@ -1,7 +1,9 @@
 /* The culture fit page (culture.html; plano-fit-cultural.md). Opened from an e-mail, no sign-in: the secret after the # is the key.
  * Two kinds of link: a CANDIDATE answers what matters to them at work; a person invited by a company DESCRIBES the company's culture.
  * Opening the page changes nothing; the answers are saved step by step and sent at the end. Every text follows the language the server
- * gives (the job's language for a candidate, the inviter's language for a company), like the interview page. */
+ * gives (the job's language for a candidate, the inviter's language for a company), like the interview page.
+ * A candidate may tick, before sending, "keep my answers in Nellio for 6 months"; a later culture test then offers to use those answers
+ * (compared with the new company's culture) or to answer again. The candidate never sees a result. */
 (function () {
   const I18N = window.PathwayI18n;
   const config = window.PATHWAY_SUPABASE_CONFIG || {};
@@ -44,6 +46,71 @@
     root.innerHTML = shell(`<main class="completion-screen culture-done"><section class="completion-content"><div class="completion-mark" aria-hidden="true">✓</div><h1>${esc(t('Thank you!'))}</h1><p>${esc(text)}</p></section></main>`);
     // The thank-you screen fills the page under the header, white, with the footer at the bottom (no grey band under it).
     root.querySelector('.candidate-app')?.classList.add('is-done');
+  }
+
+  function errorBox(message) {
+    const box = root.querySelector('#culture-error');
+    box.textContent = t(message || 'Something went wrong. Please try again.');
+    box.hidden = false;
+  }
+
+  // ---- Answers kept in Nellio before: use them for this company or answer again
+  function renderReuse() {
+    const C = window.NellioCulture;
+    const company = view.companyName || t('the company');
+    const top = (view.previous.top || []).map(id => C && C.statement(id)).filter(Boolean);
+    root.innerHTML = shell(`<main class="interview-main"><section class="candidate-form-card interview-card">
+      <div class="job-kicker">${esc(t('Culture fit'))}</div>
+      <h1 class="interview-title">${esc(t('You already answered this questionnaire'))}</h1>
+      <p class="interview-intro">${esc(t('You answered this questionnaire on {date} and chose to keep your answers in Nellio. You can use them for this application or answer it again.', { date: dateText(view.previous.completedAt) }))}</p>
+      ${top.length ? `<p class="form-intro">${esc(t('What mattered most to you:'))}</p><ul class="culture-top">${top.map(item => `<li>${esc(t(item.text))}</li>`).join('')}</ul>` : ''}
+      <p class="form-intro">${esc(t('If you use them, your answers will be compared with the way {company} works and sent to its hiring team.', { company }))}</p>
+      <p class="form-intro behavior-error" id="culture-error" hidden></p>
+      <div class="behavior-choice">
+        <button class="btn btn-primary" type="button" id="culture-reuse">${esc(t('Use my previous answers'))}</button>
+        <button class="btn btn-quiet" type="button" id="culture-again">${esc(t('Answer again'))}</button>
+      </div>
+    </section></main>`);
+    root.querySelector('#culture-again').addEventListener('click', renderIntro);
+    root.querySelector('#culture-reuse').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await call({ action: 'reuse', token });
+        renderDone();
+        window.scrollTo({ top: 0 });
+      } catch (error) {
+        button.disabled = false;
+        errorBox(error.message);
+      }
+    });
+  }
+
+  // ---- Candidate, before sending: the optional consent to keep the answers
+  function renderFinish(answers) {
+    root.innerHTML = shell(`<main class="interview-main"><section class="candidate-form-card interview-card">
+      <div class="job-kicker">${esc(t('Culture fit'))}</div>
+      <h1 class="interview-title">${esc(t('Ready to send'))}</h1>
+      <p class="interview-intro">${esc(t('Your answers will be sent to the hiring team of {company}.', { company: view.companyName || t('the company') }))}</p>
+      <label class="behavior-consent"><input type="checkbox" id="culture-keep"> <span>${esc(t('Keep my answers in Nellio for 6 months to reuse them in other applications. Nellio keeps the order in which you sorted the statements, and you can ask for them to be deleted at any time.'))}</span></label>
+      <p class="form-intro behavior-error" id="culture-error" hidden></p>
+      <button class="btn btn-primary candidate-apply" type="button" id="culture-send">${esc(t('Send my answers'))}</button>
+      <button class="candidate-back" type="button" id="culture-back">← ${esc(t('Back'))}</button>
+    </section></main>`);
+    root.querySelector('#culture-back').addEventListener('click', () => { view.progress = answers; renderFunnel(); });
+    root.querySelector('#culture-send').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        await call({ action: 'submit', token, answers, keep: root.querySelector('#culture-keep').checked });
+        renderDone();
+        window.scrollTo({ top: 0 });
+      } catch (error) {
+        button.disabled = false;
+        errorBox(error.message);
+      }
+    });
+    window.scrollTo({ top: 0 });
   }
 
   function renderIntro() {
@@ -91,6 +158,13 @@
       progress: view.progress,
       onProgress: progress => { view.progress = progress; return call({ action: 'save', token, progress, roleTitle }); },
       onSubmit: async answers => {
+        if (view.kind === 'candidate') {
+          // all five steps are saved, so a reload comes back to the last step; the consent is asked on the next screen
+          view.progress = answers;
+          call({ action: 'save', token, progress: answers }).catch(() => { /* saving is best effort */ });
+          renderFinish(answers);
+          return;
+        }
         await call({ action: 'submit', token, answers, roleTitle });
         renderDone();
         window.scrollTo({ top: 0 });
@@ -107,7 +181,9 @@
     if (view.state !== 'invited' && view.state !== 'started') { renderInvalid('This link is no longer active.'); return; }
     roleTitle = view.roleTitle || '';
     const started = view.progress && Object.keys(view.progress).length > 0;
-    if (started) renderFunnel(); else renderIntro();
+    if (started) renderFunnel();
+    else if (view.kind === 'candidate' && view.previous) renderReuse();
+    else renderIntro();
   }
 
   async function start() {

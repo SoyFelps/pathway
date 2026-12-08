@@ -1345,7 +1345,7 @@
   });
   const CULTURE_EVENT_LABEL = () => ({
     sent: t('Culture fit test sent'), resent: t('Culture fit test sent again'), reminder: t('Culture fit reminder sent'), started: t('Culture fit test started'),
-    completed: t('Culture fit test completed'), expired: t('Culture fit link expired'), cancelled: t('Culture fit test cancelled'), blocked: t('Culture fit test could not be sent')
+    completed: t('Culture fit test completed'), reused: t('Culture fit answers reused'), expired: t('Culture fit link expired'), cancelled: t('Culture fit test cancelled'), blocked: t('Culture fit test could not be sent')
   });
   // What one side's points mean, in words (company and candidate use the same scale: -3 to 3).
   function culturePointLabel(points) {
@@ -1388,7 +1388,9 @@
       let body = '';
       const canAct = hasPermission('applicants') && !workspaceIsFree();
       const buttons = [];
-      if (test && test.state === 'completed') body = cultureResultHtml(test) + '<p class="match-when">' + esc(t('Completed on {date}', { date: dateOf(test.completedAt) })) + '</p>';
+      if (test && test.state === 'completed') body = cultureResultHtml(test) + '<p class="match-when">' + esc(t('Completed on {date}', { date: dateOf(test.completedAt) })) + '</p>'
+        // answers the candidate kept in Nellio and chose to use again (scored against this company's culture)
+        + (test.reusedFromCompletedAt ? '<p class="match-when">' + esc(t('Answers reused from a questionnaire taken on {date}.', { date: dateOf(test.reusedFromCompletedAt) })) + '</p>' : '');
       else if (test && test.state === 'pending') body = '<p class="muted">' + t('The test is being prepared and will be e-mailed to the candidate in a few seconds.') + '</p>';
       else if (test && test.state === 'blocked') { body = '<div class="ai-note is-warn">' + esc(CULTURE_BLOCKED_TEXT()[test.blockedReason] || t('The test could not be sent.')) + '</div>'; if (canAct) buttons.push(['resend', t('Try again'), true]); }
       else if (test && (test.state === 'invited' || test.state === 'started')) {
@@ -6290,7 +6292,7 @@
           const person = item.actorUserId ? people.find(entry => entry.userId === item.actorUserId) : null;
           const by = item.actorUserId ? t('By {name}', { name: esc(person ? personLabel(person) : t('a former team member')) }) : '';
           const test = tests.find(row => row.id === item.testId);
-          const level = item.kind === 'completed' && test && CULTURE_LEVEL()[test.fitLevel] ? esc(CULTURE_LEVEL()[test.fitLevel][0]) : '';
+          const level = (item.kind === 'completed' || item.kind === 'reused') && test && CULTURE_LEVEL()[test.fitLevel] ? esc(CULTURE_LEVEL()[test.fitLevel][0]) : '';
           const reason = item.kind === 'blocked' && item.data && CULTURE_BLOCKED_TEXT()[item.data.reason] ? esc(CULTURE_BLOCKED_TEXT()[item.data.reason]) : '';
           events.push({ at: item.createdAt, tone: 'interview', title: esc(labels[item.kind] || item.kind), detail: [level, reason, by].filter(Boolean).join(' · ') });
         });

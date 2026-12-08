@@ -161,3 +161,45 @@ test('the public page and the app: same funnel component, the panel tab, the bel
   assert.ok(builder.includes("{ key: 'team_fit', label: 'Culture Fit', color: 'stage-team-fit' }"), 'the column is now called Culture Fit (key unchanged)');
   for (const piece of ['data-right-tab="culture"', 'mountCulturePanel(', 'listCultureTestNotices(', 'markCultureTestNoticeSeen(', 'showCompanyCulture(', 'listCultureTestEvents(']) assert.ok(builder.includes(piece), piece);
 });
+
+// Reuse of a candidate's answers for 6 months (owner decision 2026-12-08), like the behavioral profile but keeping the ANSWERS.
+const reuseMigration = read('supabase/migrations/20261208140000_culture_reuse.sql');
+const culturePage = read('culture.js');
+
+test('kept answers last 6 calendar months from the questionnaire they came from', async () => {
+  const { profileExpiry } = await loadLogic();
+  assert.equal(profileExpiry(new Date('2026-12-08T10:00:00Z')).toISOString(), '2027-06-08T10:00:00.000Z');
+});
+
+test('database: the kept answers are closed to every browser role, have no company link and go away when they expire', () => {
+  assert.match(reuseMigration, /alter table public\.culture_answer_profiles enable row level security;\s*revoke all on public\.culture_answer_profiles from public, anon, authenticated;\s*grant all on public\.culture_answer_profiles to service_role;/);
+  const table = reuseMigration.slice(reuseMigration.indexOf('create table public.culture_answer_profiles'), reuseMigration.indexOf('create index culture_answer_profiles'));
+  assert.doesNotMatch(table, /references|workspace_id|company_id/, 'no company link');
+  assert.doesNotMatch(reuseMigration, /grant select[^;]*culture_answer_profiles|culture_answer_profiles to authenticated/);
+  assert.match(reuseMigration, /grant select \(reused_from_completed_at\) on public\.culture_tests to authenticated;/);
+  assert.match(reuseMigration, /'completed', 'reused', 'expired'/);
+  assert.match(reuseMigration, /delete from public\.culture_answer_profiles where expires_at < now\(\);/);
+  assert.match(reuseMigration, /grant execute on function public\.culture_answer_profile_erase\(text\) to service_role;/);
+});
+
+test('server: answers are kept only with consent, a reuse is scored against the new culture and never renews the 6 months', () => {
+  assert.match(index, /if \(body\.keep === true\)/);
+  const reuse = index.slice(index.indexOf('async function actionReuse'), index.indexOf('// Signed-in team'));
+  assert.match(reuse, /fitOf\(test\.company_scores, funnel\.value\)/, 'compared with THIS test\'s culture');
+  assert.match(reuse, /reused_from_completed_at: saved\.completed_at/);
+  assert.doesNotMatch(reuse, /culture_answer_profiles"\)\.upsert|expires_at:/, 'reuse leaves the 6 months alone');
+  assert.match(index, /if \(action === "reuse"\) return await actionReuse\(req, body\);/);
+  // only the holder of an open candidate link sees the date and the 3 statements that mattered most; never a score
+  assert.match(index, /previous: previous \? \{ completedAt: previous\.completed_at, top: previous\.answers\.most3 \} : null/);
+});
+
+test('candidate page: the consent box starts unticked and says the answers are kept; the reuse screen lets the candidate choose', () => {
+  assert.match(culturePage, /<input type="checkbox" id="culture-keep">/);
+  assert.doesNotMatch(culturePage, /id="culture-keep" checked/);
+  assert.match(culturePage, /keep: root\.querySelector\('#culture-keep'\)\.checked/);
+  assert.match(culturePage, /Nellio keeps the order in which you sorted the statements/);
+  assert.match(culturePage, /action: 'reuse', token/);
+  assert.match(culturePage, /id="culture-again"/);
+  assert.match(culturePage, /view\.kind === 'candidate' && view\.previous\) renderReuse\(\)/);
+  assert.match(builder, /Answers reused from a questionnaire taken on \{date\}\./);
+});

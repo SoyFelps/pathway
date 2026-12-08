@@ -365,18 +365,18 @@
   const CULTURE_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/culture-test`;
   const mapCultureTest = row => ({
     id: row.id, flowId: row.flow_id, email: row.candidate_email, applicantId: row.applicant_id || null, companyId: row.company_id || null, state: row.state,
-    blockedReason: row.blocked_reason || null, result: row.result || null, fitLevel: row.fit_level || null, language: row.language || null, sentBy: row.sent_by || null,
+    blockedReason: row.blocked_reason || null, result: row.result || null, fitLevel: row.fit_level || null, reusedFromCompletedAt: row.reused_from_completed_at || null, language: row.language || null, sentBy: row.sent_by || null,
     invitedAt: row.invited_at || null, reminderAt: row.reminder_at || null, startedAt: row.started_at || null, completedAt: row.completed_at || null,
     expiresAt: row.expires_at || null, createdAt: row.created_at || null
   });
   const fromCultureResult = row => row ? ({
     id: row.id, flowId: row.flowId, email: row.email, applicantId: row.applicantId || null, companyId: row.companyId || null, state: row.state, blockedReason: row.blockedReason || null,
-    result: row.result || null, fitLevel: row.fitLevel || null, language: row.language || null, sentBy: null, invitedAt: row.invitedAt || null, reminderAt: row.reminderAt || null,
+    result: row.result || null, fitLevel: row.fitLevel || null, reusedFromCompletedAt: row.reusedFromCompletedAt || null, language: row.language || null, sentBy: null, invitedAt: row.invitedAt || null, reminderAt: row.reminderAt || null,
     startedAt: row.startedAt || null, completedAt: row.completedAt || null, expiresAt: row.expiresAt || null, createdAt: row.createdAt || null
   }) : null;
   async function listCultureTests(workspaceId, flowId = '') {
     await requireSession();
-    let query = client.from('culture_tests').select('id,flow_id,candidate_email,applicant_id,company_id,state,blocked_reason,result,fit_level,language,sent_by,invited_at,reminder_at,started_at,completed_at,expires_at,created_at')
+    let query = client.from('culture_tests').select('id,flow_id,candidate_email,applicant_id,company_id,state,blocked_reason,result,fit_level,reused_from_completed_at,language,sent_by,invited_at,reminder_at,started_at,completed_at,expires_at,created_at')
       .eq('workspace_id', workspaceId).order('created_at', { ascending: true }).limit(5000);
     if (flowId) query = query.eq('flow_id', flowId);
     const { data, error } = await query;

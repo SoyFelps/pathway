@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { companyLogoUrl } from "./brand-mail.ts";
 import { buildCandidateEmail, buildRaterEmail, type BuiltEmail, emailLanguage, languageOfProfile, multiLine, singleLine } from "./email.ts";
 import {
-  checkFunnel, cleanProgress, dimensionsOf, EMAIL_RE, fitOf, hashToken, looksLikeToken, newToken, pointsOf, shuffledIds, STATEMENT_SET, UUID_RE, validScores,
+  checkFunnel, cleanProgress, dimensionsOf, EMAIL_RE, fitOf, hashToken, looksLikeToken, newToken, pointsOf, profileExpiry, shuffledIds, STATEMENT_SET, UUID_RE, validScores,
 } from "./logic.ts";
 
 // Culture fit test (plano-fit-cultural.md, owner decisions 2026-12-07). No AI: the answers are scored here, in code.
@@ -12,6 +12,9 @@ import {
 //  * Signed-in team: resend / retry / cancel a candidate's test (people who review candidates), invite someone to describe a company's
 //    culture or answer it themselves (people who manage companies). A newer answer replaces the company's culture.
 //  * tick (woken every 10 seconds by the database, only when something is due): sends the tests, the reminders, and blocks what cannot go.
+//  * Saved answers: only when the candidate ticks the consent box before sending, Nellio keeps their ANSWERS (culture_answer_profiles, no
+//    company) for 6 months; a later culture test anywhere in Nellio offers "use my previous answers" (scored against THAT company's culture)
+//    or "answer again". A reuse never extends the 6 months. Deleted when it expires or on request (culture_answer_profile_erase).
 // The browser only READS the tables (database policies); every change goes through here, as service role, after the checks below.
 
 const APP_ORIGINS = new Set([
@@ -159,7 +162,7 @@ async function mailRater(rater: Row, kind: "invite" | "reminder", key: string): 
 function testRow(t: Row) {
   return {
     id: t.id, flowId: t.flow_id, email: t.candidate_email, applicantId: t.applicant_id, companyId: t.company_id, state: t.state, blockedReason: t.blocked_reason,
-    result: t.result, fitLevel: t.fit_level, language: t.language, invitedAt: t.invited_at, reminderAt: t.reminder_at, startedAt: t.started_at,
+    result: t.result, fitLevel: t.fit_level, reusedFromCompletedAt: t.reused_from_completed_at, language: t.language, invitedAt: t.invited_at, reminderAt: t.reminder_at, startedAt: t.started_at,
     completedAt: t.completed_at, expiresAt: t.expires_at, createdAt: t.created_at,
   };
 }
@@ -247,11 +250,22 @@ async function fromToken(req: Request, body: Record<string, unknown>): Promise<F
   return rater ? { kind: "rater", rater } : fail(req, 404, "This link was not found.");
 }
 
+/** The candidate's saved answers, if still valid (6 months from the questionnaire they came from) and from the same set of statements. */
+async function savedAnswers(email: string): Promise<Row | null> {
+  const { data } = await admin!.from("culture_answer_profiles").select("*").eq("email", email).gt("expires_at", new Date().toISOString()).maybeSingle();
+  return data && data.statement_set === STATEMENT_SET && checkFunnel(data.answers).ok ? data : null;
+}
+
 async function publicView(found: Found) {
   if (found.kind === "candidate") {
     const t = found.test;
     const ctx = await testContext(t);
+    const open = t.state === "invited" || t.state === "started";
+    const previous = open ? await savedAnswers(t.candidate_email) : null;
     return {
+      // the candidate's own saved answers (only to the holder of a link sent to that e-mail): the date and their 3 most important statements
+      previous: previous ? { completedAt: previous.completed_at, top: previous.answers.most3 } : null,
+      reusedFromCompletedAt: t.reused_from_completed_at,
       kind: "candidate", state: t.state, language: t.language || "en", candidateName: ctx.candidateName, jobTitle: ctx.jobTitle,
       companyName: ctx.companyName, brandLogoUrl: ctx.brandLogoUrl, brandColor: ctx.brandColor,
       itemOrder: t.item_order || [], progress: t.state === "completed" ? {} : (t.progress || {}), expiresAt: t.expires_at,
@@ -331,6 +345,14 @@ async function actionSubmit(req: Request, body: Record<string, unknown>) {
     if (!updated) return fail(req, 409, "You already sent your answers. Thank you!");
     await addEvent(test, "completed", "candidate");
     await admin!.from("culture_tokens").delete().eq("test_id", test.id);
+    // Only with the candidate's consent: Nellio keeps these answers for 6 months (a newer answer replaces the older one).
+    if (body.keep === true) {
+      const { error: keepError } = await admin!.from("culture_answer_profiles").upsert({
+        email: test.candidate_email, statement_set: STATEMENT_SET, answers: funnel.value, completed_at: now,
+        expires_at: profileExpiry(new Date(now)).toISOString(), consented_at: new Date().toISOString(),
+      }, { onConflict: "email" });
+      if (keepError) console.error("culture-test: answers not kept", keepError.message);
+    }
     return response(req, 200, { done: true });
   }
   const rater = found.rater;
@@ -346,6 +368,32 @@ async function actionSubmit(req: Request, body: Record<string, unknown>) {
     return databaseFailure(req, saveError as { code?: string; message?: string });
   }
   await admin!.from("culture_tokens").delete().eq("rater_id", rater.id);
+  return response(req, 200, { done: true });
+}
+
+/** The candidate uses the answers kept in Nellio: scored against THIS test's culture. The saved copy is not renewed. */
+async function actionReuse(req: Request, body: Record<string, unknown>) {
+  const found = await fromToken(req, body);
+  if (found instanceof Response) return found;
+  if (found.kind !== "candidate") return fail(req, 404, "This link was not found.");
+  const test = found.test;
+  const closed = closedMessage(test.state, "candidate");
+  if (closed) return fail(req, 409, closed);
+  if (!validScores(test.company_scores)) return fail(req, 409, "This link is no longer active.");
+  const saved = await savedAnswers(test.candidate_email);
+  if (!saved) return fail(req, 409, "Your saved answers are no longer available. Please answer the questionnaire.");
+  const funnel = checkFunnel(saved.answers);
+  if (!funnel.ok) return fail(req, 409, "Your saved answers are no longer available. Please answer the questionnaire.");
+  const fit = fitOf(test.company_scores, funnel.value);
+  const now = new Date().toISOString();
+  const { data: updated, error } = await admin!.from("culture_tests").update({
+    state: "completed", answers: funnel.value, progress: {}, result: fit.result, fit_score: fit.score, fit_level: fit.level,
+    reused_from_completed_at: saved.completed_at, completed_at: now, started_at: test.started_at || now, notice_at: now,
+  }).eq("id", test.id).in("state", ["invited", "started"]).select("id").maybeSingle();
+  if (error) return databaseFailure(req, error);
+  if (!updated) return fail(req, 409, "You already sent your answers. Thank you!");
+  await addEvent(test, "reused", "candidate", null, { from: saved.completed_at });
+  await admin!.from("culture_tokens").delete().eq("test_id", test.id);
   return response(req, 200, { done: true });
 }
 
@@ -506,6 +554,7 @@ Deno.serve(async (req: Request) => {
     if (action === "get") return await actionGet(req, body);
     if (action === "save") return await actionSave(req, body);
     if (action === "submit") return await actionSubmit(req, body);
+    if (action === "reuse") return await actionReuse(req, body);
     if (action === "tick") return await actionTick(req);
     const signedIn = ["resend", "cancel", "inviteRater", "resendRater", "cancelRater", "answerNow"];
     if (signedIn.includes(action)) {

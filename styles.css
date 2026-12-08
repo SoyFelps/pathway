@@ -1281,6 +1281,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .culture-options{max-width:none;margin-bottom:6px;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media(max-width:860px){.culture-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.culture-options{grid-template-columns:1fr}}
+.culture-top{margin:0 0 14px;padding-left:20px;color:var(--text-body);font-size:14px;line-height:1.6}
 .culture-option{padding:10px 12px;align-items:flex-start;gap:10px;line-height:1.35}
 .culture-option input{flex:0 0 auto;margin:1px 0 0}
 .culture-option.is-checked{border-color:var(--green-selected);background:var(--bg-page)}

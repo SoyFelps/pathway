@@ -221,3 +221,11 @@ export async function hashToken(token: string): Promise<string> {
 export function looksLikeToken(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
 }
+
+/** Saved answers (only with the candidate's consent) can be reused for 6 calendar months from the questionnaire they came from. */
+export const PROFILE_MONTHS = 6;
+export function profileExpiry(completedAt: Date): Date {
+  const d = new Date(completedAt.getTime());
+  d.setUTCMonth(d.getUTCMonth() + PROFILE_MONTHS);
+  return d;
+}
