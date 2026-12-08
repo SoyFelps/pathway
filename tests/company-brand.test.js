@@ -29,7 +29,7 @@ test('the interview and room pages show the company logo or name, "Powered by Ne
 });
 
 test('the functions send the company logo and colour, and the pages load the brand script', () => {
-  for (const fn of ['interviews', 'meetings', 'culture-test']) assert.equal(read(`supabase/functions/${fn}/brand-mail.ts`), read('supabase/functions/applications/brand-mail.ts'), `${fn}: identical copy`);
+  for (const fn of ['interviews', 'meetings', 'culture-test', 'behavior-test']) assert.equal(read(`supabase/functions/${fn}/brand-mail.ts`), read('supabase/functions/applications/brand-mail.ts'), `${fn}: identical copy`);
   assert.ok(read('supabase/functions/meetings/index.ts').includes('brandLogoUrl: ctx.brandLogoUrl, brandColor: ctx.brandColor'));
   assert.ok(read('supabase/functions/interviews/index.ts').includes('brandLogoUrl: ctx.brandLogoUrl, brandColor: ctx.brandColor,\n    kind: iv.kind'));
   for (const page of ['interview.html', 'meeting.html', 'lab/room.html']) {

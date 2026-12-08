@@ -79,6 +79,7 @@
     { key: 'new', label: 'New', color: 'stage-new', locked: true },
     { key: 'screening', label: 'Screening', color: 'stage-screening', defaultOn: true },
     { key: 'team_fit', label: 'Culture Fit', color: 'stage-team-fit' },
+    { key: 'behavioral', label: 'Behavioral', color: 'stage-behavioral' },
     { key: 'skill_fit', label: 'Skill Fit', color: 'stage-skill-fit' },
     { key: 'ai_interview', label: 'AI Interview', color: 'stage-ai-interview', defaultOn: true },
     { key: 'interview', label: 'Interview', color: 'stage-interview', defaultOn: true },
@@ -250,7 +251,7 @@
   const NOTIF_REFRESH_MS = 60000;
   const BELL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
   async function refreshNotifications(force = false) {
-    if (!workspace || !hasPermission('applicants')) { notifications = []; mentionNotifs = []; aiNotifs = []; interviewNotifs = []; cultureNotifs = []; paintNotifications(); return; }
+    if (!workspace || !hasPermission('applicants')) { notifications = []; mentionNotifs = []; aiNotifs = []; interviewNotifs = []; cultureNotifs = []; behaviorNotifs = []; paintNotifications(); return; }
     if (!force && Date.now() - notifLoadedAt < 15000) return;
     try {
       notifications = await window.PathwayBackend.listFlowNotifications(workspace.id);
@@ -260,11 +261,12 @@
     try { aiNotifs = await window.PathwayBackend.listAiInterviewNotices(workspace.id); } catch (error) { /* keep what we had */ }
     try { interviewNotifs = await window.PathwayBackend.listCandidateInterviewNotices(workspace.id); } catch (error) { /* keep what we had */ }
     try { cultureNotifs = await window.PathwayBackend.listCultureTestNotices(workspace.id); } catch (error) { /* keep what we had */ }
+    try { behaviorNotifs = await window.PathwayBackend.listBehaviorTestNotices(workspace.id); } catch (error) { /* keep what we had */ }
     if (interviewNotifs.some(item => item.state === 'reschedule_requested')) await loadInterviewProposals();
     // The notifications page, when open, follows the bell: it is redrawn only if something changed.
     if (root.querySelector('.notifications-page')) void refreshNotificationPage();
     // On the board, the interview tags (sent, completed, badge) follow what happened since the board was loaded.
-    if (root.querySelector('.applicants-page') && !modalRoot.innerHTML) { void refreshAiInterviewTags(); void refreshInterviewTags(); void refreshResumeMatches(); void refreshCultureTests(); }
+    if (root.querySelector('.applicants-page') && !modalRoot.innerHTML) { void refreshAiInterviewTags(); void refreshInterviewTags(); void refreshResumeMatches(); void refreshCultureTests(); void refreshBehaviorTests(); }
     // Already looking at that job's board: show the new candidates there instead of lighting the bell.
     const onBoard = root.querySelector('.applicants-page') && !modalRoot.innerHTML;
     const showingThatJob = applicantFilter && notifications.some(item => item.flowId === applicantFilter);
@@ -275,7 +277,7 @@
   function paintNotifications() {
     const host = root.querySelector('#notif'); if (!host) return;
     const badge = host.querySelector('.notif-badge'), menu = host.querySelector('.notif-menu'), button = host.querySelector('#notif-bell');
-    const total = notifications.length + mentionNotifs.length + aiNotifs.length + interviewNotifs.length + cultureNotifs.length;
+    const total = notifications.length + mentionNotifs.length + aiNotifs.length + interviewNotifs.length + cultureNotifs.length + behaviorNotifs.length;
     badge.textContent = total > 9 ? '9+' : String(total);
     badge.hidden = !total;
     button.setAttribute('aria-label', total ? t('Notifications, {count} unread', { count: total }) : t('Notifications'));
@@ -283,18 +285,28 @@
     const aiItems = aiNotifs.map(item => '<button type="button" class="notif-item" data-notif-ai="' + esc(item.id) + '" data-notif-ai-flow="' + esc(item.flowId) + '" data-notif-ai-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifAiText(item.candidateName) + '</span><span class="notif-sub">' + notifImpressionText(item.impression) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '') + '</span></button>').join('');
     const interviewItems = interviewNotifs.map(item => '<button type="button" class="notif-item" data-notif-iv="' + esc(item.id) + '" data-notif-iv-flow="' + esc(item.flowId) + '" data-notif-iv-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifInterviewText(item.state, item.candidateName) + '</span><span class="notif-sub">' + interviewNoticeSub(item.id, item.jobTitle) + '</span></button>').join('');
     const cultureItems = cultureNotifs.map(item => '<button type="button" class="notif-item" data-notif-culture="' + esc(item.id) + '" data-notif-culture-flow="' + esc(item.flowId) + '" data-notif-culture-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifCultureText(item.candidateName) + '</span><span class="notif-sub">' + esc(CULTURE_LEVEL()[item.fitLevel] ? CULTURE_LEVEL()[item.fitLevel][0] : t('Culture fit')) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '') + '</span></button>').join('');
+    const behaviorItems = behaviorNotifs.map(item => '<button type="button" class="notif-item" data-notif-behavior="' + esc(item.id) + '" data-notif-behavior-flow="' + esc(item.flowId) + '" data-notif-behavior-email="' + esc(item.candidateEmail) + '"><span class="notif-text">' + notifBehaviorText(item.candidateName) + '</span><span class="notif-sub">' + esc(item.reused ? t('Reused profile') : t('Behavioral profile')) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '') + '</span></button>').join('');
     menu.innerHTML = (total
-      ? interviewItems + cultureItems + aiItems + mentionItems + notifications.map(item => '<button type="button" class="notif-item" data-notif-flow="' + esc(item.flowId) + '"><span class="notif-text">' + notifJobText(item.jobTitle) + '</span><span class="notif-sub">' + tn('{count} new candidate', '{count} new candidates', item.newCount) + (item.companyName ? ' · ' + esc(item.companyName) : '') + '</span></button>').join('')
+      ? interviewItems + cultureItems + behaviorItems + aiItems + mentionItems + notifications.map(item => '<button type="button" class="notif-item" data-notif-flow="' + esc(item.flowId) + '"><span class="notif-text">' + notifJobText(item.jobTitle) + '</span><span class="notif-sub">' + tn('{count} new candidate', '{count} new candidates', item.newCount) + (item.companyName ? ' · ' + esc(item.companyName) : '') + '</span></button>').join('')
       : `<div class="notif-empty">${t('You are all caught up.')}</div>`) + `<div class="notif-footer"><button type="button" class="notif-see-all" data-notif-all>${t('See all')}</button></div>`;
   }
   // Notification texts, shared by the bell and the notifications page (names are escaped before going into the sentence).
   const notifMentionText = author => t('{name} mentioned you in a comment', { name: '<strong>' + esc(author || t('A teammate')) + '</strong>' });
   const notifCultureText = candidate => t('{name} completed the culture fit test', { name: '<strong>' + esc(candidate) + '</strong>' });
+  const notifBehaviorText = candidate => t('{name} completed the behavioral profile', { name: '<strong>' + esc(candidate) + '</strong>' });
   const notifAiText = candidate => t('{name} finished the AI interview', { name: '<strong>' + esc(candidate) + '</strong>' });
   const notifJobText = title => t('There are new applications for {job}', { job: '<strong>' + esc(title || t('Untitled role')) + '</strong>' });
   const notifImpressionText = impression => !impression ? t('Evaluation pending') : impression === 'positive' ? t('Positive impression') : impression === 'mixed' ? t('Mixed impression') : t('Negative impression');
   // Opens what a notification is about (the bell and the notifications page share this): a finished AI interview, a mention, or a job's new candidates.
   function openNotificationTarget(target) {
+    const behaviorNotice = target.closest('[data-notif-behavior]');
+    if (behaviorNotice) {
+      const noticeId = behaviorNotice.dataset.notifBehavior;
+      behaviorNotifs = behaviorNotifs.filter(item => item.id !== noticeId); paintNotifications();
+      window.PathwayBackend.markBehaviorTestNoticeSeen(noticeId).catch(() => {});
+      pendingCandidateOpen = { flowId: behaviorNotice.dataset.notifBehaviorFlow, email: String(behaviorNotice.dataset.notifBehaviorEmail || '').trim().toLowerCase() };
+      pendingOpenBehaviorTab = true; applicantFilter = pendingCandidateOpen.flowId; applicantSearch = ''; void renderApplicants(); return true;
+    }
     const cultureNotice = target.closest('[data-notif-culture]');
     if (cultureNotice) {
       const noticeId = cultureNotice.dataset.notifCulture;
@@ -1316,7 +1328,8 @@
   function cardChecksHtml(applicant) {
     const rows = [
       [t('Resume'), CARD_RESUME_ICON, resumeMatchChip(resumeMatchFor(applicant.id), true)],
-      [t('Culture fit'), CARD_CULTURE_ICON, cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)]
+      [t('Culture fit'), CARD_CULTURE_ICON, cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)],
+      [t('Behavioral'), CARD_BEHAVIOR_ICON, behaviorChip(behaviorFor(applicant.flow_id, applicant.candidate_email), true)]
     ].filter(row => row[2]);
     return rows.length ? '<div class="applicant-card-checks">' + rows.map(([name, icon, chip]) => '<div class="card-check"><span class="card-check-name">' + icon + esc(name) + '</span>' + chip + '</div>').join('') + '</div>' : '';
   }
@@ -1421,6 +1434,151 @@
     const reload = () => window.PathwayBackend.listCultureTests(workspace.id, flowId).then(rows => {
       const wanted = String(email || '').trim().toLowerCase();
       rows.filter(row => row.email === wanted).forEach(storeCultureTest);
+      if (!busy) render();
+    }).catch(() => {});
+    void reload().then(follow);
+  }
+  // ---- Behavioral profile (plano-teste-comportamental.md): one test per candidate and job, sent when the card enters the Behavioral column.
+  // The team sees the 7 styles the candidate described (self-reported), one interview question per strong style and a note when the answers
+  // look careless. Never a decision, never a "personality" label.
+  let behaviorMap = new Map();
+  let behaviorNotifs = [];
+  let pendingOpenBehaviorTab = false;
+  function setBehaviorTests(rows) {
+    const next = new Map();
+    for (const row of rows) { const key = cultureKey(row.flowId, row.email); const known = next.get(key); if (!known || String(row.createdAt || '') >= String(known.createdAt || '')) next.set(key, row); }
+    behaviorMap = next;
+  }
+  const behaviorSignature = () => [...behaviorMap.values()].map(row => row.id + row.state + (row.blockedReason || '')).join('|');
+  async function refreshBehaviorTests() {
+    if (!workspace || !hasPermission('applicants')) return;
+    try {
+      const before = behaviorSignature();
+      setBehaviorTests(await window.PathwayBackend.listBehaviorTests(workspace.id, applicantFilter));
+      if (behaviorSignature() !== before && root.querySelector('.applicants-page') && !modalRoot.innerHTML) renderApplicantBoard();
+    } catch (error) { /* keep what the board shows */ }
+  }
+  const behaviorFor = (flowId, email) => behaviorMap.get(cultureKey(flowId, email)) || null;
+  function storeBehaviorTest(row) {
+    if (!row) return;
+    const key = cultureKey(row.flowId, row.email);
+    const known = behaviorMap.get(key);
+    if (!known || known.placeholder || String(row.createdAt || '') >= String(known.createdAt || '')) behaviorMap.set(key, row);
+  }
+  // Entering the Behavioral column creates a test on the server (in the same save) unless one is already in play: "Preparing the test…" at once.
+  function expectBehaviorTests(groups) {
+    for (const group of groups) {
+      const latest = group.latest || group.items[0];
+      const known = behaviorFor(latest.flow_id, latest.candidate_email);
+      if (known && CULTURE_OPEN.includes(known.state)) continue;
+      behaviorMap.set(cultureKey(latest.flow_id, latest.candidate_email), { id: '', flowId: latest.flow_id, email: String(latest.candidate_email || '').trim().toLowerCase(), state: 'pending', createdAt: new Date().toISOString(), placeholder: true });
+    }
+  }
+  let behaviorWatchTimer = null;
+  function watchBehaviorTests() {
+    clearTimeout(behaviorWatchTimer);
+    const startedAt = Date.now();
+    const tick = async () => {
+      if (!root.querySelector('.applicants-page')) return;
+      await refreshBehaviorTests();
+      const settingUp = [...behaviorMap.values()].some(row => row.state === 'pending');
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 120000 && (settingUp || elapsed < 12000)) behaviorWatchTimer = setTimeout(tick, 3000);
+    };
+    behaviorWatchTimer = setTimeout(tick, 1500);
+  }
+  // [label, tone] of a test, or null when nothing should be shown.
+  function behaviorLook(test, onCard) {
+    if (!test) return null;
+    if (test.state === 'completed') return [t('Profile ready'), 'high'];
+    if (test.state === 'pending') return [t('Preparing the test…'), 'wait'];
+    if (test.state === 'invited' || test.state === 'started') return [onCard ? t('Test sent') : t('Behavioral test sent'), 'wait'];
+    if (test.state === 'blocked') return [onCard ? t('Test not sent') : t('Behavioral test not sent'), 'none'];
+    return null;
+  }
+  const CARD_BEHAVIOR_ICON = '<svg class="card-check-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="7" cy="17" r="1.8"/></svg>';
+  function behaviorChip(test, onCard) {
+    const look = behaviorLook(test, onCard);
+    if (!look) return '';
+    return '<span class="match-chip culture-chip is-' + look[1] + (onCard ? ' is-card' : '') + '" title="' + esc(t('Behavioral profile') + ': ' + look[0]) + '"><span>' + esc(look[0]) + '</span></span>';
+  }
+  const BEHAVIOR_BLOCKED_TEXT = () => ({ no_plan: t('The behavioral profile needs a paid plan.') });
+  const BEHAVIOR_EVENT_LABEL = () => ({
+    sent: t('Behavioral test sent'), resent: t('Behavioral test sent again'), reminder: t('Behavioral test reminder sent'), started: t('Behavioral test started'),
+    completed: t('Behavioral profile completed'), reused: t('Behavioral profile reused'), expired: t('Behavioral test link expired'),
+    cancelled: t('Behavioral test cancelled'), blocked: t('Behavioral test could not be sent')
+  });
+  function behaviorResultHtml(test) {
+    const P = window.NellioBehaviorProfile;
+    const result = test.result || {};
+    const dateOf = value => value ? window.PathwayI18n.formatDate(value, { dateStyle: 'medium' }) : '';
+    const questions = P.questionsOf(result.spectra);
+    return '<div class="match-head-chip">' + behaviorChip(test, false) + '</div>'
+      + (test.reusedFromCompletedAt ? '<p class="muted">' + esc(t('Result reused from a questionnaire taken on {date}.', { date: dateOf(test.reusedFromCompletedAt) })) + '</p>' : '')
+      + (result.coherent === false ? '<div class="ai-note is-warn">' + t('Some answers do not look consistent (for example, the same answer almost everywhere, or opposite answers to similar statements). Read this profile with extra care.') + '</div>' : '')
+      + '<h4 class="match-section-title">' + t('Work styles') + '</h4>' + P.barsHtml(result.spectra, t)
+      + (questions.length ? '<h4 class="match-section-title">' + t('Questions for the interview') + '</h4><ul class="behavior-questions">' + questions.map(item => '<li><span>' + esc(t('{style} style', { style: t(item.style) })) + '</span>' + esc(t(item.question)) + '</li>').join('') + '</ul>' : '')
+      + '<p class="match-disclaimer">' + t('Self-reported behavioral profile: these are the preferences the candidate described. Use it to support a conversation, never as the only reason for a decision.') + '</p>';
+  }
+  // The "Behavioral" tab of the candidate panel.
+  function mountBehaviorPanel(host, flowId, email, inColumn) {
+    if (!host) return;
+    let busy = false, confirming = false;
+    if (inColumn && !behaviorFor(flowId, email)) expectBehaviorTests([{ items: [{ flow_id: flowId, candidate_email: email }] }]);
+    const dateOf = value => value ? window.PathwayI18n.formatDate(value, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const render = (errorText = '') => {
+      if (!host.isConnected) return;
+      const test = behaviorFor(flowId, email);
+      const look = behaviorLook(test);
+      const title = !test ? t('No behavioral test') : test.state === 'pending' ? t('Preparing the test…') : test.state === 'expired' ? t('Link expired') : test.state === 'cancelled' ? t('Test cancelled') : test.state === 'started' ? t('Started, not finished') : look ? look[0] : '';
+      const head = '<header class="applicant-ai-head"><div><span class="eyebrow">' + t('Behavioral profile') + '</span><h3>' + esc(title) + '</h3></div><button type="button" class="btn btn-sm applicant-ai-close" data-behavior-close>' + t('Close') + '</button></header>';
+      let body = '';
+      const canAct = hasPermission('applicants') && !workspaceIsFree();
+      const buttons = [];
+      if (test && test.state === 'completed') body = behaviorResultHtml(test) + '<p class="match-when">' + esc(t('Completed on {date}', { date: dateOf(test.completedAt) })) + '</p>';
+      else if (test && test.state === 'pending') body = '<p class="muted">' + t('The test is being prepared and will be e-mailed to the candidate in a few seconds.') + '</p>';
+      else if (test && test.state === 'blocked') { body = '<div class="ai-note is-warn">' + esc(BEHAVIOR_BLOCKED_TEXT()[test.blockedReason] || t('The test could not be sent.')) + '</div>'; if (canAct) buttons.push(['resend', t('Try again'), true]); }
+      else if (test && (test.state === 'invited' || test.state === 'started')) {
+        body = '<p class="muted">' + esc(t('Sent on {date}. The link works until {until}.', { date: dateOf(test.invitedAt), until: dateOf(test.expiresAt) })) + '</p>'
+          + (test.startedAt ? '<p class="muted">' + esc(t('The candidate started on {date}.', { date: dateOf(test.startedAt) })) + '</p>' : '')
+          + (test.reminderAt ? '<p class="muted">' + esc(t('Reminder sent on {date}.', { date: dateOf(test.reminderAt) })) + '</p>' : '');
+        if (canAct) { buttons.push(['resend', t('Re-send e-mail'), false]); if (test.state === 'invited') buttons.push(['cancel', t('Cancel test'), false]); }
+      } else if (test && (test.state === 'expired' || test.state === 'cancelled')) {
+        body = '<p class="muted">' + esc(test.state === 'expired' ? t('The link expired on {date} without an answer.', { date: dateOf(test.expiresAt) }) : t('The test was cancelled.')) + '</p>';
+        if (canAct) buttons.push(['resend', t('Send a new test'), true]);
+      } else body = '<p class="muted">' + t('This candidate has no behavioral test.') + '</p>';
+      const actions = !buttons.length || busy ? '' : confirming
+        ? '<div class="ai-actions"><span class="ai-confirm">' + t('Cancel this test? The link stops working.') + ' <button type="button" class="btn btn-sm btn-danger" data-behavior-action="cancel-yes">' + t('Yes, cancel') + '</button><button type="button" class="btn btn-sm" data-behavior-action="cancel-no">' + t('Back') + '</button></span></div>'
+        : '<div class="ai-actions">' + buttons.map(([action, label, primary]) => '<button type="button" class="btn btn-sm' + (primary ? ' btn-primary' : '') + '" data-behavior-action="' + action + '">' + esc(label) + '</button>').join('') + '</div>';
+      host.innerHTML = head + '<div class="applicant-ai-body">' + (errorText ? '<div class="ai-note is-warn" role="alert">' + esc(errorText) + '</div>' : '') + body + (busy ? '<p class="muted">' + t('Working…') + '</p>' : '') + actions + '</div>';
+    };
+    const store = test => { if (test) behaviorMap.set(cultureKey(test.flowId, test.email), test); };
+    let polls = 0;
+    const follow = () => {
+      const test = behaviorFor(flowId, email);
+      if (!host.isConnected || polls >= 40 || !test || test.state !== 'pending') return;
+      polls++;
+      setTimeout(() => { if (host.isConnected) void reload().then(follow); }, 3000);
+    };
+    host.addEventListener('click', async event => {
+      if (event.target.closest('[data-behavior-close]')) { host.closest('.applicant-review-layout')?.classList.remove('is-previewing'); return; }
+      const action = event.target.closest('[data-behavior-action]')?.dataset.behaviorAction;
+      if (!action || busy) return;
+      if (action === 'cancel') { confirming = true; render(); return; }
+      if (action === 'cancel-no') { confirming = false; render(); return; }
+      const test = behaviorFor(flowId, email);
+      if (!test) return;
+      confirming = false; busy = true; render();
+      try {
+        store(action === 'cancel-yes' ? await window.PathwayBackend.cancelBehaviorTest(test.id) : await window.PathwayBackend.resendBehaviorTest(test.id));
+        busy = false; render();
+        if (action === 'resend' && (behaviorFor(flowId, email) || {}).state === 'invited') showToast(t('The behavioral test was sent.'));
+      } catch (error) { busy = false; render(error.message || t('Please try again.')); }
+    });
+    render();
+    const reload = () => window.PathwayBackend.listBehaviorTests(workspace.id, flowId).then(rows => {
+      const wanted = String(email || '').trim().toLowerCase();
+      rows.filter(row => row.email === wanted).forEach(storeBehaviorTest);
       if (!busy) render();
     }).catch(() => {});
     void reload().then(follow);
@@ -3062,17 +3220,19 @@
         if (!root.querySelector('.applicants-page')) return;
         jobCombobox.sync();
       }
-      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture] = await Promise.all([
+      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture, loadedBehavior] = await Promise.all([
         window.PathwayBackend.listApplicants(workspace.id, applicantFilter),
         window.PathwayBackend.getBoardConfig(workspace.id).catch(() => null),
         window.PathwayBackend.listAiInterviews(workspace.id, applicantFilter).catch(() => null),
         window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null),
         window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listCultureTests(workspace.id, applicantFilter).catch(() => null)
+        window.PathwayBackend.listCultureTests(workspace.id, applicantFilter).catch(() => null),
+        window.PathwayBackend.listBehaviorTests(workspace.id, applicantFilter).catch(() => null)
       ]);
       applicants = loadedApplicants;
       if (loadedMatches) setResumeMatches(loadedMatches);
       if (loadedCulture) setCultureTests(loadedCulture);
+      if (loadedBehavior) setBehaviorTests(loadedBehavior);
       if (loadedBoardConfig) boardConfig = loadedBoardConfig;
       if (loadedInterviews) setAiInterviews(loadedInterviews);
       if (loadedHumanInterviews) setInterviews(loadedHumanInterviews);
@@ -5661,6 +5821,8 @@
     const failedCount = movers.length - moved.length;
     if (status === 'team_fit') expectCultureTests(moved);
     if (status === 'team_fit' || moved.some(group => before.get(group.items[0].id)?.status === 'team_fit')) watchCultureTests();
+    if (status === 'behavioral') expectBehaviorTests(moved);
+    if (status === 'behavioral' || moved.some(group => before.get(group.items[0].id)?.status === 'behavioral')) watchBehaviorTests();
     moved.forEach(group => selectedCandidates.delete(group.key));
     renderApplicantBoard();
     const parts = [];
@@ -5804,6 +5966,8 @@
         });
         if (status === 'team_fit') expectCultureTests([group]);
         if (status === 'team_fit' || previous.includes('team_fit')) watchCultureTests();
+        if (status === 'behavioral') expectBehaviorTests([group]);
+        if (status === 'behavioral' || previous.includes('behavioral')) watchBehaviorTests();
       }
       if (positionOf.size) {
         // The stage is already saved here; if only the order fails, the card stays in its new stage and the order goes back to what it was.
@@ -6122,6 +6286,19 @@
           events.push({ at: item.createdAt, tone: 'interview', title: esc(labels[item.kind] || item.kind), detail: [level, reason, by].filter(Boolean).join(' · ') });
         });
       } catch (error) { /* the rest of the history is still shown */ }
+      // The behavioral profile test: every line of its history (a resend says who did it).
+      try {
+        const wanted = String(group.latest.candidate_email || '').trim().toLowerCase();
+        const tests = (await window.PathwayBackend.listBehaviorTests(workspace.id, group.latest.flow_id)).filter(row => row.email === wanted);
+        const lines = tests.length ? await window.PathwayBackend.listBehaviorTestEvents(tests.map(row => row.id)) : [];
+        const labels = BEHAVIOR_EVENT_LABEL();
+        lines.forEach(item => {
+          const person = item.actorUserId ? people.find(entry => entry.userId === item.actorUserId) : null;
+          const by = item.actorUserId ? t('By {name}', { name: esc(person ? personLabel(person) : t('a former team member')) }) : '';
+          const reason = item.kind === 'blocked' && item.data && BEHAVIOR_BLOCKED_TEXT()[item.data.reason] ? esc(BEHAVIOR_BLOCKED_TEXT()[item.data.reason]) : '';
+          events.push({ at: item.createdAt, tone: 'interview', title: esc(labels[item.kind] || item.kind), detail: [reason, by].filter(Boolean).join(' · ') });
+        });
+      } catch (error) { /* the rest of the history is still shown */ }
       if (!host.isConnected) return;
       const ai = aiInterviewFor(group.latest.flow_id, group.latest.candidate_email);
       if (ai) {
@@ -6177,12 +6354,15 @@
     const matchTab = Boolean(matchRow) || !workspaceIsFree();
     // The Culture fit tab: for a candidate who has a culture fit test (sent, blocked, done or from before).
     const cultureRow = cultureFor(applicant.flow_id, person.candidate_email) || (group.status === 'team_fit' ? { state: 'pending' } : null);
+    // The Behavioral tab: same rule.
+    const behaviorRow = behaviorFor(applicant.flow_id, person.candidate_email) || (group.status === 'behavioral' ? { state: 'pending' } : null);
     // The tab bar is always there (just "Resume" when there is no AI interview), because it also holds the close button of the panel on wide screens.
-    const rightTabs = `<div class="applicant-right-bar${aiRow || matchTab ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${matchTab ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="match">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="culture">${t('Culture fit')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
+    const rightTabs = `<div class="applicant-right-bar${aiRow || matchTab ? ' has-ai' : ''}"><div class="applicant-right-tabs" role="tablist" aria-label="${aiRow ? t('Resume and AI interview') : t('Resume')}"><button class="applicant-tab" type="button" role="tab" aria-selected="true" data-right-tab="resume">${t('Resume')}</button>${matchTab ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="match">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="ai">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="interview">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="culture">${t('Culture fit')}</button>` : ''}${behaviorRow ? `<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="behavior">${t('Behavioral')}</button>` : ''}<button class="applicant-tab" type="button" role="tab" aria-selected="false" data-right-tab="logs">${t('Logs')}</button></div><button class="modal-x applicant-right-close" data-close aria-label="${t('Close applicant details')}">×</button></div>`;
     const aiPane = aiRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="ai"><section class="applicant-ai-panel" id="applicant-ai-panel" aria-label="${t('AI interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
     const interviewPane = interviewRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="interview"><section class="applicant-ai-panel" id="applicant-interview-panel" aria-label="${t('Interview')}"><div class="applicant-ai-loading">${t('Loading the interview…')}</div></section></div>` : '';
     const matchPane = matchTab ? `<div class="applicant-right-pane is-hidden" data-right-pane="match"><section class="applicant-ai-panel" id="applicant-match-panel" aria-label="${t('Resume analysis')}"></section></div>` : '';
     const culturePane = cultureRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="culture"><section class="applicant-ai-panel" id="applicant-culture-panel" aria-label="${t('Culture fit')}"></section></div>` : '';
+    const behaviorPane = behaviorRow ? `<div class="applicant-right-pane is-hidden" data-right-pane="behavior"><section class="applicant-ai-panel" id="applicant-behavior-panel" aria-label="${t('Behavioral profile')}"></section></div>` : '';
     const logsPane = `<div class="applicant-right-pane is-hidden" data-right-pane="logs"><section class="applicant-logs-panel" id="applicant-logs-panel" aria-label="${t('Logs')}"></section></div>`;
 
     setModal(`<div class="applicant-review-layout" data-detail-applicant="${esc(person.id)}" data-detail-tab="${tab}">
@@ -6202,7 +6382,7 @@
           <section class="applicant-detail-section applicant-comments" aria-labelledby="applicant-comments-heading"><h3 id="applicant-comments-heading">${t('Team comments')}</h3><div class="comment-list" id="applicant-comment-list" aria-live="polite"><p class="comment-empty">${t('Loading comments…')}</p></div><form class="comment-form" id="applicant-comment-form" novalidate><label class="visually-hidden" for="applicant-comment-input">${t('Add a comment')}</label><textarea class="text-area" id="applicant-comment-input" maxlength="2000" rows="3" placeholder="${t('Write a comment for your team… Type @ to mention someone.')}"></textarea><div class="mention-menu" id="applicant-mention-menu" role="listbox" aria-label="${t('Mention a teammate')}" hidden></div><div class="comment-form-actions"><span class="comment-status" id="applicant-comment-status" role="status" aria-live="polite"></span><button class="btn btn-primary btn-sm" type="submit" id="applicant-comment-submit">${t('Add comment')}</button></div></form></section>
           <section class="applicant-delete-row" id="applicant-delete-row"></section>
         </div>
-        <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${matchTab ? `<button class="btn" id="mobile-open-match" type="button">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="btn" id="mobile-open-culture" type="button">${t('Culture fit')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>
+        <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${matchTab ? `<button class="btn" id="mobile-open-match" type="button">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="btn" id="mobile-open-culture" type="button">${t('Culture fit')}</button>` : ''}${behaviorRow ? `<button class="btn" id="mobile-open-behavior" type="button">${t('Behavioral')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>
       </section>
       <aside class="applicant-review-right" aria-label="${aiRow ? t('Resume preview and AI interview') : t('Resume preview')}">
         ${rightTabs}
@@ -6213,7 +6393,7 @@
           <iframe id="applicant-resume-frame" title="${t('PDF preview of {file}', { file: esc(filename) })}" loading="lazy" referrerpolicy="no-referrer"></iframe>
           <div class="applicant-pdf-pages" id="applicant-pdf-pages" role="document" aria-label="${t('PDF preview of {file}', { file: esc(filename) })}" hidden></div>
         </section>
-        </div>${matchPane}${aiPane}${interviewPane}${culturePane}${logsPane}</div>
+        </div>${matchPane}${aiPane}${interviewPane}${culturePane}${behaviorPane}${logsPane}</div>
       </aside>
     </div>`);
 
@@ -6291,6 +6471,16 @@
       if (notice) { cultureNotifs = cultureNotifs.filter(item => item !== notice); paintNotifications(); window.PathwayBackend.markCultureTestNoticeSeen(notice.id).catch(() => {}); }
       mountCulturePanel(modalRoot.querySelector('#applicant-culture-panel'), applicant.flow_id, person.candidate_email, group.status === 'team_fit');
     };
+    let behaviorMounted = false;
+    const openBehaviorTab = () => {
+      showRightPane('behavior');
+      modalRoot.querySelector('.applicant-review-layout')?.classList.add('is-previewing');
+      if (behaviorMounted) return;
+      behaviorMounted = true;
+      const notice = behaviorNotifs.find(item => item.flowId === applicant.flow_id && String(item.candidateEmail || '').trim().toLowerCase() === String(person.candidate_email || '').trim().toLowerCase());
+      if (notice) { behaviorNotifs = behaviorNotifs.filter(item => item !== notice); paintNotifications(); window.PathwayBackend.markBehaviorTestNoticeSeen(notice.id).catch(() => {}); }
+      mountBehaviorPanel(modalRoot.querySelector('#applicant-behavior-panel'), applicant.flow_id, person.candidate_email, group.status === 'behavioral');
+    };
     let logsMounted = false;
     const openLogsTab = () => {
       showRightPane('logs');
@@ -6299,14 +6489,16 @@
       logsMounted = true;
       void mountApplicantLogs(modalRoot.querySelector('#applicant-logs-panel'), group);
     };
-    modalRoot.querySelectorAll('[data-right-tab]').forEach(button => button.addEventListener('click', () => { if (button.dataset.rightTab === 'match') openMatchTab(); else if (button.dataset.rightTab === 'ai') openAiTab(); else if (button.dataset.rightTab === 'interview') openInterviewTab(); else if (button.dataset.rightTab === 'culture') openCultureTab(); else if (button.dataset.rightTab === 'logs') openLogsTab(); else showRightPane('resume'); }));
+    modalRoot.querySelectorAll('[data-right-tab]').forEach(button => button.addEventListener('click', () => { if (button.dataset.rightTab === 'match') openMatchTab(); else if (button.dataset.rightTab === 'ai') openAiTab(); else if (button.dataset.rightTab === 'interview') openInterviewTab(); else if (button.dataset.rightTab === 'culture') openCultureTab(); else if (button.dataset.rightTab === 'behavior') openBehaviorTab(); else if (button.dataset.rightTab === 'logs') openLogsTab(); else showRightPane('resume'); }));
     modalRoot.querySelector('#mobile-open-logs')?.addEventListener('click', openLogsTab);
     modalRoot.querySelector('#mobile-open-ai')?.addEventListener('click', openAiTab);
     modalRoot.querySelector('#mobile-open-match')?.addEventListener('click', openMatchTab);
     modalRoot.querySelector('#open-match-tab')?.addEventListener('click', openMatchTab);
     modalRoot.querySelector('#mobile-open-interview')?.addEventListener('click', openInterviewTab);
     modalRoot.querySelector('#mobile-open-culture')?.addEventListener('click', openCultureTab);
+    modalRoot.querySelector('#mobile-open-behavior')?.addEventListener('click', openBehaviorTab);
     if (cultureRow && pendingOpenCultureTab) { pendingOpenCultureTab = false; openCultureTab(); }
+    if (behaviorRow && pendingOpenBehaviorTab) { pendingOpenBehaviorTab = false; openBehaviorTab(); }
     if (interviewRow && pendingOpenInterviewTab) { pendingOpenInterviewTab = false; openInterviewTab(); }
     if (aiRow && pendingOpenAiTab) { pendingOpenAiTab = false; openAiTab(); }
     modalRoot.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => showApplicantDetails(person.id, Number(button.dataset.tab))));

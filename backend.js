@@ -26,7 +26,7 @@
   const AI_QUESTIONS_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/ai-questions`;
   const RESUME_MATCH_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/resume-match`;
   const DELETE_ACCOUNT_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/delete-account`;
-  const APPLICANT_STATUSES = new Set(['failed', 'new', 'screening', 'team_fit', 'skill_fit', 'ai_interview', 'interview', 'promising', 'offer', 'withdrawn', 'hired']);
+  const APPLICANT_STATUSES = new Set(['failed', 'new', 'screening', 'team_fit', 'behavioral', 'skill_fit', 'ai_interview', 'interview', 'promising', 'offer', 'withdrawn', 'hired']);
   const CUSTOM_STATUS_PATTERN = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const isApplicantStatus = status => APPLICANT_STATUSES.has(status) || CUSTOM_STATUS_PATTERN.test(String(status));
 
@@ -442,6 +442,60 @@
   async function markCultureTestNoticeSeen(testId) {
     await requireSession();
     const { error } = await client.rpc('mark_culture_test_notice_seen', { p_test_id: testId });
+    if (error) throw translatedError(error);
+  }
+  // ---- Behavioral profile (plano-teste-comportamental.md): the browser reads the tests and their history (database policies); every change goes
+  // through the checked `behavior-test` function. The answers, the candidate's Nellio profile and the order of the pairs never reach the browser. ----
+  const BEHAVIOR_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/behavior-test`;
+  const mapBehaviorTest = row => ({
+    id: row.id, flowId: row.flow_id ?? row.flowId, email: row.candidate_email ?? row.email, applicantId: row.applicant_id ?? row.applicantId ?? null, state: row.state,
+    blockedReason: row.blocked_reason ?? row.blockedReason ?? null, result: row.result || null, reusedFromCompletedAt: row.reused_from_completed_at ?? row.reusedFromCompletedAt ?? null,
+    language: row.language || null, invitedAt: row.invited_at ?? row.invitedAt ?? null, reminderAt: row.reminder_at ?? row.reminderAt ?? null,
+    startedAt: row.started_at ?? row.startedAt ?? null, completedAt: row.completed_at ?? row.completedAt ?? null, expiresAt: row.expires_at ?? row.expiresAt ?? null,
+    createdAt: row.created_at ?? row.createdAt ?? null
+  });
+  async function listBehaviorTests(workspaceId, flowId = '') {
+    await requireSession();
+    let query = client.from('behavior_tests').select('id,flow_id,candidate_email,applicant_id,state,blocked_reason,result,reused_from_completed_at,language,invited_at,reminder_at,started_at,completed_at,expires_at,created_at')
+      .eq('workspace_id', workspaceId).order('created_at', { ascending: true }).limit(5000);
+    if (flowId) query = query.eq('flow_id', flowId);
+    const { data, error } = await query;
+    if (error) throw translatedError(error);
+    return (data || []).map(mapBehaviorTest);
+  }
+  async function listBehaviorTestEvents(testIds) {
+    await requireSession();
+    const ids = [...new Set((testIds || []).filter(Boolean))];
+    const out = [];
+    for (let index = 0; index < ids.length; index += 100) {
+      const { data, error } = await client.from('behavior_test_events').select('id,test_id,kind,actor,actor_user_id,data,created_at').in('test_id', ids.slice(index, index + 100)).order('created_at', { ascending: true });
+      if (error) throw translatedError(error);
+      for (const row of data || []) out.push({ id: row.id, testId: row.test_id, kind: row.kind, actor: row.actor, actorUserId: row.actor_user_id || null, data: row.data || {}, createdAt: row.created_at });
+    }
+    return out;
+  }
+  async function callBehavior(body) {
+    const session = await requireSession();
+    let result;
+    try {
+      result = await fetch(BEHAVIOR_FUNCTION, { method: 'POST', headers: { apikey: config.publishableKey, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) });
+    } catch (_) { throw new Error(t('Could not reach the server. Check your connection and try again.')); }
+    let payload = {};
+    try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
+    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('Something went wrong. Please try again.'));
+    return payload;
+  }
+  const resendBehaviorTest = async testId => mapBehaviorTest((await callBehavior({ action: 'resend', testId })).test);
+  const cancelBehaviorTest = async testId => mapBehaviorTest((await callBehavior({ action: 'cancel', testId })).test);
+  async function listBehaviorTestNotices(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.rpc('get_behavior_test_notices', { p_workspace_id: workspaceId });
+    if (error) throw translatedError(error);
+    return (data || []).map(row => ({ id: row.test_id, flowId: row.flow_id, jobTitle: row.job_title, companyName: row.company_name, candidateName: row.candidate_name, candidateEmail: row.candidate_email, reused: row.reused === true, noticeAt: row.notice_at }));
+  }
+  async function markBehaviorTestNoticeSeen(testId) {
+    await requireSession();
+    const { error } = await client.rpc('mark_behavior_test_notice_seen', { p_test_id: testId });
     if (error) throw translatedError(error);
   }
   // Everything the person was notified about in the last 30 days, seen or not (the "All notifications" page). The day boundaries are the person's own.
@@ -1567,6 +1621,12 @@
     answerCompanyCulture,
     listCultureTestNotices,
     markCultureTestNoticeSeen,
+    listBehaviorTests,
+    listBehaviorTestEvents,
+    resendBehaviorTest,
+    cancelBehaviorTest,
+    listBehaviorTestNotices,
+    markBehaviorTestNoticeSeen,
     markCandidateInterviewNoticeSeen,
     getAiInterviewStatus,
     aiInterviewAction,
