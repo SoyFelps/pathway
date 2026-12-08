@@ -29,6 +29,41 @@
   let hintTimer = null;
   let keyHandler = null;
   let saving = Promise.resolve();
+  // A copy of the answers in this tab only (gone when the tab closes): a reload right after an answer may reach the server before
+  // the last save does, so the page joins this copy with the server's.
+  const LOCAL_KEY = `nellio-behavior-${token.slice(0, 12)}`;
+  function readLocal() { try { return JSON.parse(sessionStorage.getItem(LOCAL_KEY) || '{}') || {}; } catch (_) { return {}; } }
+  function writeLocal() { try { sessionStorage.setItem(LOCAL_KEY, JSON.stringify(answers)); } catch (_) { /* storage blocked: the server copy is enough */ } }
+  function clearLocal() { try { sessionStorage.removeItem(LOCAL_KEY); } catch (_) { /* nothing to clear */ } }
+  let unsaved = null; // the newest set of answers not yet confirmed by the server
+  let saveLoop = null;
+
+  // Answers are saved in the background. Only the NEWEST set is ever sent (each save holds every answer), so a fast candidate never
+  // builds a queue; a failed save stays as unsaved and goes with the next answer, or when the page is closed.
+  function queueSave(progress) {
+    unsaved = progress;
+    if (saveLoop) return;
+    saveLoop = (async () => {
+      while (unsaved) {
+        const sending = unsaved;
+        unsaved = null;
+        try { await call({ action: 'save', token, progress: sending }); }
+        catch (_) { if (!unsaved) unsaved = sending; break; }
+      }
+      saveLoop = null;
+    })();
+    saving = saveLoop;
+  }
+
+  // Closing or reloading the page while a save is pending: one last request that the browser finishes on its own.
+  window.addEventListener('pagehide', () => {
+    if (!unsaved && !saveLoop) return;
+    const progress = { ...answers };
+    if (!Object.keys(progress).length) return;
+    try {
+      fetch(FUNCTION_URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: config.publishableKey || '' }, body: JSON.stringify({ action: 'save', token, progress }) });
+    } catch (_) { /* nothing more can be done while the page closes */ }
+  });
 
   async function call(body) {
     let result;
@@ -107,6 +142,7 @@
       button.disabled = true;
       try {
         view = (await call({ action: 'reuse', token })).view;
+        clearLocal();
         renderProfile();
       } catch (error) {
         button.disabled = false;
@@ -180,9 +216,8 @@
     const item = view.itemOrder[index];
     if (!item) return;
     answers[item.id] = value;
-    // saved in the background, in order; a failed save is retried with the next answer (the server keeps the whole set each time)
-    const progress = { ...answers };
-    saving = saving.then(() => call({ action: 'save', token, progress })).catch(() => {});
+    writeLocal();
+    queueSave({ ...answers });
     root.querySelectorAll('.behavior-step').forEach(button => button.classList.toggle('is-checked', Number(button.dataset.value) === value));
     stopTimers();
     setTimeout(() => { index += 1; renderPair(); window.scrollTo({ top: 0 }); }, 180);
@@ -209,6 +244,7 @@
       try {
         await saving;
         view = (await call({ action: 'submit', token, answers, keep: root.querySelector('#behavior-keep').checked })).view;
+        clearLocal();
         renderProfile();
       } catch (error) {
         button.disabled = false;
@@ -224,6 +260,7 @@
     tr = I18N ? I18N.forLanguage(view.language) : tr;
     document.documentElement.lang = tr.language;
     document.title = `${t('Behavioral profile')} · ${view.companyName || 'Nellio'}`;
+    if (view.state !== 'invited' && view.state !== 'started') clearLocal();
     if (view.state === 'completed' && view.profile) { renderProfile(); return; }
     if (view.state === 'completed') { renderInvalid('You already sent your answers. Thank you!'); return; }
     if (view.state === 'expired') { renderInvalid('This link has expired.'); return; }
@@ -232,6 +269,11 @@
     if (!Array.isArray(view.itemOrder) || view.itemOrder.length !== B.PAIRS.length || !view.itemOrder.every(item => known.has(item.id))) { renderInvalid('This link is no longer active.'); return; }
     answers = {};
     for (const [id, value] of Object.entries(view.progress || {})) if (known.has(id) && value >= 1 && value <= 5) answers[id] = value;
+    let fromTab = false;
+    for (const [id, value] of Object.entries(readLocal())) {
+      if (known.has(id) && Number.isInteger(value) && value >= 1 && value <= 5 && answers[id] !== value) { answers[id] = value; fromTab = true; }
+    }
+    if (fromTab) queueSave({ ...answers });
     if (Object.keys(answers).length) { index = firstUnanswered(); renderPair(); return; }
     if (view.previous && view.previous.profile) { renderReuse(); return; }
     renderIntro();
