@@ -1719,6 +1719,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .behavior-error{color:var(--red-text)}
 .behavior-choice{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 .behavior-actions{margin-top:16px}
+.behavior-actions .btn-quiet{color:var(--green-text)}
 .behavior-note{margin-top:14px}
 .behavior-spectra{list-style:none;margin:16px 0;padding:0;display:grid;gap:12px}
 .behavior-spectra li{display:grid;grid-template-columns:minmax(80px,120px) 1fr minmax(80px,120px);grid-template-rows:auto auto;column-gap:10px;row-gap:3px;align-items:center}

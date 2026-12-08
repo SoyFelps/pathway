@@ -161,3 +161,12 @@ test('server: the profile is kept only with consent, reuse never renews it, the 
   assert.match(index, /previous: previous \? \{ completedAt: previous\.completed_at, profile: candidateView\(previous\.result\) \}/);
   assert.doesNotMatch(index, /personality/i);
 });
+
+test('behavioral and culture pages paint their highlights with the company colour, like the job page', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const file of ['behavior.js', 'culture.js', 'candidate.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.match(source, /style\((?:view|brandView), \{ accents: true \}\)/, file + ' must pass { accents: true }');
+  }
+});
