@@ -1290,7 +1290,9 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .culture-line{margin:0 0 12px}
 .culture-actions .candidate-back{margin:0}
 .modal .culture-actions{bottom:-25px;padding-bottom:20px}
+.candidate-app.is-done{display:flex;flex-direction:column;background:var(--surface)}
 .culture-done{min-height:60vh}
+.candidate-app.is-done .culture-done{flex:1;min-height:0}
 .interview-panel .interview-add{margin:0 auto 16px}
 
 /* Human interviews in the recruiter app (2026-11-19): tag on the card, the schedule window and the history of the Interview tab. Reuses the AI tag, the info grid, the field groups and the buttons. */

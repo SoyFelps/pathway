@@ -42,6 +42,8 @@
       ? t('Your answers were sent to the hiring team. You can close this page.')
       : t('The culture of {company} was saved. You can close this page.', { company: view.companyName || t('the company') });
     root.innerHTML = shell(`<main class="completion-screen culture-done"><section class="completion-content"><div class="completion-mark" aria-hidden="true">✓</div><h1>${esc(t('Thank you!'))}</h1><p>${esc(text)}</p></section></main>`);
+    // The thank-you screen fills the page under the header, white, with the footer at the bottom (no grey band under it).
+    root.querySelector('.candidate-app')?.classList.add('is-done');
   }
 
   function renderIntro() {
