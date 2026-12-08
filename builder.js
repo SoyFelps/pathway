@@ -1508,6 +1508,14 @@
     completed: t('Behavioral profile completed'), reused: t('Behavioral profile reused'), expired: t('Behavioral test link expired'),
     cancelled: t('Behavioral test cancelled'), blocked: t('Behavioral test could not be sent')
   });
+  const BEHAVIOR_FLAG_TEXT = () => ({
+    checks: t('Point of attention: in some similar pairs, the answers went to different sides.'),
+    same_answers: t('Point of attention: 90% or more of the answers were the same button.')
+  });
+  function behaviorFlagNotes(result) {
+    const flags = Array.isArray(result.flags) ? result.flags : [];
+    return flags.filter(flag => BEHAVIOR_FLAG_TEXT()[flag]).map(flag => '<div class="ai-note is-warn">' + esc(BEHAVIOR_FLAG_TEXT()[flag]) + '</div>').join('');
+  }
   function behaviorResultHtml(test) {
     const P = window.NellioBehaviorProfile;
     const result = test.result || {};
@@ -1515,7 +1523,8 @@
     const questions = P.questionsOf(result.spectra);
     return '<div class="match-head-chip">' + behaviorChip(test, false) + '</div>'
       + (test.reusedFromCompletedAt ? '<p class="muted">' + esc(t('Result reused from a questionnaire taken on {date}.', { date: dateOf(test.reusedFromCompletedAt) })) + '</p>' : '')
-      + (result.coherent === false ? '<div class="ai-note is-warn">' + t('Some answers do not look consistent (for example, the same answer almost everywhere, or opposite answers to similar statements). Read this profile with extra care.') + '</div>' : '')
+      // One note per reason the answers looked unusual (never shown to the candidate, never changes the result).
+      + behaviorFlagNotes(result)
       + '<h4 class="match-section-title">' + t('Work styles') + '</h4>' + P.barsHtml(result.spectra, t)
       + (questions.length ? '<h4 class="match-section-title">' + t('Questions for the interview') + '</h4><ul class="behavior-questions">' + questions.map(item => '<li><span>' + esc(t('{style} style', { style: t(item.style) })) + '</span>' + esc(t(item.question)) + '</li>').join('') + '</ul>' : '')
       + '<p class="match-disclaimer">' + t('Self-reported behavioral profile: these are the preferences the candidate described. Use it to support a conversation, never as the only reason for a decision.') + '</p>';

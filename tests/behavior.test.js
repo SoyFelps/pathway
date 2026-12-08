@@ -170,3 +170,14 @@ test('behavioral and culture pages paint their highlights with the company colou
     assert.match(source, /style\((?:view|brandView), \{ accents: true \}\)/, file + ' must pass { accents: true }');
   }
 });
+
+test('the team panel shows one point of attention per coherence flag, never a single generic warning', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const builder = fs.readFileSync(path.join(__dirname, '..', 'builder.js'), 'utf8');
+  assert.match(builder, /checks: t\('Point of attention: in some similar pairs, the answers went to different sides\.'\)/);
+  assert.match(builder, /same_answers: t\('Point of attention: 90% or more of the answers were the same button\.'\)/);
+  assert.doesNotMatch(builder, /Some answers do not look consistent/);
+  const logic = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'behavior-test', 'logic.ts'), 'utf8');
+  for (const flag of ['checks', 'same_answers']) assert.match(logic, new RegExp('"' + flag + '"'), 'logic.ts must still raise the flag ' + flag);
+});
