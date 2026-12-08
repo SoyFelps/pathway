@@ -2729,7 +2729,6 @@
   'The behavioral profile needs a paid plan.': 'O perfil comportamental precisa de um plano pago.',
   'This candidate already has a behavioral profile test in progress.': 'Este candidato já tem um teste de perfil comportamental em andamento.',
   'This site is not allowed to use the behavioral profile service.': 'Este site não tem permissão para usar o serviço de perfil comportamental.',
-  'Reused profile': 'Perfil reaproveitado',
   '{name} completed the behavioral profile': '{name} concluiu o perfil comportamental',
   'Behavioral': 'Perfil comportamental',
   'Profile ready': 'Perfil pronto',
