@@ -2704,7 +2704,6 @@
   'At the end you see your own profile. The hiring team sees the same styles, as a starting point for a conversation. It never decides anything on its own.': 'Al final, ves tu propio perfil. El equipo de contratación ve los mismos estilos, como punto de partida para una conversación. Nunca decide nada por sí solo.',
   'Pair {number} of {total}': 'Par {number} de {total}',
   'Which sounds more like you?': '¿Cuál se parece más a ti?',
-  'Go with your first instinct.': 'Responde por tu primer impulso.',
   'All pairs answered': 'Todos los pares respondidos',
   'Ready to send': 'Listo para enviar',
   'Send your answers to see your profile.': 'Envía tus respuestas para ver tu perfil.',

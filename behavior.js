@@ -15,7 +15,6 @@
   const t = (text, vars) => tr.t(text, vars);
   const esc = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const token = String(window.location.hash || '').replace(/^#/, '').trim();
-  const HINT_AFTER_MS = 20000;
   const SCALE = [
     { value: 1, label: 'Much more the left one' },
     { value: 2, label: 'A bit more the left one' },
@@ -26,7 +25,6 @@
   let view = null;
   let answers = {};
   let index = 0;
-  let hintTimer = null;
   let keyHandler = null;
   let saving = Promise.resolve();
   // A copy of the answers in this tab only (gone when the tab closes): a reload right after an answer may reach the server before
@@ -87,7 +85,6 @@
     catch (_) { return String(iso || '').slice(0, 10); }
   }
   function stopTimers() {
-    clearTimeout(hintTimer);
     if (keyHandler) document.removeEventListener('keydown', keyHandler);
     keyHandler = null;
   }
@@ -195,7 +192,6 @@
       <div class="behavior-scale" role="radiogroup" aria-label="${esc(t('Which sounds more like you?'))}">
         ${SCALE.map(step => `<button type="button" class="behavior-step is-${step.value}${chosen === step.value ? ' is-checked' : ''}" role="radio" aria-checked="${chosen === step.value}" data-value="${step.value}" title="${esc(t(step.label))}"><span class="behavior-step-dot" aria-hidden="true"></span><span class="behavior-step-label">${esc(t(step.label))}</span></button>`).join('')}
       </div>
-      <p class="behavior-hint" id="behavior-hint" hidden>${esc(t('Go with your first instinct.'))}</p>
       <div class="behavior-nav">
         ${index > 0 ? `<button class="candidate-back" type="button" id="behavior-back">← ${esc(t('Back'))}</button>` : '<span></span>'}
         ${chosen ? `<button class="candidate-back" type="button" id="behavior-next">${esc(t('Next'))} →</button>` : '<span></span>'}
@@ -204,7 +200,6 @@
     root.querySelectorAll('.behavior-step').forEach(button => button.addEventListener('click', () => choose(Number(button.dataset.value))));
     root.querySelector('#behavior-back')?.addEventListener('click', () => { index -= 1; renderPair(); });
     root.querySelector('#behavior-next')?.addEventListener('click', () => { index += 1; renderPair(); });
-    hintTimer = setTimeout(() => { const hint = root.querySelector('#behavior-hint'); if (hint) hint.hidden = false; }, HINT_AFTER_MS);
     keyHandler = event => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (/^[1-5]$/.test(event.key)) { event.preventDefault(); choose(Number(event.key)); }
