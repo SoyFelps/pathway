@@ -1363,7 +1363,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .match-criterion.is-partial .match-verdict{background:var(--amber-bg);color:var(--amber-text)}
 .match-weight{font-size:11px;font-weight:600;color:var(--text-subtle)}
 .match-evidence{display:block;margin-top:4px;font-size:12px;font-style:italic;color:var(--text-subtle);overflow-wrap:anywhere}
-.match-disclaimer{margin:16px 0 0;font-size:13px;line-height:1.5;color:var(--text-subtle)}
+.match-disclaimer,.applicant-ai-body .match-disclaimer{margin:20px 0 12px;font-size:13px;line-height:1.5;color:var(--text-subtle)}
 .match-when{margin:6px 0 0;font-size:11px;color:var(--text-subtle)}
 /* Culture fit (2026-12-07): result of the candidate panel tab and the company culture window. */
 .culture-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:11px;color:var(--text-subtle)}
