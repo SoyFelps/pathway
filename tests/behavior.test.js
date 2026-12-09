@@ -124,7 +124,7 @@ test('the e-mail is in the job language, carries the company and the deadline, a
   const { buildCandidateEmail } = await loadEmail();
   const base = { candidateName: 'Ana <b>', jobTitle: 'Analyst', companyName: 'Acme', pageUrl: 'https://nellio.app/behavior.html#x', expiresAt: new Date('2026-12-14T12:00:00Z') };
   const pt = buildCandidateEmail({ ...base, kind: 'invite', language: 'pt' });
-  assert.match(pt.subject, /Próxima etapa da sua candidatura: Analyst – Acme/);
+  assert.equal(pt.subject, 'Teste de perfil comportamental: Analyst – Acme');
   assert.match(pt.html, /Olá, Ana &lt;b&gt;,/);
   assert.match(pt.text, /14 de dezembro de 2026/);
   assert.match(pt.html, /behavior\.html#x/);
@@ -132,6 +132,22 @@ test('the e-mail is in the job language, carries the company and the deadline, a
   assert.match(buildCandidateEmail({ ...base, kind: 'reminder', language: 'es' }).subject, /^Recordatorio/);
   assert.match(buildCandidateEmail({ ...base, kind: 'resend', language: 'xx' }).html, /Here is your link again/);
   assert.doesNotMatch(pt.html, /personalidade|personality/i, 'never called a personality test');
+});
+
+test('the subject alone tells the behavioral test from the culture fit test, in every language and kind', async () => {
+  const behavior = await loadEmail();
+  const culture = await import('../supabase/functions/culture-test/email.ts');
+  const base = { candidateName: 'Ana', jobTitle: 'Analyst', companyName: 'Acme', pageUrl: 'https://nellio.app/x.html#x', expiresAt: new Date('2026-12-14T12:00:00Z') };
+  const names = { en: ['Behavioral profile test', 'Culture fit test'], pt: ['perfil comportamental', 'fit cultural'], es: ['perfil conductual', 'fit cultural'] };
+  for (const language of ['en', 'pt', 'es']) for (const kind of ['invite', 'reminder', 'resend']) {
+    const b = behavior.buildCandidateEmail({ ...base, kind, language }).subject;
+    const c = culture.buildCandidateEmail({ ...base, kind, language }).subject;
+    assert.notEqual(b, c, `${language} ${kind}`);
+    assert.match(b, new RegExp(names[language][0], 'i'), b);
+    assert.match(c, new RegExp(names[language][1], 'i'), c);
+    assert.match(b, /Analyst – Acme$/);
+    assert.match(c, /Analyst – Acme$/);
+  }
 });
 
 test('database: new column key everywhere, explicit grants, the Nellio profile closed to every browser role and never cascaded', () => {

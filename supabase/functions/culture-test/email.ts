@@ -98,11 +98,12 @@ const CANDIDATE: Record<Language, {
   intro: Record<CandidateKind, (j: string, c: string) => string>; how: string; labels: { job: string; company: string; until: string };
   button: string; footer: (c: string) => string;
 }> = {
-  // Written like the interview e-mails (which reach the main inbox): a plain subject about the application, a factual details box, no
+  // Written like the interview e-mails (which reach the main inbox): a plain subject that names the test (owner, 2026-12-09: the candidate
+  // must tell it from the behavioral test by the subject alone), a factual details box, no
   // "exercise" or "short step" wording, which Gmail tends to file under Promotions (seen on staging, 2026-12-07).
   en: {
     htmlLang: "en", eyebrow: "Your application", greeting: (n) => `Hi ${n},`, greetingNoName: "Hi,", fallbackJob: "the open role", fallbackCompany: "the hiring team",
-    subject: { invite: (j, c) => `Next step in your application: ${j} – ${c}`, reminder: (j, c) => `Reminder: next step in your application: ${j} – ${c}`, resend: (j, c) => `Your link for the next step: ${j} – ${c}` },
+    subject: { invite: (j, c) => `Culture fit test: ${j} – ${c}`, reminder: (j, c) => `Reminder: culture fit test: ${j} – ${c}`, resend: (j, c) => `Your culture fit test link: ${j} – ${c}` },
     heading: { invite: (j) => `Next step in your application for ${j}.`, reminder: (j) => `Your application for ${j} is waiting for this step.`, resend: () => "Here is your link again." },
     intro: {
       invite: (j, c) => `${c} is reviewing your application for ${j}. The next step is a questionnaire about how you like to work: you sort statements about the workplace by how much they matter to you.`,
@@ -116,7 +117,7 @@ const CANDIDATE: Record<Language, {
   },
   pt: {
     htmlLang: "pt-BR", eyebrow: "Sua candidatura", greeting: (n) => `Olá, ${n},`, greetingNoName: "Olá,", fallbackJob: "a vaga em aberto", fallbackCompany: "a equipe de contratação",
-    subject: { invite: (j, c) => `Próxima etapa da sua candidatura: ${j} – ${c}`, reminder: (j, c) => `Lembrete: próxima etapa da sua candidatura: ${j} – ${c}`, resend: (j, c) => `Seu link para a próxima etapa: ${j} – ${c}` },
+    subject: { invite: (j, c) => `Teste de fit cultural: ${j} – ${c}`, reminder: (j, c) => `Lembrete: teste de fit cultural: ${j} – ${c}`, resend: (j, c) => `Seu link do teste de fit cultural: ${j} – ${c}` },
     heading: { invite: (j) => `Próxima etapa da sua candidatura para ${j}.`, reminder: (j) => `Sua candidatura para ${j} aguarda esta etapa.`, resend: () => "Aqui está seu link de novo." },
     intro: {
       invite: (j, c) => `${c} está avaliando sua candidatura para ${j}. A próxima etapa é um questionário sobre como você gosta de trabalhar: você ordena frases sobre o ambiente de trabalho pela importância que elas têm para você.`,
@@ -130,7 +131,7 @@ const CANDIDATE: Record<Language, {
   },
   es: {
     htmlLang: "es", eyebrow: "Tu postulación", greeting: (n) => `Hola, ${n}:`, greetingNoName: "Hola:", fallbackJob: "la vacante", fallbackCompany: "el equipo de contratación",
-    subject: { invite: (j, c) => `Siguiente paso de tu postulación: ${j} – ${c}`, reminder: (j, c) => `Recordatorio: siguiente paso de tu postulación: ${j} – ${c}`, resend: (j, c) => `Tu enlace para el siguiente paso: ${j} – ${c}` },
+    subject: { invite: (j, c) => `Test de fit cultural: ${j} – ${c}`, reminder: (j, c) => `Recordatorio: test de fit cultural: ${j} – ${c}`, resend: (j, c) => `Tu enlace del test de fit cultural: ${j} – ${c}` },
     heading: { invite: (j) => `Siguiente paso de tu postulación a ${j}.`, reminder: (j) => `Tu postulación a ${j} espera este paso.`, resend: () => "Aquí tienes tu enlace de nuevo." },
     intro: {
       invite: (j, c) => `${c} está revisando tu postulación a ${j}. El siguiente paso es un cuestionario sobre cómo te gusta trabajar: ordenas frases sobre el ambiente de trabajo según la importancia que tienen para ti.`,
