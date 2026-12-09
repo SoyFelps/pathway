@@ -2466,6 +2466,7 @@
   'Of these 12, keep the 6 that matter most.': 'Destas 12, fique com as 6 que mais importam.',
   'And now the 3 that matter most of all.': 'E agora as 3 que mais importam de todas.',
   'From the ones left, choose the 6 that matter least to you.': 'Das que sobraram, escolha as 6 que menos importam para você.',
+  'least': 'menos',
   'And now the 3 that matter least of all.': 'E agora as 3 que menos importam de todas.',
   'Which 12 of these best describe how {company} works today?': 'Quais 12 destas frases melhor descrevem como {company} funciona hoje?',
   'Of these 12, keep the 6 that describe it best.': 'Destas 12, fique com as 6 que melhor a descrevem.',

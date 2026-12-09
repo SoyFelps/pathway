@@ -27,6 +27,15 @@
       least3: 'And now the 3 that describe it least of all.'
     }
   };
+  // On the two "least" steps the word least (pt/es "menos") is shown in red, so nobody keeps choosing what matters MOST by habit.
+  // The company name is put in only afterwards, so a name holding that word is never marked.
+  function headingHtml(text, step, t) {
+    const html = esc(text);
+    if (step.side !== 'least') return html;
+    const word = t('least').replace(/[^\p{L}]/gu, '');
+    if (!word) return html;
+    return html.replace(new RegExp('(^|[^\\p{L}])(' + word + ')(?!\\p{L})', 'iu'), '$1<span class="culture-least">$2</span>');
+  }
   const HINT_SELF = 'There are no right or wrong answers. Think about what is true for you, not what sounds best.';
   const HINT_COMPANY = 'Describe how things really are today, not how you would like them to be.';
 
@@ -67,7 +76,7 @@
       const last = index === C.STEPS.length - 1;
       element.innerHTML = `<div class="culture-funnel">
         <div class="question-progress"><span>${esc(t('Step {step} of {total}', { step: index + 1, total: C.STEPS.length }))}</span><div class="progress-track"><div class="progress-fill" style="width:${percent}%"></div></div></div>
-        <h2 class="culture-heading">${esc(t(HEADINGS[mode][step.key], { company }))}</h2>
+        <h2 class="culture-heading">${headingHtml(t(HEADINGS[mode][step.key], { company: '{company}' }), step, t).replace('{company}', esc(company))}</h2>
         ${index === 0 ? `<p class="form-intro">${esc(t(mode === 'self' ? HINT_SELF : HINT_COMPANY))}</p>` : ''}
         <p class="culture-count${full ? ' is-full' : ''}" aria-live="polite">${esc(t('{count} of {total} chosen', { count: picks.length, total: step.count }))}</p>
         <div class="answer-area culture-options">${list.map(id => {
