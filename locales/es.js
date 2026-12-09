@@ -2731,6 +2731,7 @@
   'This site is not allowed to use the behavioral profile service.': 'Este sitio no tiene permiso para usar el servicio de perfil conductual.',
   '{name} completed the behavioral profile': '{name} completó el perfil conductual',
   'Behavioral': 'Perfil conductual',
+  'Behavior': 'Perfil cond.',
   'Profile ready': 'Perfil listo',
   'Behavioral test sent': 'Prueba conductual enviada',
   'Behavioral test not sent': 'Prueba conductual no enviada',

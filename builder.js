@@ -1329,7 +1329,7 @@
     const rows = [
       [t('Resume'), CARD_RESUME_ICON, resumeMatchChip(resumeMatchFor(applicant.id), true)],
       [t('Culture fit'), CARD_CULTURE_ICON, cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)],
-      [t('Behavioral'), CARD_BEHAVIOR_ICON, behaviorChip(behaviorFor(applicant.flow_id, applicant.candidate_email), true)]
+      [t('Behavior'), CARD_BEHAVIOR_ICON, behaviorChip(behaviorFor(applicant.flow_id, applicant.candidate_email), true)]
     ].filter(row => row[2]);
     return rows.length ? '<div class="applicant-card-checks">' + rows.map(([name, icon, chip]) => '<div class="card-check"><span class="card-check-name">' + icon + esc(name) + '</span>' + chip + '</div>').join('') + '</div>' : '';
   }
