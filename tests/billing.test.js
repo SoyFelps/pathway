@@ -190,6 +190,18 @@ test('Checkout Session is server-created as a recurring embedded form using the 
   assert.doesNotMatch(edge, /sk_(?:test|live)_[A-Za-z0-9]+/);
 });
 
+test('Checkout never reuses a Stripe customer that does not exist in the current Stripe area (old test area, deleted customer)', () => {
+  const edge = read('supabase/functions/billing/index.ts');
+  assert.match(edge, /async function usableCustomerId\(/);
+  assert.match(edge, /stripe!\.customers\.retrieve\(customerId\)/);
+  assert.match(edge, /code === "resource_missing"\) return null/);
+  assert.match(edge, /\.deleted \? null : customerId/);
+  assert.match(edge, /const customerId = await usableCustomerId\(existing\?\.stripe_customer_id\);/);
+  assert.match(edge, /customer: customerId \|\| undefined,/);
+  assert.match(edge, /customer_email: customerId \? undefined : auth\.user\.email \|\| undefined,/);
+  assert.doesNotMatch(edge, /customer: existing\?\.stripe_customer_id \|\| undefined/);
+});
+
 test('billing endpoint schedules cancellation only at period end after verifying the owner and Stripe subscription', () => {
   const edge = read('supabase/functions/billing/index.ts');
   assert.match(edge, /action !== "checkout" && action !== "cancelSubscription" && action !== "resumeSubscription" && action !== "createPaymentMethodUpdateSession" && action !== "getPaymentMethodSummary" && action !== "syncPaymentMethodFromCustomer" && action !== "listPaymentHistory"/);

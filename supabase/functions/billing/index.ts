@@ -56,6 +56,20 @@ function fail(req: Request, status: number, message: string) {
   return response(req, status, { error: message });
 }
 
+// The saved Stripe customer of a workspace, only if it exists in the Stripe area this function uses now. A customer of an older Stripe area
+// (the test areas were replaced on 2026-12-01) or a deleted one would make Checkout fail with "No such customer": then a new customer is made
+// from the e-mail, and the webhook records it when the payment is done.
+async function usableCustomerId(customerId: string | null | undefined): Promise<string | null> {
+  if (!customerId) return null;
+  try {
+    const customer = await stripe!.customers.retrieve(customerId);
+    return (customer as { deleted?: boolean }).deleted ? null : customerId;
+  } catch (error) {
+    if ((error as { code?: string })?.code === "resource_missing") return null;
+    throw error;
+  }
+}
+
 // The scheduled downgrade of a workspace (plano-planos.md, phase 4a): at most one pending change.
 async function pendingDowngrade(workspaceId: string) {
   const { data, error } = await admin!.from("workspace_plan_changes")
@@ -723,6 +737,7 @@ Deno.serve(async (req: Request) => {
   if (!checkoutPriceId) return fail(req, 503, "Checkout is not configured yet.");
 
   try {
+    const customerId = await usableCustomerId(existing?.stripe_customer_id);
     const returnUrl = new URL("index.html", appUrl);
     returnUrl.searchParams.set("checkout", "complete");
     const session = await stripe.checkout.sessions.create({
@@ -736,8 +751,8 @@ Deno.serve(async (req: Request) => {
       integration_identifier: "custom_embedded_web_0001",
       line_items: [{ price: checkoutPriceId, quantity: 1 }],
       return_url: returnUrl.href,
-      customer: existing?.stripe_customer_id || undefined,
-      customer_email: existing?.stripe_customer_id ? undefined : auth.user.email || undefined,
+      customer: customerId || undefined,
+      customer_email: customerId ? undefined : auth.user.email || undefined,
       client_reference_id: workspace.id,
       metadata: { workspace_id: workspace.id, plan: requestedPlan },
       subscription_data: { metadata: { workspace_id: workspace.id, plan: requestedPlan } },
