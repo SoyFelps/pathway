@@ -113,3 +113,21 @@ test('everything the bell shows is also on the page: the answers to interview in
   assert.match(builder, /notifInterviewText\(item\.state, item\.candidateName\)/);
   assert.match(read('backend.js'), /state: row\.state \|\| null/);
 });
+
+test('the finished culture fit tests and behavioral profiles are on the notifications page too, with their bell rules', () => {
+  const sql = read('supabase/migrations/20261209100000_notification_history_tests.sql');
+  assert.match(sql, /function public\.get_notification_history\(p_workspace_id uuid, p_utc_offset_minutes integer default 0\)/);
+  assert.match(sql, /'culture_test'::text/);
+  assert.match(sql, /'behavior_test'::text/);
+  assert.match(sql, /s\.test_id = c\.id and s\.user_id = auth\.uid\(\) and s\.notice_at = c\.notice_at/, 'seen = that culture notice was opened');
+  assert.match(sql, /s\.test_id = b\.id and s\.user_id = auth\.uid\(\) and s\.notice_at = b\.notice_at/, 'seen = that behavioral notice was opened');
+  assert.match(sql, /union all select \* from culture\s+union all select \* from behavior/);
+  for (const kind of ['new_candidates', 'mention', 'ai_interview', 'candidate_interview', 'responsible_added']) assert.ok(sql.includes(kind), kind + ' kept');
+  assert.match(sql, /grant execute on function public\.get_notification_history\(uuid, integer\) to authenticated, service_role;/);
+  const builder = read('builder.js');
+  assert.match(builder, /item\.kind === 'culture_test'/);
+  assert.match(builder, /item\.kind === 'behavior_test'/);
+  assert.match(builder, /data-notif-culture="' \+ esc\(item\.id\)/);
+  assert.match(builder, /data-notif-behavior="' \+ esc\(item\.id\)/);
+  assert.match(read('styles.css'), /\.notif-row-icon\.is-culture,\.notif-row-icon\.is-behavior\{/);
+});

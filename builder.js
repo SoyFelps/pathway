@@ -406,6 +406,16 @@
       icon = '<span class="notif-row-icon is-ai" aria-hidden="true">✦</span>';
       text = notifAiText(item.candidateName);
       sub = notifImpressionText(item.impression) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '');
+    } else if (item.kind === 'culture_test') {
+      attrs = 'data-notif-culture="' + esc(item.id) + '" data-notif-culture-flow="' + esc(item.flowId) + '" data-notif-culture-email="' + esc(item.candidateEmail) + '"';
+      icon = '<span class="notif-row-icon is-culture" aria-hidden="true">' + CARD_CULTURE_ICON.replace('width="13" height="13"', 'width="18" height="18"') + '</span>';
+      text = notifCultureText(item.candidateName);
+      sub = esc(CULTURE_LEVEL()[item.impression] ? CULTURE_LEVEL()[item.impression][0] : t('Culture fit')) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '');
+    } else if (item.kind === 'behavior_test') {
+      attrs = 'data-notif-behavior="' + esc(item.id) + '" data-notif-behavior-flow="' + esc(item.flowId) + '" data-notif-behavior-email="' + esc(item.candidateEmail) + '"';
+      icon = '<span class="notif-row-icon is-behavior" aria-hidden="true">' + CARD_BEHAVIOR_ICON.replace('width="13" height="13"', 'width="18" height="18"') + '</span>';
+      text = notifBehaviorText(item.candidateName);
+      sub = esc(t('Behavioral profile')) + (item.jobTitle ? ' · ' + esc(item.jobTitle) : '');
     } else {
       attrs = 'data-notif-flow="' + esc(item.flowId) + '"';
       icon = '<span class="notif-row-icon is-candidates" aria-hidden="true">' + ICONS.applicants + '</span>';
