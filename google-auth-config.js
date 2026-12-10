@@ -6,5 +6,5 @@
  * The committed file is for PRODUCTION; the local copy (hidden from git with skip-worktree) holds the staging client.
  */
 window.PATHWAY_GOOGLE_AUTH = {
-  clientId: ''
+  clientId: '1021964914855-2td5aheraqvujukcvm9aedavphv0q14b.apps.googleusercontent.com'
 };
