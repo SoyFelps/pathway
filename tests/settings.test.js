@@ -15,7 +15,7 @@ test('Settings opens from the user menu in the header (not from the sidebar) and
   assert.doesNotMatch(withWorkspace, /data-route="settings"/, 'with a workspace, Settings is only in the user menu');
   assert.match(sidebar, /if \(!workspace\) return `<aside[\s\S]*data-route="settings"/, 'without a workspace the sidebar offers only Settings');
   assert.match(builder, /Email address/);
-  assert.match(builder, /<h2 id="settings-account-heading">\$\{t\('Account'\)\}<\/h2>/);
+  assert.match(builder, /<h2 id="settings-account-heading">\$\{t\('Sign-in and security'\)\}<\/h2>/);
   assert.match(builder, /id="settings-signout"[\s\S]*?doSignOut/);
   assert.match(builder, /else if \(requestedPage === 'settings'\) renderSettings\(\)/);
 });
@@ -84,8 +84,37 @@ test('late signed Stripe events cannot recreate a deleted workspace subscription
 
 test('Settings uses a fresh cache version for frontend assets', () => {
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=mw3-20261209b/);
-  assert.match(html, /backend\.js\?v=mw3-20261209b/);
-  assert.match(html, /auth\.js\?v=mw3-20261209b/);
-  assert.match(html, /builder\.js\?v=mw3-20261209b/);
+  assert.match(html, /styles\.css\?v=mw3-20261210b/);
+  assert.match(html, /backend\.js\?v=mw3-20261210b/);
+  assert.match(html, /auth\.js\?v=mw3-20261210b/);
+  assert.match(html, /builder\.js\?v=mw3-20261210b/);
+});
+
+test('Sign-in and security: shows whether a password is set and Google is connected, and opens change or create password', () => {
+  const builder = read('builder.js'), auth = read('auth.js'), backend = read('backend.js');
+  assert.ok(builder.includes('window.PathwayBackend.getMySignInMethods()'));
+  assert.ok(builder.includes("methods.hasPassword ? t('Change password') : t('Create a password')"));
+  assert.ok(builder.includes('window.PathwayAuth.showPasswordDialog({ hasPassword: methods.hasPassword, email: user.email'));
+  assert.ok(backend.includes("client.rpc('my_sign_in_methods')"));
+  // change: the current password is checked by signing in again with the CAPTCHA token, then the other devices are signed out (D5)
+  const change = backend.slice(backend.indexOf('async function changePassword'), backend.indexOf('async function sendPasswordCode'));
+  assert.ok(change.indexOf('signInWithPassword') > 0 && change.indexOf('signInWithPassword') < change.indexOf('updateUser({ password: newPassword })'));
+  assert.ok(change.includes("signOut({ scope: 'others' })"));
+  // create (no password yet, Google account): a 6-digit code from Supabase reauthentication, sent as the nonce (D4)
+  assert.ok(backend.includes('client.auth.reauthenticate()'));
+  assert.ok(backend.includes('updateUser({ password: newPassword, nonce })'));
+  assert.ok(auth.includes("if (next !== confirmValue) { showError(t('The two new passwords do not match.')); return; }"));
+  assert.ok(auth.includes('autocomplete="one-time-code"') && auth.includes('autocomplete="new-password"'));
+  assert.ok(auth.includes("requestToken(modalRoot.querySelector('#password-captcha'))"));
+});
+
+test('the sign-in methods function tells only two yes/no values about the signed-in account', () => {
+  const sql = read('supabase/migrations/20261210100000_sign_in_methods.sql');
+  assert.ok(sql.includes('returns table (has_password boolean, has_google boolean)'));
+  assert.ok(sql.includes('where u.id = auth.uid()'));
+  assert.match(sql, /revoke all on function public\.my_sign_in_methods\(\) from public, anon, authenticated;\s+grant execute on function public\.my_sign_in_methods\(\) to authenticated;/);
+  // a Google account gets the name from Google and no automatic workspace (D3); e-mail sign-up is unchanged
+  assert.ok(sql.includes("nullif(btrim(meta ->> 'given_name'), '')") && sql.includes("nullif(btrim(meta ->> 'family_name'), '')"));
+  assert.match(sql, /if coalesce\(new\.raw_app_meta_data ->> 'provider', 'email'\) <> 'email' then\s+return new;/);
+  assert.ok(sql.includes('insert into public.workspaces (owner_id, name) values (new.id, workspace_name);'));
 });

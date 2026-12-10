@@ -1532,6 +1532,56 @@
     return data;
   }
 
+  // "Sign-in and security" in Settings (plano-login-google.md, 5.4): whether this account has a password and whether Google is connected.
+  async function getMySignInMethods() {
+    const { data, error } = await client.rpc('my_sign_in_methods');
+    if (error) throw translatedError(error);
+    const row = Array.isArray(data) ? data[0] : data;
+    return { hasPassword: Boolean(row && row.has_password), hasGoogle: Boolean(row && row.has_google) };
+  }
+
+  const passwordError = error => {
+    const message = String(error && error.message || '');
+    if (/should be different from the old password|same_password/i.test(message)) return new Error(t('Choose a password different from the current one.'));
+    if (/Password should be at least|weak_password|weak password/i.test(message)) return new Error(t('Choose a password with at least 8 characters.'));
+    if (/nonce|reauthenticat|expired or is invalid|otp/i.test(message)) return new Error(t('That code is wrong or has expired. Ask for a new code.'));
+    if (/rate limit|only request this after/i.test(message)) return new Error(t('Too many attempts in a short time. Please wait a moment and try again.'));
+    return translatedError(error);
+  };
+
+  // Change the password of an account that already has one: the current password is checked by signing in again
+  // (with the CAPTCHA token), the new one is saved, and every OTHER device is signed out (decision D5).
+  async function changePassword(currentPassword, newPassword, captchaToken = '') {
+    if (typeof newPassword !== 'string' || newPassword.length < 8) throw new Error(t('Choose a password with at least 8 characters.'));
+    const { data: sessionData } = await client.auth.getSession();
+    const email = sessionData?.session?.user?.email;
+    if (!email) throw new Error(t('Your session has ended. Sign in again.'));
+    const { error: checkError } = await client.auth.signInWithPassword({ email, password: String(currentPassword || ''), ...(captchaToken ? { options: { captchaToken } } : {}) });
+    if (checkError) {
+      if (/Invalid login credentials/i.test(checkError.message || '')) throw new Error(t('The current password is not correct.'));
+      if (/captcha/i.test(checkError.message || '')) throw new Error(t('We could not confirm that you are not a robot. Please try again.'));
+      throw passwordError(checkError);
+    }
+    const { error } = await client.auth.updateUser({ password: newPassword });
+    if (error) throw passwordError(error);
+    await client.auth.signOut({ scope: 'others' }).catch(() => {});
+  }
+
+  // Create a password for an account that has none (created with Google): a 6-digit code goes to the account's e-mail
+  // (Supabase "reauthentication", decision D4) and must be typed with the new password.
+  async function sendPasswordCode() {
+    const { error } = await client.auth.reauthenticate();
+    if (error) throw passwordError(error);
+  }
+
+  async function createPassword(code, newPassword) {
+    if (typeof newPassword !== 'string' || newPassword.length < 8) throw new Error(t('Choose a password with at least 8 characters.'));
+    const nonce = String(code || '').replace(/s+/g, '');
+    if (!/^d{6}$/.test(nonce)) throw new Error(t('Enter the 6-digit code we sent to your email.'));
+    const { error } = await client.auth.updateUser({ password: newPassword, nonce });
+    if (error) throw passwordError(error);
+  }
+
   async function signOutLocal() {
     const { error } = await client.auth.signOut({ scope: 'local' });
     if (error) throw translatedError(error);
@@ -1691,6 +1741,10 @@
     signOut,
     sendPasswordReset,
     updatePassword,
+    getMySignInMethods,
+    changePassword,
+    sendPasswordCode,
+    createPassword,
     signOutLocal,
     consumePasswordRecovery,
     signIn: (email, password, captchaToken = '') => client.auth.signInWithPassword({ email, password, ...(captchaToken ? { options: { captchaToken } } : {}) }),

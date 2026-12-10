@@ -15,9 +15,9 @@ test('the account screens load the shared CAPTCHA helper after the language file
   assert.ok(helper.includes('if (!siteKey || !container) return \'\''), 'no site key: no token, no failure');
 });
 
-test('sign up, sign in, forgot password and delete account each ask for a token at submission and pass it on', () => {
+test('sign up, sign in, forgot password, change password and delete account each ask for a token at submission and pass it on', () => {
   const auth = read('auth.js'), backend = read('backend.js');
-  assert.equal((auth.match(/window\.PathwayCaptcha\.requestToken\(/g) || []).length, 3);
+  assert.equal((auth.match(/window\.PathwayCaptcha\.requestToken\(/g) || []).length, 4);
   assert.ok(auth.includes('id="auth-captcha"') && auth.includes('id="account-delete-captcha"'));
   assert.ok(auth.includes('state.firstName, state.lastName, captchaToken)'));
   assert.ok(auth.includes('signIn(state.email, state.password, captchaToken)'));

@@ -6,3 +6,6 @@ The subject field accepts the same template language as the body. If the dashboa
 
 [Reset password]
 {{ if .Data.ui_language }}{{ if eq .Data.ui_language "pt-BR" }}Redefina sua senha do Nellio{{ else if eq .Data.ui_language "es" }}Restablece tu contraseña de Nellio{{ else }}Reset your Nellio password{{ end }}{{ else }}Reset your Nellio password · Redefina sua senha do Nellio · Restablece tu contraseña de Nellio{{ end }}
+
+[Reauthentication]
+{{ if .Data.ui_language }}{{ if eq .Data.ui_language "pt-BR" }}Seu código do Nellio{{ else if eq .Data.ui_language "es" }}Tu código de Nellio{{ else }}Your Nellio code{{ end }}{{ else }}Your Nellio code · Seu código do Nellio · Tu código de Nellio{{ end }}

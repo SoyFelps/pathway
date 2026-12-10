@@ -380,11 +380,89 @@
     });
     passwordInput.focus();
   }
+  // Settings → "Sign-in and security" (plano-login-google.md, 5.4). With a password: current + new + confirm (CAPTCHA), and the other
+  // devices are signed out. Without one (account created with Google): a 6-digit code goes to the e-mail, then code + new + confirm.
+  function showPasswordDialog(options = {}) {
+    if (!modalRoot) return;
+    const hasPassword = Boolean(options.hasPassword);
+    const email = String(options.email || '');
+    const title = hasPassword ? t('Change password') : t('Create a password');
+    const intro = hasPassword
+      ? t('After the change, other devices signed in to this account are signed out.')
+      : t('With a password you can also sign in with your email address. To confirm it is you, we will send a 6-digit code to {email}.', { email: '<strong>' + esc(email) + '</strong>' });
+    const newFields = `<div class="field-group"><label for="password-new">${t('New password')}</label><input class="text-input" id="password-new" type="password" autocomplete="new-password" minlength="8" maxlength="1024" placeholder="${t('At least 8 characters')}" required></div><div class="field-group"><label for="password-confirm">${t('Confirm new password')}</label><input class="text-input" id="password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required></div>`;
+    const fields = hasPassword
+      ? `<input type="email" autocomplete="username" value="${esc(email)}" hidden><div class="field-group"><label for="password-current">${t('Current password')}</label><input class="text-input" id="password-current" type="password" autocomplete="current-password" maxlength="1024" required></div>${newFields}<div class="auth-captcha" id="password-captcha"></div>`
+      : `<div class="password-code-row"><div class="field-group"><label for="password-code">${t('Code from the email')}</label><input class="text-input" id="password-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required disabled></div><button class="btn" id="password-send-code" type="button">${t('Send code')}</button></div><p class="password-code-note" id="password-code-note" role="status" aria-live="polite"></p>${newFields}`;
+    modalRoot.innerHTML = `<div class="modal-backdrop password-backdrop" role="presentation"><section class="modal password-modal" role="dialog" aria-modal="true" aria-labelledby="password-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Sign-in and security')}</div><h2 id="password-title">${title}</h2><p>${intro}</p></div><button class="modal-x" data-password-close type="button" aria-label="${t('Close')}">×</button></div><form id="password-form" novalidate>${fields}<p class="account-delete-error" id="password-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-password-close type="button">${t('Cancel')}</button><button class="btn btn-primary" id="password-save" type="submit">${hasPassword ? t('Change password') : t('Create password')}</button></div></form></section></div>`;
+    let busy = false;
+    const previousFocus = document.activeElement;
+    const escapeHandler = event => { if (event.key === 'Escape') close(); };
+    function close() {
+      if (busy) return;
+      document.removeEventListener('keydown', escapeHandler); modalRoot.innerHTML = '';
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    }
+    document.addEventListener('keydown', escapeHandler);
+    const backdrop = modalRoot.querySelector('.password-backdrop');
+    backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
+    modalRoot.querySelectorAll('[data-password-close]').forEach(button => button.addEventListener('click', close));
+    const form = modalRoot.querySelector('#password-form');
+    const errorBox = modalRoot.querySelector('#password-error');
+    const saveButton = modalRoot.querySelector('#password-save');
+    const showError = message => { errorBox.textContent = message; errorBox.hidden = false; };
+    form.addEventListener('input', () => { errorBox.hidden = true; errorBox.textContent = ''; });
+    const codeInput = modalRoot.querySelector('#password-code');
+    const sendButton = modalRoot.querySelector('#password-send-code');
+    if (sendButton) {
+      const note = modalRoot.querySelector('#password-code-note');
+      sendButton.addEventListener('click', async () => {
+        if (sendButton.disabled) return;
+        sendButton.disabled = true; sendButton.textContent = t('Sending…'); errorBox.hidden = true;
+        try {
+          await window.PathwayBackend.sendPasswordCode();
+          note.textContent = t('Code sent to {email}. It may take a minute to arrive.', { email });
+          codeInput.disabled = false; codeInput.focus();
+          sendButton.textContent = t('Send a new code');
+          setTimeout(() => { if (sendButton.isConnected) sendButton.disabled = false; }, 60000);
+        } catch (error) {
+          sendButton.disabled = false; sendButton.textContent = t('Send code');
+          showError(friendlyError(error));
+        }
+      });
+    }
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy) return;
+      const next = modalRoot.querySelector('#password-new').value;
+      const confirmValue = modalRoot.querySelector('#password-confirm').value;
+      if (!hasPassword && codeInput.disabled) { showError(t('First ask for the code: click “Send code”.')); return; }
+      if (!hasPassword && !/^\d{6}$/.test(codeInput.value.trim())) { showError(t('Enter the 6-digit code we sent to your email.')); codeInput.focus(); return; }
+      if (hasPassword && !modalRoot.querySelector('#password-current').value) { showError(t('Enter your current password.')); return; }
+      if (next.length < 8) { showError(t('Choose a password with at least 8 characters.')); return; }
+      if (next !== confirmValue) { showError(t('The two new passwords do not match.')); return; }
+      busy = true; saveButton.disabled = true; saveButton.textContent = t('Saving…');
+      try {
+        if (hasPassword) {
+          const captchaToken = await window.PathwayCaptcha.requestToken(modalRoot.querySelector('#password-captcha'));
+          await window.PathwayBackend.changePassword(modalRoot.querySelector('#password-current').value, next, captchaToken);
+        } else {
+          await window.PathwayBackend.createPassword(codeInput.value, next);
+        }
+        busy = false; close();
+        if (typeof options.onDone === 'function') options.onDone(hasPassword ? t('Password changed. Other devices were signed out.') : t('Password created. You can now sign in with your email and password, or with Google.'));
+      } catch (error) {
+        busy = false; saveButton.disabled = false; saveButton.textContent = hasPassword ? t('Change password') : t('Create password');
+        showError(error && error.message ? error.message : t('Could not save the password. Please try again.'));
+      }
+    });
+    (hasPassword ? modalRoot.querySelector('#password-current') : sendButton).focus();
+  }
   // The session ended for inactivity (session-timeout.js): the sign-in tab, with the e-mail already filled in and a notice.
   function showSignIn(notice, email) {
     state = { mode: 'signin', workspaceName: '', firstName: '', lastName: '', email: String(email || ''), password: '' };
     renderAuth('', notice || '');
   }
 
-  window.PathwayAuth = { start, renderAuth, showSignIn, showLoading, showAccountDeletionConfirmation };
+  window.PathwayAuth = { start, renderAuth, showSignIn, showLoading, showAccountDeletionConfirmation, showPasswordDialog };
 })();

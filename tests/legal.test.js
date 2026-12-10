@@ -56,7 +56,7 @@ const count = (html, re) => (html.match(re) || []).length;
 test('the legal page uses the shared stylesheet; only the English page has a script, the small language redirect', () => {
   for (const { file } of LEGAL_PAGES) {
     const html = read(file);
-    assert.ok(html.includes('<link rel="stylesheet" href="styles.css?v=mw3-20261210a">'), file);
+    assert.ok(html.includes('<link rel="stylesheet" href="styles.css?v=mw3-20261210b">'), file);
     assert.equal(/<script[^>]+src=/i.test(html), false, `${file}: no external script`);
   }
   assert.equal(count(read('legal.html'), /<script/g), 1, 'one inline script on the English page');
