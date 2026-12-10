@@ -84,10 +84,10 @@ test('late signed Stripe events cannot recreate a deleted workspace subscription
 
 test('Settings uses a fresh cache version for frontend assets', () => {
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=mw3-20261210c/);
-  assert.match(html, /backend\.js\?v=mw3-20261210c/);
-  assert.match(html, /auth\.js\?v=mw3-20261210c/);
-  assert.match(html, /builder\.js\?v=mw3-20261210c/);
+  assert.match(html, /styles\.css\?v=mw3-20261210d/);
+  assert.match(html, /backend\.js\?v=mw3-20261210d/);
+  assert.match(html, /auth\.js\?v=mw3-20261210d/);
+  assert.match(html, /builder\.js\?v=mw3-20261210d/);
 });
 
 test('Sign-in and security: shows whether a password is set and Google is connected, and opens change or create password', () => {

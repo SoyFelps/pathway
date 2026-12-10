@@ -65,7 +65,6 @@
   'Automatic ({language})': 'Automático ({language})',
   'Could not save your language. Please try again.': 'Não foi possível salvar o idioma. Tente novamente.',
   'Email address': 'E-mail',
-  'Your sign-in email.': 'O e-mail que você usa para entrar.',
   'Workspaces': 'Workspaces',
   '{owned} of {max} owned · member of {count}. Switch between them from the header.': '{owned} de {max} seus · membro de {count}. Alterne entre eles pelo cabeçalho.',
   '{owned} of {max} owned. Switch between them from the header.': '{owned} de {max} seus. Alterne entre eles pelo cabeçalho.',
