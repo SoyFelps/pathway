@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Nellio</title>
+  <!-- "Continue with Google" (auth.js): Google sends the person back here with the ID token in the address (#id_token=…&state=…).
+       This page hands it to the Nellio tab that asked (BroadcastChannel, same address only) and closes; after the full-page fallback
+       it keeps the answer in this tab and goes back to the app. It reads nothing else and sends nothing anywhere. -->
+</head>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#f8f8f8;color:#17251e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;font-size:14px">
+  <p id="message">Nellio</p>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.hash.replace(/^#/, ''));
+      var result = { idToken: params.get('id_token') || '', state: params.get('state') || '', error: params.get('error') || '' };
+      history.replaceState(null, '', location.pathname);
+      var fullPage = false;
+      try {
+        var pending = JSON.parse(sessionStorage.getItem('nellio-google-redirect') || 'null');
+        fullPage = Boolean(pending && result.state && pending.state === result.state);
+      } catch (e) { fullPage = false; }
+      if (fullPage) {
+        try { sessionStorage.setItem('nellio-google-result', JSON.stringify(result)); } catch (e) { /* the app will show the sign-in screen again */ }
+        location.replace('./');
+        return;
+      }
+      try {
+        var channel = new BroadcastChannel('nellio-google-sign-in');
+        channel.postMessage(result);
+        channel.close();
+      } catch (e) {
+        try { localStorage.setItem('nellio-google-result', JSON.stringify(result)); localStorage.removeItem('nellio-google-result'); } catch (e2) { /* nothing else to try */ }
+      }
+      document.getElementById('message').textContent = 'You can close this window.';
+      setTimeout(function () { window.close(); }, 60);
+    }());
+  </script>
+</body>
+</html>

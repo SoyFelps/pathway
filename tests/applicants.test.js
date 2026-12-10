@@ -177,7 +177,7 @@ test('Nellio brand in candidate details and questions returns to app home', () =
   assert.equal((candidate.match(/\$\{headerHtml\(\)\}/g) || []).length, 2, 'details and questions share the header');
   assert.match(read('company-brand.js'), /<a class="brand" href="\.\/" aria-label="\$\{esc\(nellioLabel\)\}">/);
   assert.doesNotMatch(candidate, /<a class="brand" href="#" aria-label="Nellio">/);
-  assert.match(auth, /if \(context\.session\)[\s\S]*?onAuthenticated\(context\); return;[\s\S]*?renderAuth\(\);/);
+  assert.match(auth, /if \(context\.session\)[\s\S]*?onAuthenticated\(context\); return;[\s\S]*?renderAuth\(/);
   assert.match(builder, /else renderDashboard\(\);/);
 });
 

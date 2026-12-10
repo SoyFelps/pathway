@@ -160,25 +160,17 @@
   }
   function googleBlockHtml() {
     if (!googleClientId()) return '';
-    return `<div class="auth-google" id="auth-google" aria-busy="true"></div><div class="auth-divider"><span>${t('or')}</span></div>`;
+    return `<div class="auth-google"><button class="auth-google-button" id="auth-google-button" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg><span>${t('Continue with Google')}</span></button></div><div class="auth-divider"><span>${t('or')}</span></div>`;
   }
-  let googleScript = null;
-  let googleNonce = '';
-  function loadGoogleScript() {
-    if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve();
-    if (!googleScript) {
-      googleScript = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => { googleScript = null; reject(new Error('google-script')); };
-        document.head.appendChild(script);
-        setTimeout(() => reject(new Error('google-script-timeout')), 10000);
-      });
-    }
-    return googleScript;
-  }
+  // Our own button, not Google's ready-made one (owner, 2026-12-10: that one showed "Sign in as <name>" and did not follow the
+  // light/dark switch). It opens Google's sign-in in a small window (OpenID Connect, response_type=id_token, with a state and a
+  // hashed nonce); Google sends the ID token to google-callback.html on our own address, which hands it to this tab through a
+  // BroadcastChannel. If the window is blocked, the whole page goes to Google and comes back the same way.
+  const GOOGLE_REDIRECT_KEY = 'nellio-google-redirect';
+  const GOOGLE_RESULT_KEY = 'nellio-google-result';
+  let googlePending = null;
+  let googleChannel = null;
+  const randomHex = size => Array.from(crypto.getRandomValues(new Uint8Array(size))).map(byte => byte.toString(16).padStart(2, '0')).join('');
   async function sha256HexOf(text) {
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
     return Array.from(new Uint8Array(bytes)).map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -191,35 +183,86 @@
       return String(JSON.parse(json).email || '').trim().toLowerCase();
     } catch (_) { return ''; }
   }
-  function googleFallbackButton(container) {
-    container.innerHTML = `<button class="btn auth-google-fallback" id="auth-google-fallback" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>${t('Continue with Google')}</button>`;
-    container.querySelector('#auth-google-fallback').addEventListener('click', async () => {
-      if (busy) return;
-      try { if (inviteToken) sessionStorage.setItem(GOOGLE_INVITE_KEY, inviteToken); } catch (_) { /* storage blocked */ }
-      try { await window.PathwayBackend.signInWithGoogleRedirect(); }
-      catch (error) { renderAuth(friendlyError(error)); }
+  function googleAuthUrl(pending) {
+    const query = new URLSearchParams({
+      client_id: googleClientId(),
+      redirect_uri: new URL('google-callback.html', window.location.href).href.split(/[?#]/)[0],
+      response_type: 'id_token',
+      scope: 'openid email profile',
+      nonce: pending.hashed,
+      state: pending.state,
+      prompt: 'select_account',
+      hl: I18N ? I18N.language : 'en'
     });
+    if (inviteToken && invitePreview && invitePreview.invitedEmail) query.set('login_hint', invitePreview.invitedEmail);
+    return 'https://accounts.google.com/o/oauth2/v2/auth?' + query.toString();
   }
-  async function mountGoogleButton() {
-    const container = root.querySelector('#auth-google');
-    if (!container || !googleClientId()) return;
+  function listenForGoogleResult() {
+    if (googleChannel !== null) return;
+    const handle = data => { if (data && typeof data === 'object') void onGoogleResult(data); };
     try {
-      await loadGoogleScript();
-      if (!container.isConnected) return;
-      const raw = Array.from(crypto.getRandomValues(new Uint8Array(24))).map(byte => byte.toString(16).padStart(2, '0')).join('');
-      const hashed = await sha256HexOf(raw);
-      if (!container.isConnected) return;
-      googleNonce = raw;
-      window.google.accounts.id.initialize({ client_id: googleClientId(), nonce: hashed, callback: response => { void onGoogleCredential(response && response.credential, raw); }, ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: true, use_fedcm_for_button: true });
-      const dark = document.documentElement.dataset.theme === 'dark';
-      window.google.accounts.id.renderButton(container, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', shape: 'rectangular', text: state.mode === 'signup' && !inviteToken ? 'signup_with' : 'continue_with', logo_alignment: 'center', width: Math.max(200, Math.min(400, Math.round(container.getBoundingClientRect().width) || 320)), locale: I18N ? I18N.language : 'en' });
-      container.removeAttribute('aria-busy');
+      googleChannel = new BroadcastChannel('nellio-google-sign-in');
+      googleChannel.onmessage = event => handle(event.data);
     } catch (_) {
-      if (container.isConnected) { googleFallbackButton(container); container.removeAttribute('aria-busy'); }
+      googleChannel = false;
+      window.addEventListener('storage', event => {
+        if (event.key !== GOOGLE_RESULT_KEY || !event.newValue) return;
+        try { handle(JSON.parse(event.newValue)); } catch (_) { /* not ours */ }
+      });
     }
   }
+  async function mountGoogleButton() {
+    const button = root.querySelector('#auth-google-button');
+    if (!button) return;
+    listenForGoogleResult();
+    button.addEventListener('click', startGoogleSignIn);
+    if (googlePending) return;
+    button.disabled = true;
+    const nonce = randomHex(24);
+    googlePending = { state: randomHex(16), nonce, hashed: await sha256HexOf(nonce) };
+    if (button.isConnected) button.disabled = false;
+  }
+  // Runs inside the click, with nothing awaited before window.open, so the browser does not block the window.
+  function startGoogleSignIn() {
+    const pending = googlePending;
+    if (busy || !pending || !pending.hashed) return;
+    captureForm();
+    const url = googleAuthUrl(pending);
+    const width = 480, height = 640;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    let popup = null;
+    try { popup = window.open(url, 'nellio-google', `popup=yes,width=${width},height=${height},left=${left},top=${top}`); } catch (_) { popup = null; }
+    if (popup) return;
+    try {
+      sessionStorage.setItem(GOOGLE_REDIRECT_KEY, JSON.stringify({ state: pending.state, nonce: pending.nonce }));
+      if (inviteToken) sessionStorage.setItem(GOOGLE_INVITE_KEY, inviteToken);
+    } catch (_) { /* storage blocked: the answer cannot be checked, so stay here */ return; }
+    window.location.assign(url);
+  }
+  async function onGoogleResult(result) {
+    const pending = googlePending;
+    if (!pending || !result.state || result.state !== pending.state) return;
+    googlePending = null;
+    if (result.error || !result.idToken) {
+      if (result.error && result.error !== 'access_denied') renderAuth(t('Google sign-in did not finish. Please try again.'));
+      else renderAuth();
+      return;
+    }
+    await onGoogleCredential(result.idToken, pending.nonce);
+  }
+  // Back from the full-page fallback: google-callback.html left the answer in this tab, checked against the state kept before leaving.
+  function takeGoogleRedirectResult() {
+    try {
+      const raw = sessionStorage.getItem(GOOGLE_RESULT_KEY), pendingRaw = sessionStorage.getItem(GOOGLE_REDIRECT_KEY);
+      sessionStorage.removeItem(GOOGLE_RESULT_KEY); sessionStorage.removeItem(GOOGLE_REDIRECT_KEY);
+      if (!raw || !pendingRaw) return null;
+      const result = JSON.parse(raw), pending = JSON.parse(pendingRaw);
+      return result && pending && result.state && result.state === pending.state ? { idToken: String(result.idToken || ''), error: String(result.error || ''), nonce: String(pending.nonce || '') } : null;
+    } catch (_) { return null; }
+  }
   async function onGoogleCredential(idToken, rawNonce) {
-    if (busy || !idToken || rawNonce !== googleNonce) return;
+    if (busy || !idToken || !rawNonce) return;
     captureForm();
     const invited = inviteToken && invitePreview ? String(invitePreview.invitedEmail || '').trim().toLowerCase() : '';
     if (invited && emailInGoogleToken(idToken) !== invited) {
@@ -431,7 +474,9 @@
         }
         onAuthenticated(context); return;
       }
-      renderAuth();
+      const googleReturn = takeGoogleRedirectResult();
+      renderAuth(googleReturn && googleReturn.error && googleReturn.error !== 'access_denied' ? t('Google sign-in did not finish. Please try again.') : '');
+      if (googleReturn && googleReturn.idToken) await onGoogleCredential(googleReturn.idToken, googleReturn.nonce);
     } catch (error) {
       if (inviteToken && !invitePreview) renderInvalidInvite(friendlyError(error));
       else renderAuth(friendlyError(error));
@@ -495,7 +540,8 @@
     passwordInput.focus();
   }
   // Settings → "Sign-in and security" (plano-login-google.md, 5.4). With a password: current + new + confirm (CAPTCHA), and the other
-  // devices are signed out. Without one (account created with Google): a 6-digit code goes to the e-mail, then code + new + confirm.
+  // devices are signed out. Without one (account created with Google): "Send code" first, a code goes to the e-mail (its length is a
+  // Supabase setting: 6 to 10 digits), then code + new + confirm.
   function showPasswordDialog(options = {}) {
     if (!modalRoot) return;
     const hasPassword = Boolean(options.hasPassword);
@@ -503,11 +549,11 @@
     const title = hasPassword ? t('Change password') : t('Create a password');
     const intro = hasPassword
       ? t('After the change, other devices signed in to this account are signed out.')
-      : t('With a password you can also sign in with your email address. To confirm it is you, we will send a 6-digit code to {email}.', { email: '<strong>' + esc(email) + '</strong>' });
+      : t('With a password you can also sign in with your email address. To confirm it is you, we will send a code to {email}.', { email: '<strong>' + esc(email) + '</strong>' });
     const newFields = `<div class="field-group"><label for="password-new">${t('New password')}</label><input class="text-input" id="password-new" type="password" autocomplete="new-password" minlength="8" maxlength="1024" placeholder="${t('At least 8 characters')}" required></div><div class="field-group"><label for="password-confirm">${t('Confirm new password')}</label><input class="text-input" id="password-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="1024" required></div>`;
     const fields = hasPassword
       ? `<input type="email" autocomplete="username" value="${esc(email)}" hidden><div class="field-group"><label for="password-current">${t('Current password')}</label><input class="text-input" id="password-current" type="password" autocomplete="current-password" maxlength="1024" required></div>${newFields}<div class="auth-captcha" id="password-captcha"></div>`
-      : `<div class="password-code-row"><div class="field-group"><label for="password-code">${t('Code from the email')}</label><input class="text-input" id="password-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" required disabled></div><button class="btn" id="password-send-code" type="button">${t('Send code')}</button></div><p class="password-code-note" id="password-code-note" role="status" aria-live="polite"></p>${newFields}`;
+      : `<div class="password-send-row"><button class="btn" id="password-send-code" type="button">${t('Send code')}</button><p class="password-code-note" id="password-code-note" role="status" aria-live="polite"></p></div><div class="field-group"><label for="password-code">${t('Code from the email')}</label><input class="text-input" id="password-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]{6,10}" required disabled></div>${newFields}`;
     modalRoot.innerHTML = `<div class="modal-backdrop password-backdrop" role="presentation"><section class="modal password-modal" role="dialog" aria-modal="true" aria-labelledby="password-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Sign-in and security')}</div><h2 id="password-title">${title}</h2><p>${intro}</p></div><button class="modal-x" data-password-close type="button" aria-label="${t('Close')}">×</button></div><form id="password-form" novalidate>${fields}<p class="account-delete-error" id="password-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-password-close type="button">${t('Cancel')}</button><button class="btn btn-primary" id="password-save" type="submit">${hasPassword ? t('Change password') : t('Create password')}</button></div></form></section></div>`;
     let busy = false;
     const previousFocus = document.activeElement;
@@ -551,7 +597,7 @@
       const next = modalRoot.querySelector('#password-new').value;
       const confirmValue = modalRoot.querySelector('#password-confirm').value;
       if (!hasPassword && codeInput.disabled) { showError(t('First ask for the code: click “Send code”.')); return; }
-      if (!hasPassword && !/^\d{6}$/.test(codeInput.value.trim())) { showError(t('Enter the 6-digit code we sent to your email.')); codeInput.focus(); return; }
+      if (!hasPassword && !/^\d{6,10}$/.test(codeInput.value.replace(/\s+/g, ''))) { showError(t('Enter the code we sent to your email.')); codeInput.focus(); return; }
       if (hasPassword && !modalRoot.querySelector('#password-current').value) { showError(t('Enter your current password.')); return; }
       if (next.length < 8) { showError(t('Choose a password with at least 8 characters.')); return; }
       if (next !== confirmValue) { showError(t('The two new passwords do not match.')); return; }

@@ -15,29 +15,46 @@ test('the Google Client ID is public config loaded before auth.js; no client sec
   const config = committed('google-auth-config.js');
   const id = (config.match(/clientId: '([^']*)'/) || [])[1];
   assert.ok(id === '' || /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(id), 'empty, or a Google web Client ID');
-  for (const file of ['google-auth-config.js', 'auth.js', 'backend.js']) assert.equal(/GOCSPX-/.test(read(file)), false, `${file}: no Google client secret`);
+  for (const file of ['google-auth-config.js', 'auth.js', 'backend.js', 'google-callback.html']) assert.equal(/GOCSPX-/.test(read(file)), false, `${file}: no Google client secret`);
 });
 
-test('Continue with Google: official button with a hashed nonce, ID token checked by Supabase, CAPTCHA token passed on', () => {
-  const auth = read('auth.js'), backend = read('backend.js');
-  assert.ok(auth.includes("script.src = 'https://accounts.google.com/gsi/client'"));
-  assert.ok(auth.includes('window.google.accounts.id.initialize({ client_id: googleClientId(), nonce: hashed'));
-  assert.ok(auth.includes('window.google.accounts.id.renderButton(container'));
-  assert.ok(auth.includes('if (busy || !idToken || rawNonce !== googleNonce) return;'));
+test('Continue with Google: our own button (follows the theme, never shows who was signed in) opens Google with a state and a hashed nonce', () => {
+  const auth = read('auth.js'), backend = read('backend.js'), css = read('styles.css');
+  // no ready-made Google button: it showed "Sign in as <name>" and kept its own colours
+  assert.equal(auth.includes('accounts.google.com/gsi/client'), false);
+  assert.ok(auth.includes('<button class="auth-google-button" id="auth-google-button" type="button">'));
+  assert.ok(/\.auth-google-button\{[^}]*background:var\(--surface\);color:var\(--text-strong\)/.test(css), 'colours from the theme tokens');
+  assert.ok(auth.includes("'https://accounts.google.com/o/oauth2/v2/auth?'"));
+  for (const part of ["response_type: 'id_token'", "scope: 'openid email profile'", 'nonce: pending.hashed', 'state: pending.state', "prompt: 'select_account'"]) assert.ok(auth.includes(part), part);
+  assert.ok(auth.includes("redirect_uri: new URL('google-callback.html', window.location.href).href"));
+  // the window opens inside the click (nothing awaited before window.open), else the whole page goes
+  const start = auth.slice(auth.indexOf('function startGoogleSignIn()'), auth.indexOf('async function onGoogleResult'));
+  assert.equal(/await /.test(start), false);
+  assert.ok(start.includes("window.open(url, 'nellio-google'") && start.includes('window.location.assign(url)'));
+  // the answer counts only with the state this tab made; Supabase checks the ID token and the nonce
+  assert.ok(auth.includes('if (!pending || !result.state || result.state !== pending.state) return;'));
+  assert.ok(auth.includes('await onGoogleCredential(result.idToken, pending.nonce)'));
   assert.ok(auth.includes('window.PathwayBackend.signInWithGoogle(idToken, rawNonce, captchaToken)'));
   assert.ok(backend.includes("client.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce, ...(captchaToken ? { options: { captchaToken } } : {}) })"));
-  // no Client ID = no button at all
-  assert.ok(auth.includes("if (!googleClientId()) return '';"));
-  // the button cannot load: plain redirect, keeping the invitation in the tab
-  assert.ok(auth.includes('googleFallbackButton(container)'));
-  assert.ok(backend.includes("client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname } })"));
+  assert.ok(auth.includes("if (!googleClientId()) return '';"), 'no Client ID = no button');
   assert.ok(auth.includes('sessionStorage.setItem(GOOGLE_INVITE_KEY, inviteToken)') && auth.includes('sessionStorage.getItem(GOOGLE_INVITE_KEY)'));
+});
+
+test('google-callback.html only hands the answer to a Nellio tab of the same address and cleans the address bar', () => {
+  const page = read('google-callback.html');
+  assert.ok(page.includes('<meta name="robots" content="noindex">'));
+  assert.ok(page.includes("history.replaceState(null, '', location.pathname)"));
+  assert.ok(page.includes("new BroadcastChannel('nellio-google-sign-in')"));
+  assert.ok(page.includes("pending.state === result.state"), 'the full-page return is used only for the state this tab kept');
+  assert.equal(/fetch\(|XMLHttpRequest|<script src=/.test(page), false, 'sends nothing anywhere');
+  const auth = read('auth.js');
+  assert.ok(auth.includes("new BroadcastChannel('nellio-google-sign-in')") && auth.includes("'nellio-google-redirect'") && auth.includes("'nellio-google-result'"));
 });
 
 test('an invitation for another e-mail is refused BEFORE signing in, so no account is created', () => {
   const auth = read('auth.js');
   const handler = auth.slice(auth.indexOf('async function onGoogleCredential'), auth.indexOf('function noteGoogleLinked'));
-  assert.ok(handler.indexOf('emailInGoogleToken(idToken) !== invited') < handler.indexOf('signInWithGoogle('));
+  assert.ok(handler.indexOf('emailInGoogleToken(idToken) !== invited') > 0 && handler.indexOf('emailInGoogleToken(idToken) !== invited') < handler.indexOf('signInWithGoogle('));
 });
 
 test('one e-mail = one account: the messages point to both ways in, and linking Google is announced once', () => {
@@ -53,4 +70,18 @@ test('an account created with Google is asked for a workspace name once (decisio
   const fn = builder.slice(builder.indexOf('function afterGoogleSignIn()'), builder.indexOf('function renderNoWorkspace()'));
   assert.ok(fn.includes("user?.app_metadata?.provider === 'google'") && fn.includes('!myWorkspaces.length') && fn.includes('showNewWorkspace()'));
   assert.ok(fn.includes("localStorage.setItem(askedKey, '1')"));
+});
+
+test('create password: "Send code" comes before the code field, and a code of 6 to 10 digits is accepted (the length is a Supabase setting)', () => {
+  const auth = read('auth.js'), backend = read('backend.js');
+  const dialog = auth.slice(auth.indexOf('function showPasswordDialog'), auth.indexOf('// The session ended for inactivity'));
+  assert.ok(dialog.indexOf('id="password-send-code"') < dialog.indexOf('id="password-code"'));
+  assert.ok(dialog.includes('maxlength="10" pattern="[0-9]{6,10}"'));
+  assert.ok(dialog.includes("!/^\\d{6,10}$/.test(codeInput.value.replace(/\\s+/g, ''))"));
+  assert.ok(backend.includes("const nonce = String(code || '').replace(/\\s+/g, '');"));
+  assert.ok(backend.includes("if (!/^\\d{6,10}$/.test(nonce)) throw new Error(t('Enter the code we sent to your email.'));"));
+  // and the check really works
+  const check = /^\d{6,10}$/;
+  assert.ok(check.test('32973766') && check.test('123456') && !check.test('12345') && !check.test('12a456'));
+  assert.equal(/6-digit/.test(auth + backend), false);
 });

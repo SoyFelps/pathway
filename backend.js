@@ -1567,8 +1567,8 @@
     await client.auth.signOut({ scope: 'others' }).catch(() => {});
   }
 
-  // Create a password for an account that has none (created with Google): a 6-digit code goes to the account's e-mail
-  // (Supabase "reauthentication", decision D4) and must be typed with the new password.
+  // Create a password for an account that has none (created with Google): a code goes to the account's e-mail (Supabase
+  // "reauthentication", decision D4; 6 to 10 digits, the length is a Supabase setting) and must be typed with the new password.
   async function sendPasswordCode() {
     const { error } = await client.auth.reauthenticate();
     if (error) throw passwordError(error);
@@ -1576,8 +1576,8 @@
 
   async function createPassword(code, newPassword) {
     if (typeof newPassword !== 'string' || newPassword.length < 8) throw new Error(t('Choose a password with at least 8 characters.'));
-    const nonce = String(code || '').replace(/s+/g, '');
-    if (!/^d{6}$/.test(nonce)) throw new Error(t('Enter the 6-digit code we sent to your email.'));
+    const nonce = String(code || '').replace(/\s+/g, '');
+    if (!/^\d{6,10}$/.test(nonce)) throw new Error(t('Enter the code we sent to your email.'));
     const { error } = await client.auth.updateUser({ password: newPassword, nonce });
     if (error) throw passwordError(error);
   }
@@ -1751,11 +1751,6 @@
     // "Continue with Google" (plano-login-google.md, D1): the official Google button hands over an ID token; Supabase checks it
     // (and the nonce whose SHA-256 Google signed) and signs in the account with that e-mail, creating it when there is none.
     signInWithGoogle: (idToken, nonce, captchaToken = '') => client.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce, ...(captchaToken ? { options: { captchaToken } } : {}) }),
-    // Fallback when the Google button cannot load (ad blocker, in-app browser): the plain Supabase redirect.
-    signInWithGoogleRedirect: async () => {
-      const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname } });
-      if (error) throw translatedError(error);
-    },
     signUp: async (email, password, workspaceName, inviteToken = '', firstName = '', lastName = '', captchaToken = '') => client.auth.signUp({
       email,
       password,
