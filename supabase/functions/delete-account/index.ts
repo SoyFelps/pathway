@@ -64,7 +64,7 @@ async function revokeAccountInvitations(userId: string, email: string): Promise<
 }
 
 // The access token was already checked by Supabase Auth (getUser in the handler below), so its claims can be read here. "amr" lists how this session
-// signed in, with the time; a Google sign-in through signInWithIdToken is recorded as "oauth".
+// signed in, with the time; a Google or Microsoft sign-in through signInWithIdToken is recorded as "oauth".
 function tokenClaims(jwt: string): Record<string, unknown> {
   try {
     const part = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -75,9 +75,16 @@ function tokenClaims(jwt: string): Record<string, unknown> {
 }
 
 const GOOGLE_CONFIRMATION_SECONDS = 5 * 60;
+// Microsoft is the provider "azure" in Supabase (plano-login-microsoft.md, 4.5).
+const CONFIRM_PROVIDERS: Record<string, { identity: string; notConnected: string; again: string }> = {
+  google: { identity: "google", notConnected: "This account is not connected to Google. Confirm with your password.", again: "Confirm with Google again: the confirmation is valid for 5 minutes." },
+  microsoft: { identity: "azure", notConnected: "This account is not connected to Microsoft. Confirm with your password.", again: "Confirm with Microsoft again: the confirmation is valid for 5 minutes." },
+};
 
-async function googleConfirmationProblem(bearer: string, user: { id: string; identities?: { provider?: string }[] }): Promise<string | null> {
-  if (!(user.identities || []).some((identity) => identity.provider === "google")) return "This account is not connected to Google. Confirm with your password.";
+async function providerConfirmationProblem(provider: string, bearer: string, user: { id: string; identities?: { provider?: string }[] }): Promise<string | null> {
+  const rule = CONFIRM_PROVIDERS[provider];
+  if (!rule) return "Enter your password to confirm account deletion.";
+  if (!(user.identities || []).some((identity) => identity.provider === rule.identity)) return rule.notConnected;
   // Only an account WITHOUT a password may use this way (the answer comes from the database, for this signed-in person only).
   const asUser = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } });
   const { data, error } = await asUser.rpc("my_sign_in_methods");
@@ -87,7 +94,7 @@ async function googleConfirmationProblem(bearer: string, user: { id: string; ide
   const amr = Array.isArray(tokenClaims(bearer).amr) ? tokenClaims(bearer).amr as { method?: string; timestamp?: number }[] : [];
   const now = Math.floor(Date.now() / 1000);
   const recent = amr.some((entry) => entry && entry.method === "oauth" && typeof entry.timestamp === "number" && now - entry.timestamp <= GOOGLE_CONFIRMATION_SECONDS && entry.timestamp <= now + 60);
-  return recent ? null : "Confirm with Google again: the confirmation is valid for 5 minutes.";
+  return recent ? null : rule.again;
 }
 
 Deno.serve(async (req: Request) => {
@@ -109,11 +116,12 @@ Deno.serve(async (req: Request) => {
   } catch {
     return fail(req, 400, "The request body must be valid JSON.");
   }
-  // Two ways to confirm (plano-login-google.md, D7): the current password, or, ONLY for an account that has no password (created with
-  // Google), a Google sign-in made in the last 5 minutes. An account with a password always needs the password.
-  const viaGoogle = body.method === "google";
+  // Two ways to confirm (plano-login-google.md, D7; plano-login-microsoft.md, 4.5): the current password, or, ONLY for an account that has
+  // no password (created with Google or Microsoft), a sign-in of a provider connected to it made in the last 5 minutes. An account with a
+  // password always needs the password.
+  const viaProvider = body.method === "google" || body.method === "microsoft";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!viaGoogle && (!password || password.length > 1024)) return fail(req, 400, "Enter your password to confirm account deletion.");
+  if (!viaProvider && (!password || password.length > 1024)) return fail(req, 400, "Enter your password to confirm account deletion.");
   // The security check (Cloudflare Turnstile) token of the browser, forwarded to Supabase Auth: when its CAPTCHA protection is on, the password check below is refused without it.
   const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken.slice(0, 2048) : "";
 
@@ -123,15 +131,15 @@ Deno.serve(async (req: Request) => {
   if (authError || !auth.user) return fail(req, 401, "Your session expired. Sign in again.");
   if (!auth.user.email) return fail(req, 400, "This account has no email address to verify.");
 
-  if (viaGoogle) {
-    const problem = await googleConfirmationProblem(bearer, auth.user);
+  if (viaProvider) {
+    const problem = await providerConfirmationProblem(String(body.method), bearer, auth.user);
     if (problem) return fail(req, 401, problem);
   }
 
   // Validate the password through Supabase Auth using only the public key; never log or persist it.
   const verifier = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-  let verifiedUserId = viaGoogle ? auth.user.id : "";
-  if (!viaGoogle) try {
+  let verifiedUserId = viaProvider ? auth.user.id : "";
+  if (!viaProvider) try {
     const { data, error } = await verifier.auth.signInWithPassword({ email: auth.user.email, password, ...(captchaToken ? { options: { captchaToken } } : {}) });
     if (error) {
       const status = Number((error as { status?: number }).status || 0);

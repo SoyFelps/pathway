@@ -649,17 +649,17 @@
     return payload;
   }
 
-  // method 'google': an account with no password, confirmed by a Google sign-in made just before (the server checks it).
+  // method 'google' or 'microsoft': an account with no password, confirmed by a sign-in of that provider made just before (the server checks it).
   async function deleteAccount(password, captchaToken = '', method = 'password') {
-    const viaGoogle = method === 'google';
-    if (!viaGoogle && (typeof password !== 'string' || !password.length)) throw new Error(t('Enter your password to confirm account deletion.'));
+    const viaProvider = method === 'google' || method === 'microsoft';
+    if (!viaProvider && (typeof password !== 'string' || !password.length)) throw new Error(t('Enter your password to confirm account deletion.'));
     const session = await requireSession();
     let result;
     try {
       result = await fetch(DELETE_ACCOUNT_FUNCTION, {
         method: 'POST',
         headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(viaGoogle ? { method: 'google' } : { password, ...(captchaToken ? { captchaToken } : {}) })
+        body: JSON.stringify(viaProvider ? { method } : { password, ...(captchaToken ? { captchaToken } : {}) })
       });
     } catch (_) {
       throw new Error(t('Could not reach the account service. Check your connection and try again.'));
@@ -1534,12 +1534,12 @@
     return data;
   }
 
-  // "Sign-in and security" in Settings (plano-login-google.md, 5.4): whether this account has a password and whether Google is connected.
+  // "Sign-in and security" in Settings (plano-login-google.md, 5.4): whether this account has a password and whether Google and Microsoft are connected.
   async function getMySignInMethods() {
     const { data, error } = await client.rpc('my_sign_in_methods');
     if (error) throw translatedError(error);
     const row = Array.isArray(data) ? data[0] : data;
-    return { hasPassword: Boolean(row && row.has_password), hasGoogle: Boolean(row && row.has_google) };
+    return { hasPassword: Boolean(row && row.has_password), hasGoogle: Boolean(row && row.has_google), hasMicrosoft: Boolean(row && row.has_microsoft) };
   }
 
   const passwordError = error => {
@@ -1750,9 +1750,10 @@
     signOutLocal,
     consumePasswordRecovery,
     signIn: (email, password, captchaToken = '') => client.auth.signInWithPassword({ email, password, ...(captchaToken ? { options: { captchaToken } } : {}) }),
-    // "Continue with Google" (plano-login-google.md, D1): the official Google button hands over an ID token; Supabase checks it
-    // (and the nonce whose SHA-256 Google signed) and signs in the account with that e-mail, creating it when there is none.
-    signInWithGoogle: (idToken, nonce, captchaToken = '') => client.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce, ...(captchaToken ? { options: { captchaToken } } : {}) }),
+    // "Continue with Google" / "Continue with Microsoft" (plano-login-google.md D1, plano-login-microsoft.md): the provider hands over an
+    // ID token; Supabase checks it (and the nonce whose SHA-256 the provider signed) and signs in the account with that e-mail, creating
+    // it when there is none. Microsoft is the provider 'azure' in Supabase.
+    signInWithProvider: (provider, idToken, nonce, captchaToken = '') => client.auth.signInWithIdToken({ provider: provider === 'microsoft' ? 'azure' : 'google', token: idToken, nonce, ...(captchaToken ? { options: { captchaToken } } : {}) }),
     signUp: async (email, password, workspaceName, inviteToken = '', firstName = '', lastName = '', captchaToken = '') => client.auth.signUp({
       email,
       password,

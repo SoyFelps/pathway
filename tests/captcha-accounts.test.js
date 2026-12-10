@@ -26,7 +26,7 @@ test('sign up, sign in, Google sign-in, forgot password, change password and del
   // the token goes to Supabase only when there is one
   assert.ok(backend.includes('...(captchaToken ? { captchaToken } : {})'));
   assert.ok(backend.includes('signInWithPassword({ email, password, ...(captchaToken ? { options: { captchaToken } } : {}) })'));
-  assert.ok(backend.includes('JSON.stringify(viaGoogle ? { method: \'google\' } : { password, ...(captchaToken ? { captchaToken } : {}) })'));
+  assert.ok(backend.includes('JSON.stringify(viaProvider ? { method } : { password, ...(captchaToken ? { captchaToken } : {}) })'));
 });
 
 test('delete-account forwards the token to Supabase Auth, because its password check is refused without it once the CAPTCHA protection is on', () => {

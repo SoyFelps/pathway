@@ -22,7 +22,7 @@ test('legal.html holds the Terms of Use, Privacy Policy, Data Processing Terms a
   const html = read('legal.html');
   for (const id of ['terms', 'privacy', 'processing', 'subprocessors']) assert.ok(html.includes(`<article id="${id}"`), `section ${id}`);
   assert.ok(html.includes('<title>Terms of Use and Privacy Policy · Nellio</title>'));
-  assert.ok(html.includes('Version 2026-12-10-v11'));
+  assert.ok(html.includes('Version 2026-12-10-v12'));
 });
 
 test('the legal text covers the points that protect the company and the data subjects', () => {
@@ -47,16 +47,16 @@ test('the published legal pages have no placeholders: the company details are fi
 });
 
 const LEGAL_PAGES = [
-  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-10-v11' },
-  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-10-v11' },
-  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-10-v11' },
+  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-10-v12' },
+  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-10-v12' },
+  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-10-v12' },
 ];
 const count = (html, re) => (html.match(re) || []).length;
 
 test('the legal page uses the shared stylesheet; only the English page has a script, the small language redirect', () => {
   for (const { file } of LEGAL_PAGES) {
     const html = read(file);
-    assert.ok(html.includes('<link rel="stylesheet" href="styles.css?v=mw3-20261210g">'), file);
+    assert.ok(html.includes('<link rel="stylesheet" href="styles.css?v=mw3-20261210h">'), file);
     assert.equal(/<script[^>]+src=/i.test(html), false, `${file}: no external script`);
   }
   assert.equal(count(read('legal.html'), /<script/g), 1, 'one inline script on the English page');
