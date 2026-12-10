@@ -625,7 +625,8 @@
   async function acceptPendingTeamInvitation() { return callTeam({ action: 'acceptPendingInvitation' }); }
   async function updateTeamMemberPermissions(memberId, permissions) { return callTeam({ action: 'updateMemberPermissions', memberId, permissions }); }
   async function updateTeamInvitationPermissions(invitationId, permissions) { return callTeam({ action: 'updateInvitationPermissions', invitationId, permissions }); }
-  async function getTeamInvitationLink(invitationId) { return callTeam({ action: 'getInvitationLink', invitationId, appUrl: window.location.origin + window.location.pathname }); }
+  // Team invitations go by e-mail (owner, 2026-12-10): the server e-mails the link to the invitee and never returns it here.
+  async function resendTeamInvitation(invitationId) { return callTeam({ action: 'resendInvitation', invitationId, appUrl: window.location.origin + window.location.pathname }); }
   async function revokeTeamInvitation(invitationId) { return callTeam({ action: 'revokeInvitation', invitationId }); }
   async function removeTeamMember(memberId) { return callTeam({ action: 'removeMember', memberId }); }
   async function leaveTeam(workspaceId = '') { return callTeam({ action: 'leaveTeam', ...(workspaceId ? { workspaceId } : {}) }); }
@@ -1693,7 +1694,7 @@
     acceptPendingTeamInvitation,
     updateTeamMemberPermissions,
     updateTeamInvitationPermissions,
-    getTeamInvitationLink,
+    resendTeamInvitation,
     revokeTeamInvitation,
     removeTeamMember,
     leaveTeam,

@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { buildTeamInviteEmail } from "./invite-email.ts";
 
 const APP_ORIGINS = new Set([
   "https://soyfelps.github.io",
@@ -27,6 +28,37 @@ const publicKey = envJsonValue("SUPABASE_PUBLISHABLE_KEYS") || Deno.env.get("SUP
 const admin = projectUrl && serviceKey
   ? createClient(projectUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
+
+// Team invitations go by e-mail (owner decision, 2026-12-10). The link is the only copy of the secret: it goes to the invitee's inbox and
+// is never returned to the browser of the person who invites nor logged. A failed e-mail never undoes the invitation: the screen offers
+// "Re-send e-mail". Resend keeps an Idempotency-Key for 24 hours, so the same invitation is e-mailed at most once per 10-minute window
+// (a burst of clicks on "Re-send" sends one e-mail).
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
+const EMAIL_FROM_ADDRESS = Deno.env.get("EMAIL_FROM") || "onboarding@resend.dev";
+const RESEND_WINDOW_MS = 10 * 60 * 1000;
+
+async function sendTeamInviteEmail(invitationId: string, to: string, inviteUrl: string, expiresAt: string, workspaceName: string, inviter: { id: string; email?: string }): Promise<boolean> {
+  try {
+    if (!RESEND_API_KEY || !admin) { console.log("team: invitation e-mail skipped, RESEND_API_KEY is not configured."); return false; }
+    const { data: profile } = await admin.from("profiles").select("first_name,last_name,ui_language").eq("user_id", inviter.id).maybeSingle();
+    const mail = buildTeamInviteEmail({
+      language: profile?.ui_language, workspaceName, inviterName: `${profile?.first_name || ""} ${profile?.last_name || ""}`,
+      inviterEmail: inviter.email || "", inviteUrl, expiresAt,
+    });
+    const from = EMAIL_FROM_ADDRESS.includes("<") ? EMAIL_FROM_ADDRESS : `Nellio <${EMAIL_FROM_ADDRESS}>`;
+    const result = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `team-invite/${invitationId}/${Math.floor(Date.now() / RESEND_WINDOW_MS)}` },
+      body: JSON.stringify({ from, to: [to], subject: mail.subject, text: mail.text, html: mail.html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!result.ok) { console.error(`team: invitation e-mail rejected (HTTP ${result.status}).`); return false; }
+    return true;
+  } catch (error) {
+    console.error("team: invitation e-mail failed:", error instanceof Error ? error.name : "unknown error");
+    return false;
+  }
+}
 
 function response(req: Request, status: number, body: unknown): Response {
   const origin = req.headers.get("origin") || "";
@@ -309,15 +341,20 @@ async function handle(req: Request): Promise<Response> {
         p_can_manage_companies: permissions.can_manage_companies,
       });
       if (error) return fail(req, 400, error.message || "The invitation could not be created.");
+      const invitation = (Array.isArray(data) ? data[0] : data) as { invitation_id?: string; expires_at?: string } | null;
       const inviteUrl = new URL(appUrl.href);
       inviteUrl.hash = `team-invite=${token}`;
-      return response(req, 200, { invitation: Array.isArray(data) ? data[0] : data, url: inviteUrl.href });
+      const emailSent = invitation?.invitation_id
+        ? await sendTeamInviteEmail(invitation.invitation_id, email, inviteUrl.href, String(invitation.expires_at || ""), String(context.workspace.name || ""), user)
+        : false;
+      // The link is NOT returned: only the invitee receives it, by e-mail.
+      return response(req, 200, { invitation, emailSent });
     }
 
-    if (body.action === "getInvitationLink") {
+    if (body.action === "resendInvitation") {
       const permissionDenied = requireManager();
       if (permissionDenied instanceof Response) return permissionDenied;
-      if (!context.premiumActive) return fail(req, 403, "An active plan is required to access invitation links.");
+      if (!context.premiumActive) return fail(req, 403, "An active plan is required to invite team members.");
       const invitationId = cleanText(body.invitationId, 64);
       if (!UUID_RE.test(invitationId)) return fail(req, 400, "Choose a valid invitation.");
       let appUrl: URL;
@@ -327,7 +364,7 @@ async function handle(req: Request): Promise<Response> {
         return fail(req, 400, "The Nellio return address is not allowed.");
       }
       const { data: existing, error: lookupError } = await admin.from("workspace_invitations")
-        .select("id,token_hash,encrypted_token").eq("id", invitationId).eq("workspace_id", workspaceId).eq("status", "pending")
+        .select("id,invited_email,expires_at,token_hash,encrypted_token").eq("id", invitationId).eq("workspace_id", workspaceId).eq("status", "pending")
         .gt("expires_at", new Date().toISOString()).maybeSingle();
       if (lookupError) return fail(req, 503, "The pending invitation could not be checked.");
       if (!existing) return fail(req, 404, "This invitation is no longer pending. Refresh the page and try again.");
@@ -342,13 +379,15 @@ async function handle(req: Request): Promise<Response> {
           token_hash: await sha256Hex(token), encrypted_token: await encryptInviteToken(token),
         }).eq("id", invitationId).eq("workspace_id", workspaceId).eq("status", "pending")
           .eq("token_hash", existing.token_hash).gt("expires_at", new Date().toISOString()).select("id").maybeSingle();
-        if (error) return fail(req, 503, "A copyable invitation link could not be prepared.");
-        if (!data) return fail(req, 409, "This invitation changed before its link could be prepared. Refresh and try again.");
+        if (error) return fail(req, 503, "The invitation e-mail could not be prepared.");
+        if (!data) return fail(req, 409, "This invitation changed before its e-mail could be prepared. Refresh and try again.");
         refreshed = true;
       }
       const inviteUrl = new URL(appUrl.href);
       inviteUrl.hash = `team-invite=${token}`;
-      return response(req, 200, { url: inviteUrl.href, refreshed });
+      const emailSent = await sendTeamInviteEmail(invitationId, String(existing.invited_email), inviteUrl.href, String(existing.expires_at), String(context.workspace.name || ""), user);
+      if (!emailSent) return fail(req, 503, "The invitation e-mail could not be sent. Try again in a few minutes.");
+      return response(req, 200, { emailSent, refreshed });
     }
 
     if (body.action === "listTeam") {

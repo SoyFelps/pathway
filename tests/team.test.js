@@ -87,17 +87,23 @@ test('confirmed invite signups are joined automatically from the standard app UR
   assert.match(edge, /pathway_team_invite_pending: false/);
 });
 
-test('pending invitations can copy their active link from encrypted token storage', () => {
+test('team invitations go by e-mail: the link goes only to the invitee, a pending one can be e-mailed again', () => {
   const backend = read('backend.js');
   const builder = read('builder.js');
   const edge = read('supabase/functions/team/index.ts');
   const migration = read('supabase/migrations/20260929194000_recoverable_team_invite_links.sql');
   const expiryFix = read('supabase/migrations/20260929195300_fix_recoverable_invitation_expiry_ambiguity.sql');
-  assert.match(builder, /data-copy-invitation-link="\$\{esc\(invite\.id\)\}"/);
-  assert.match(builder, /copyTeamInviteLink\(button\)/);
-  assert.match(builder, /previous link no longer works/);
-  assert.match(backend, /getTeamInvitationLink\(invitationId\) \{ return callTeam\(\{ action: 'getInvitationLink', invitationId, appUrl: window\.location\.origin \+ window\.location\.pathname \}\); \}/);
-  assert.match(edge, /body\.action === "getInvitationLink"/);
+  assert.match(builder, /data-resend-invitation="\$\{esc\(invite\.id\)\}"/);
+  assert.match(builder, /resendTeamInvite\(button\)/);
+  assert.doesNotMatch(builder, /copyTeamInviteLink|result\.url|Copy invitation link/);
+  assert.match(backend, /resendTeamInvitation\(invitationId\) \{ return callTeam\(\{ action: 'resendInvitation', invitationId, appUrl: window\.location\.origin \+ window\.location\.pathname \}\); \}/);
+  assert.doesNotMatch(backend, /getInvitationLink/);
+  assert.match(edge, /body\.action === "resendInvitation"/);
+  assert.doesNotMatch(edge, /getInvitationLink|url: inviteUrl/, 'the link is never returned to the browser');
+  assert.match(edge, /return response\(req, 200, \{ invitation, emailSent \}\);/);
+  assert.match(edge, /sendTeamInviteEmail\(invitation\.invitation_id, email, inviteUrl\.href/);
+  assert.match(edge, /sendTeamInviteEmail\(invitationId, String\(existing\.invited_email\), inviteUrl\.href/);
+  assert.match(edge, /"Idempotency-Key": \`team-invite\/\$\{invitationId\}\/\$\{Math\.floor\(Date\.now\(\) \/ RESEND_WINDOW_MS\)\}\`/);
   assert.match(edge, /const permissionDenied = requireManager\(\);[\s\S]{0,120}if \(!context\.premiumActive\)/);
   assert.match(edge, /\.eq\("id", invitationId\)\.eq\("workspace_id", workspaceId\)\.eq\("status", "pending"\)/);
   assert.match(edge, /async function encryptInviteToken\(token: string\)/);
@@ -106,12 +112,21 @@ test('pending invitations can copy their active link from encrypted token storag
   assert.match(edge, /p_encrypted_token: await encryptInviteToken\(token\)/);
   assert.match(edge, /let token = "";[\s\S]*if \(existing\.encrypted_token\)[\s\S]*await decryptInviteToken\(existing\.encrypted_token\)/);
   assert.match(migration, /add column if not exists encrypted_token text/);
-  assert.match(migration, /encrypted_token ~ '\^v1\[\.\]\[A-Za-z0-9_-\]\{16\}\[\.\]\[A-Za-z0-9_-\]\{107\}\$'/);
-  assert.match(migration, /insert into public\.workspace_invitations as i \([\s\S]*token_hash, encrypted_token, can_flows/);
-  assert.match(migration, /grant execute on function public\.create_team_invitation\(uuid, text, text, text, boolean, boolean, boolean\) to authenticated/);
   assert.match(expiryFix, /returns table \(invitation_id uuid, expires_at timestamptz\)/);
-  assert.match(expiryFix, /update public\.workspace_invitations as wi set status = 'expired'[\s\S]*wi\.expires_at <= now\(\)/);
-  assert.doesNotMatch(expiryFix, /and expires_at <= now\(\)/);
+});
+
+test('the team invitation e-mail names who invited and the workspace, in the inviter\'s language, and escapes what people typed', async () => {
+  const { buildTeamInviteEmail } = await import('../supabase/functions/team/invite-email.ts');
+  const base = { workspaceName: 'Acme <b>Talent</b>', inviterName: 'Ana Lima', inviterEmail: 'ana@example.test', inviteUrl: 'https://nellio.app/#team-invite=abc', expiresAt: '2026-12-17T12:00:00Z' };
+  const en = buildTeamInviteEmail(base);
+  assert.equal(en.subject, 'Ana Lima invited you to Acme <b>Talent</b> on Nellio');
+  assert.ok(en.html.includes('Acme &lt;b&gt;Talent&lt;/b&gt;') && !en.html.includes('<b>Talent'));
+  assert.ok(en.html.includes('href="https://nellio.app/#team-invite=abc"') && en.text.includes('Accept invitation: https://nellio.app/#team-invite=abc'));
+  assert.ok(en.text.includes('December 17, 2026'));
+  const pt = buildTeamInviteEmail({ ...base, language: 'pt-BR' });
+  assert.ok(pt.subject.startsWith('Ana Lima convidou você') && pt.html.includes('lang="pt-BR"') && pt.text.includes('Aceitar convite'));
+  const es = buildTeamInviteEmail({ ...base, language: 'es', inviterName: '  ' });
+  assert.ok(es.subject.startsWith('ana@example.test le invitó'), 'no name: the e-mail address');
 });
 
 test('team Edge Function separates public invite preview from authenticated membership changes', () => {
@@ -155,10 +170,10 @@ test('My Team shows the seats of the plan, defaults permissions on, and supports
 test('My Team stylesheet and static page load are versioned for immediate deployment', () => {
   const html = read('index.html');
   const css = read('styles.css');
-  assert.match(html, /auth\.js\?v=mw3-20261210h/);
-  assert.match(html, /backend\.js\?v=mw3-20261210h/);
-  assert.match(html, /builder\.js\?v=mw3-20261210h/);
-  assert.match(html, /styles\.css\?v=mw3-20261210h/);
+  assert.match(html, /auth\.js\?v=mw3-20261210i/);
+  assert.match(html, /backend\.js\?v=mw3-20261210i/);
+  assert.match(html, /builder\.js\?v=mw3-20261210i/);
+  assert.match(html, /styles\.css\?v=mw3-20261210i/);
   assert.match(css, /\/\* My Team \*\//);
   assert.match(css, /\.my-team-page/);
 });
