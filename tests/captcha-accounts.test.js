@@ -17,7 +17,7 @@ test('the account screens load the shared CAPTCHA helper after the language file
 
 test('sign up, sign in, Google sign-in, forgot password, change password and delete account each ask for a token at submission and pass it on', () => {
   const auth = read('auth.js'), backend = read('backend.js');
-  assert.equal((auth.match(/window\.PathwayCaptcha\.requestToken\(/g) || []).length, 5);
+  assert.equal((auth.match(/window\.PathwayCaptcha\.requestToken\(/g) || []).length, 6);
   assert.ok(auth.includes('id="auth-captcha"') && auth.includes('id="account-delete-captcha"'));
   assert.ok(auth.includes('state.firstName, state.lastName, captchaToken)'));
   assert.ok(auth.includes('signIn(state.email, state.password, captchaToken)'));
@@ -26,7 +26,7 @@ test('sign up, sign in, Google sign-in, forgot password, change password and del
   // the token goes to Supabase only when there is one
   assert.ok(backend.includes('...(captchaToken ? { captchaToken } : {})'));
   assert.ok(backend.includes('signInWithPassword({ email, password, ...(captchaToken ? { options: { captchaToken } } : {}) })'));
-  assert.ok(backend.includes('JSON.stringify({ password, ...(captchaToken ? { captchaToken } : {}) })'));
+  assert.ok(backend.includes('JSON.stringify(viaGoogle ? { method: \'google\' } : { password, ...(captchaToken ? { captchaToken } : {}) })'));
 });
 
 test('delete-account forwards the token to Supabase Auth, because its password check is refused without it once the CAPTCHA protection is on', () => {

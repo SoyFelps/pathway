@@ -63,6 +63,33 @@ async function revokeAccountInvitations(userId: string, email: string): Promise<
   return null;
 }
 
+// The access token was already checked by Supabase Auth (getUser in the handler below), so its claims can be read here. "amr" lists how this session
+// signed in, with the time; a Google sign-in through signInWithIdToken is recorded as "oauth".
+function tokenClaims(jwt: string): Record<string, unknown> {
+  try {
+    const part = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4)));
+  } catch {
+    return {};
+  }
+}
+
+const GOOGLE_CONFIRMATION_SECONDS = 5 * 60;
+
+async function googleConfirmationProblem(bearer: string, user: { id: string; identities?: { provider?: string }[] }): Promise<string | null> {
+  if (!(user.identities || []).some((identity) => identity.provider === "google")) return "This account is not connected to Google. Confirm with your password.";
+  // Only an account WITHOUT a password may use this way (the answer comes from the database, for this signed-in person only).
+  const asUser = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } });
+  const { data, error } = await asUser.rpc("my_sign_in_methods");
+  if (error) return "Your sign-in methods could not be checked. Try again.";
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || row.has_password !== false) return "This account has a password. Confirm with your password.";
+  const amr = Array.isArray(tokenClaims(bearer).amr) ? tokenClaims(bearer).amr as { method?: string; timestamp?: number }[] : [];
+  const now = Math.floor(Date.now() / 1000);
+  const recent = amr.some((entry) => entry && entry.method === "oauth" && typeof entry.timestamp === "number" && now - entry.timestamp <= GOOGLE_CONFIRMATION_SECONDS && entry.timestamp <= now + 60);
+  return recent ? null : "Confirm with Google again: the confirmation is valid for 5 minutes.";
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return response(req, 204, {});
   if (req.method !== "POST") return fail(req, 405, "Use POST for this endpoint.");
@@ -82,8 +109,11 @@ Deno.serve(async (req: Request) => {
   } catch {
     return fail(req, 400, "The request body must be valid JSON.");
   }
+  // Two ways to confirm (plano-login-google.md, D7): the current password, or, ONLY for an account that has no password (created with
+  // Google), a Google sign-in made in the last 5 minutes. An account with a password always needs the password.
+  const viaGoogle = body.method === "google";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!password || password.length > 1024) return fail(req, 400, "Enter your password to confirm account deletion.");
+  if (!viaGoogle && (!password || password.length > 1024)) return fail(req, 400, "Enter your password to confirm account deletion.");
   // The security check (Cloudflare Turnstile) token of the browser, forwarded to Supabase Auth: when its CAPTCHA protection is on, the password check below is refused without it.
   const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken.slice(0, 2048) : "";
 
@@ -93,10 +123,15 @@ Deno.serve(async (req: Request) => {
   if (authError || !auth.user) return fail(req, 401, "Your session expired. Sign in again.");
   if (!auth.user.email) return fail(req, 400, "This account has no email address to verify.");
 
+  if (viaGoogle) {
+    const problem = await googleConfirmationProblem(bearer, auth.user);
+    if (problem) return fail(req, 401, problem);
+  }
+
   // Validate the password through Supabase Auth using only the public key; never log or persist it.
   const verifier = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-  let verifiedUserId = "";
-  try {
+  let verifiedUserId = viaGoogle ? auth.user.id : "";
+  if (!viaGoogle) try {
     const { data, error } = await verifier.auth.signInWithPassword({ email: auth.user.email, password, ...(captchaToken ? { options: { captchaToken } } : {}) });
     if (error) {
       const status = Number((error as { status?: number }).status || 0);

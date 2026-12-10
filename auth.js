@@ -194,7 +194,8 @@
       prompt: 'select_account',
       hl: I18N ? I18N.language : 'en'
     });
-    if (inviteToken && invitePreview && invitePreview.invitedEmail) query.set('login_hint', invitePreview.invitedEmail);
+    const hint = pending.loginHint || (inviteToken && invitePreview ? invitePreview.invitedEmail : '');
+    if (hint) query.set('login_hint', hint);
     return 'https://accounts.google.com/o/oauth2/v2/auth?' + query.toString();
   }
   function listenForGoogleResult() {
@@ -244,6 +245,7 @@
     const pending = googlePending;
     if (!pending || !result.state || result.state !== pending.state) return;
     googlePending = null;
+    if (pending.onResult) { pending.onResult(result, pending.nonce); return; }
     if (result.error || !result.idToken) {
       if (result.error && result.error !== 'access_denied') renderAuth(t('Google sign-in did not finish. Please try again.'));
       else renderAuth();
@@ -500,7 +502,7 @@
       : workspaceName
         ? t('This permanently deletes your Nellio account and removes your access and membership from {workspace}. The workspace, job flows, candidate applications, private resumes, and subscription remain for the owner and team. Any pending invitations you sent will be revoked. This action is irreversible.', { workspace: name })
         : t('This permanently deletes your Nellio account. There is no workspace attached to this account right now. Any pending invitations you sent will be revoked. This action is irreversible.');
-    modalRoot.innerHTML = `<div class="modal-backdrop account-delete-backdrop" role="presentation"><section class="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete account')}</div><h2 id="account-delete-title">${title}</h2><p>${explanation}</p>${email ? `<p class="account-delete-email">${t('Account: {email}', { email: `<strong>${esc(email)}</strong>` })}</p>` : ''}</div><button class="modal-x" data-account-delete-close type="button" aria-label="${t('Close')}">×</button></div><div class="account-delete-warning"><strong>${t('Confirm with your current password.')}</strong></div><form id="account-delete-form"><div class="field-group"><label for="account-delete-password">${t('Current password')}</label><input class="text-input" id="account-delete-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div><div class="auth-captcha" id="account-delete-captcha"></div><p class="account-delete-error" id="account-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-account-delete-close type="button">${t('Keep my account')}</button><button class="btn btn-danger" id="confirm-delete-account" type="submit" disabled>${t('Delete account permanently')}</button></div></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop account-delete-backdrop" role="presentation"><section class="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete account')}</div><h2 id="account-delete-title">${title}</h2><p>${explanation}</p>${email ? `<p class="account-delete-email">${t('Account: {email}', { email: `<strong>${esc(email)}</strong>` })}</p>` : ''}</div><button class="modal-x" data-account-delete-close type="button" aria-label="${t('Close')}">×</button></div><div class="account-delete-warning"><strong id="account-delete-how">${t('Confirm with your current password.')}</strong></div><form id="account-delete-form"><div class="field-group" id="account-delete-password-group"><label for="account-delete-password">${t('Current password')}</label><input class="text-input" id="account-delete-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div><div class="auth-captcha" id="account-delete-captcha"></div><p class="account-delete-error" id="account-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-account-delete-close type="button">${t('Keep my account')}</button><button class="btn btn-danger" id="confirm-delete-account" type="submit" disabled>${t('Delete account permanently')}</button></div></form></section></div>`;
     let submitting = false;
     let escapeHandler = null;
     const previousFocus = document.activeElement;
@@ -519,25 +521,92 @@
     const passwordInput = modalRoot.querySelector('#account-delete-password');
     const confirmButton = modalRoot.querySelector('#confirm-delete-account');
     const errorBox = modalRoot.querySelector('#account-delete-error');
+    const how = modalRoot.querySelector('#account-delete-how');
+    const passwordGroup = modalRoot.querySelector('#account-delete-password-group');
+    const captchaBox = modalRoot.querySelector('#account-delete-captcha');
+    // An account with no password (created with Google) confirms with a new Google sign-in instead (plano-login-google.md, D7). The
+    // server accepts that only when the account really has no password and the Google sign-in is at most 5 minutes old.
+    let viaGoogle = false;
+    const showError = message => { errorBox.textContent = message; errorBox.hidden = false; };
+    const finishDeleted = () => {
+      cleanupEscapeHandler(); modalRoot.innerHTML = '';
+      state = { mode: 'signup', workspaceName: '', firstName: '', lastName: '', email: '', password: '' }; inviteToken = ''; invitePreview = null;
+      renderAuth('', t('Your Nellio account has been permanently deleted.'));
+    };
+    const idleLabel = () => viaGoogle ? t('Confirm with Google and delete') : t('Delete account permanently');
+    const resetButton = () => {
+      submitting = false; passwordInput.disabled = false; confirmButton.textContent = idleLabel();
+      confirmButton.disabled = viaGoogle ? !googlePending : passwordInput.value.length === 0;
+    };
+    const prepareGoogle = async () => {
+      confirmButton.disabled = true;
+      const nonce = randomHex(24);
+      googlePending = { state: randomHex(16), nonce, hashed: await sha256HexOf(nonce), loginHint: email, onResult: onGoogleConfirmation };
+      if (confirmButton.isConnected && !submitting) confirmButton.disabled = false;
+    };
+    async function onGoogleConfirmation(result, nonce) {
+      if (!confirmButton.isConnected) return;
+      if (result.error || !result.idToken) {
+        if (result.error && result.error !== 'access_denied') showError(t('Google sign-in did not finish. Please try again.'));
+        void prepareGoogle(); return;
+      }
+      // Checked BEFORE signing in: another Google account would sign this browser into a different Nellio account.
+      if (email && emailInGoogleToken(result.idToken) !== email.trim().toLowerCase()) {
+        showError(t('Choose the Google account of {email}.', { email }));
+        void prepareGoogle(); return;
+      }
+      submitting = true; confirmButton.disabled = true; confirmButton.textContent = t('Deleting account…'); errorBox.hidden = true;
+      try {
+        const captchaToken = await window.PathwayCaptcha.requestToken(captchaBox);
+        const { error } = await window.PathwayBackend.signInWithGoogle(result.idToken, nonce, captchaToken);
+        if (error) throw new Error(friendlyError(error));
+        const deletion = await window.PathwayBackend.deleteAccount('', '', 'google');
+        if (!deletion.deleted) throw new Error(t('The account deletion was not confirmed.'));
+        finishDeleted();
+      } catch (error) {
+        resetButton();
+        showError(t(String(error && error.message || 'Your account could not be deleted.')));
+        void prepareGoogle();
+      }
+    }
     passwordInput.addEventListener('input', () => { confirmButton.disabled = passwordInput.value.length === 0 || submitting; errorBox.hidden = true; errorBox.textContent = ''; });
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (viaGoogle) {
+        // Opened inside the click, with nothing awaited before it, so the browser does not block the window.
+        const pending = googlePending;
+        if (submitting || !pending || !pending.onResult) return;
+        errorBox.hidden = true;
+        listenForGoogleResult();
+        let popup = null;
+        try { popup = window.open(googleAuthUrl(pending), 'nellio-google', 'popup=yes,width=480,height=640'); } catch (_) { popup = null; }
+        if (!popup) showError(t('Your browser blocked the Google window. Allow pop-ups for this site and try again.'));
+        return;
+      }
       if (submitting || !passwordInput.value) return;
       submitting = true; passwordInput.disabled = true; confirmButton.disabled = true; confirmButton.textContent = t('Deleting account…'); errorBox.hidden = true;
       try {
-        const captchaToken = await window.PathwayCaptcha.requestToken(modalRoot.querySelector('#account-delete-captcha'));
+        const captchaToken = await window.PathwayCaptcha.requestToken(captchaBox);
         const result = await window.PathwayBackend.deleteAccount(passwordInput.value, captchaToken);
         if (!result.deleted) throw new Error(t('The account deletion was not confirmed.'));
-        cleanupEscapeHandler(); modalRoot.innerHTML = '';
-        state = { mode: 'signup', workspaceName: '', firstName: '', lastName: '', email: '', password: '' }; inviteToken = ''; invitePreview = null;
-        renderAuth('', t('Your Nellio account has been permanently deleted.'));
+        finishDeleted();
       } catch (error) {
-        submitting = false; passwordInput.disabled = false; confirmButton.disabled = passwordInput.value.length === 0; confirmButton.textContent = t('Delete account permanently');
-        errorBox.textContent = t(String(error && error.message || 'Your account could not be deleted.')); errorBox.hidden = false;
+        resetButton();
+        showError(t(String(error && error.message || 'Your account could not be deleted.')));
         passwordInput.focus();
       }
     });
     passwordInput.focus();
+    if (googleClientId()) {
+      void window.PathwayBackend.getMySignInMethods().then(methods => {
+        if (!form.isConnected || submitting || !methods || methods.hasPassword || !methods.hasGoogle) return;
+        viaGoogle = true;
+        passwordGroup.hidden = true; passwordInput.required = false;
+        how.textContent = t('Your account has no password. Confirm with the Google account you use to sign in.');
+        confirmButton.textContent = idleLabel();
+        void prepareGoogle();
+      }).catch(() => { /* keeps the password way */ });
+    }
   }
   // Settings → "Sign-in and security" (plano-login-google.md, 5.4). With a password: current + new + confirm (CAPTCHA), and the other
   // devices are signed out. Without one (account created with Google): "Send code" first, a code goes to the e-mail (its length is a

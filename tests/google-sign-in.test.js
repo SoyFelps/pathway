@@ -85,3 +85,27 @@ test('create password: "Send code" comes before the code field, and a code of 6 
   assert.ok(check.test('32973766') && check.test('123456') && !check.test('12345') && !check.test('12a456'));
   assert.equal(/6-digit/.test(auth + backend), false);
 });
+
+test('delete account without a password: confirmed by a Google sign-in of at most 5 minutes, checked on the server', () => {
+  const edge = read('supabase/functions/delete-account/index.ts');
+  assert.ok(edge.includes('const viaGoogle = body.method === "google";'));
+  assert.ok(edge.includes('if (!viaGoogle && (!password || password.length > 1024))'), 'the password way is unchanged');
+  assert.ok(edge.includes('identity.provider === "google"'), 'the account must be connected to Google');
+  assert.ok(edge.includes('asUser.rpc("my_sign_in_methods")') && edge.includes('row.has_password !== false'), 'only an account with NO password');
+  assert.ok(edge.includes('const GOOGLE_CONFIRMATION_SECONDS = 5 * 60;'));
+  assert.ok(edge.includes('entry.method === "oauth"') && edge.includes('now - entry.timestamp <= GOOGLE_CONFIRMATION_SECONDS'));
+  // the Google check runs after the session was verified by Supabase Auth and before anything is deleted
+  const order = ['admin.auth.getUser(bearer)', 'googleConfirmationProblem(bearer, auth.user)', '.from("workspaces").select("id,name")'].map(text => edge.indexOf(text));
+  assert.ok(order.every(at => at > 0) && order[0] < order[1] && order[1] < order[2]);
+});
+
+test('delete account dialog: Google way only for accounts with no password, and the Google e-mail is checked before signing in', () => {
+  const auth = read('auth.js');
+  assert.ok(auth.includes('methods.hasPassword || !methods.hasGoogle) return;'));
+  assert.ok(auth.includes('loginHint: email, onResult: onGoogleConfirmation'));
+  const start = auth.indexOf('async function onGoogleConfirmation');
+  const body = auth.slice(start, auth.indexOf('passwordInput.addEventListener', start));
+  assert.ok(body.indexOf('emailInGoogleToken(result.idToken)') < body.indexOf('signInWithGoogle('), 'another Google account never signs in');
+  assert.ok(body.includes("deleteAccount('', '', 'google')"));
+  assert.ok(auth.includes('if (pending.onResult) { pending.onResult(result, pending.nonce); return; }'));
+});
