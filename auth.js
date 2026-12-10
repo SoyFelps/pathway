@@ -288,7 +288,6 @@
       noteGoogleLinked(data && data.user);
       rememberSignInMethod('google');
       state.password = '';
-      rememberSignInMethod('email');
       await finishAuthentication();
     } catch (error) {
       busy = false;
@@ -381,6 +380,7 @@
       } else {
         const { error } = await window.PathwayBackend.signIn(state.email, state.password, captchaToken);
         if (error) throw error;
+        rememberSignInMethod('email');
       }
       state.password = '';
       await finishAuthentication();

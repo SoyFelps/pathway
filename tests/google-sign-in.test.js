@@ -120,3 +120,13 @@ test('"Last used" tag: only the way of signing in is remembered, in this browser
   assert.ok(auth.includes('class="ws-badge ws-badge-current auth-last-used"'), 'reuses the existing badge');
   assert.ok(css.includes('.auth-google-button .auth-last-used{position:absolute;'));
 });
+
+test('"Last used": Google sign-in records google, the password sign-in records email, never the other way round', () => {
+  const auth = read('auth.js');
+  const googleStart = auth.indexOf('async function onGoogleCredential');
+  const google = auth.slice(googleStart, auth.indexOf('function noteGoogleLinked', googleStart));
+  assert.ok(google.includes("rememberSignInMethod('google');"));
+  assert.equal(google.includes("rememberSignInMethod('email')"), false, 'a Google sign-in must not record email');
+  assert.equal((auth.match(/rememberSignInMethod\('email'\)/g) || []).length, 1);
+  assert.ok(/PathwayBackend\.signIn\(state\.email, state\.password, captchaToken\);\s*if \(error\) throw error;\s*rememberSignInMethod\('email'\);/.test(auth), 'email is recorded right after a successful password sign-in');
+});
