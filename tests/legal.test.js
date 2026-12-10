@@ -22,7 +22,7 @@ test('legal.html holds the Terms of Use, Privacy Policy, Data Processing Terms a
   const html = read('legal.html');
   for (const id of ['terms', 'privacy', 'processing', 'subprocessors']) assert.ok(html.includes(`<article id="${id}"`), `section ${id}`);
   assert.ok(html.includes('<title>Terms of Use and Privacy Policy · Nellio</title>'));
-  assert.ok(html.includes('Version 2026-10-26-v9'));
+  assert.ok(html.includes('Version 2026-12-10-v10'));
 });
 
 test('the legal text covers the points that protect the company and the data subjects', () => {
@@ -43,8 +43,59 @@ test('everything the owner must fill in is highlighted, and no secret or key is 
   assert.equal(/sk_(live|test)_|whsec_|sb_publishable_|service_role|0x4AAAA/.test(html), false);
 });
 
-test('the legal page needs no scripts and uses the shared stylesheet', () => {
+const LEGAL_PAGES = [
+  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-10-v10' },
+  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-10-v10' },
+  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-10-v10' },
+];
+const count = (html, re) => (html.match(re) || []).length;
+
+test('the legal page uses the shared stylesheet; only the English page has a script, the small language redirect', () => {
+  for (const { file } of LEGAL_PAGES) {
+    const html = read(file);
+    assert.ok(html.includes('<link rel="stylesheet" href="styles.css?v=mw3-20261210a">'), file);
+    assert.equal(/<script[^>]+src=/i.test(html), false, `${file}: no external script`);
+  }
+  assert.equal(count(read('legal.html'), /<script/g), 1, 'one inline script on the English page');
+  assert.equal(/<script/i.test(read('legal-pt.html')) || /<script/i.test(read('legal-es.html')), false);
+  const redirect = read('legal.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.ok(redirect.includes("/[?&]lang=/.test(location.search)"), 'an explicit ?lang= keeps the English page');
+  assert.ok(redirect.includes("localStorage.getItem('pathway_ui_language')"), 'the language chosen in the app wins');
+  assert.ok(redirect.includes("'legal-pt.html'") && redirect.includes("'legal-es.html'") && redirect.includes('location.replace(target + location.hash)'));
+  assert.ok(read('i18n.js').includes("const STORAGE_KEY = 'pathway_ui_language';"), 'the key the redirect reads is the one the app writes');
+});
+
+test('the legal page exists in English, Portuguese and Spanish, with the same structure and version', () => {
+  const en = read('legal.html');
+  for (const { file, lang, version } of LEGAL_PAGES) {
+    const html = read(file);
+    assert.ok(html.startsWith(`<!doctype html>\n<html lang="${lang}">`), `${file}: lang`);
+    assert.ok(html.includes(version), `${file}: version line`);
+    for (const id of ['terms', 'privacy', 'processing', 'subprocessors']) assert.ok(html.includes(`<article id="${id}"`), `${file}: section ${id}`);
+    for (const re of [/<h3>/g, /<li>/g, /<tr>/g, /<mark class="legal-todo">/g, /<a href="#/g]) assert.equal(count(html, re), count(en, re), `${file}: same number of ${re}`);
+    for (const provider of ['Supabase', 'Stripe', 'Resend', 'Cloudflare', 'GitHub', 'Gemini', 'GeoNames', 'LGPD']) assert.ok(html.includes(provider), `${file}: ${provider}`);
+    assert.equal(/Witcher|Pathway/.test(html), false, `${file}: only the public name Nellio`);
+  }
+});
+
+test('every legal page has the language links, marking its own language', () => {
+  for (const { file, lang } of LEGAL_PAGES) {
+    const html = read(file);
+    const nav = html.match(/<nav class="legal-langs"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+    assert.ok(nav.includes('href="legal.html?lang=en"') && nav.includes('href="legal-pt.html"') && nav.includes('href="legal-es.html"'), file);
+    assert.equal(count(nav, /aria-current="page"/g), 1, file);
+    assert.ok(new RegExp(`lang="${lang}" hreflang="${lang}" aria-current="page"`).test(nav), `${file}: its own language is current`);
+  }
+  assert.ok(read('styles.css').includes('.legal-langs a[aria-current="page"]'));
+});
+
+test('the legal text covers the AI features, assessments, meetings and Google', () => {
   const html = read('legal.html');
-  assert.equal(/<script/i.test(html), false);
-  assert.ok(/<link rel="stylesheet" href="styles\.css\?v=[^"]+">/.test(html));
+  const required = [
+    'AI Features and Assessments support your team; they do not decide', 'Resume analysis', 'AI interview', 'The audio is not stored',
+    'every AI interview is deleted one year after it was created', 'each piece of audio is deleted right after it is transcribed',
+    'Culture fit test', 'Behavioral profile test', 'for 6 months', 'Pay as you go', 'AI credits', 'sign in with Google', 'Google (Gemini API)',
+    'An idle session is signed out',
+  ];
+  assert.deepEqual(required.filter(text => !html.includes(text)), []);
 });

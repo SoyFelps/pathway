@@ -97,7 +97,7 @@ test('the legal page explains the self-service data rights tools', () => {
   assert.ok(html.includes('The employer can export or permanently delete your application data from within Nellio.'));
   assert.ok(html.includes('Candidates’ requests.') && html.includes('“Export data” button') && html.includes('“Delete candidate” button'));
   assert.ok(html.includes('(“Download my data”)') && html.includes('(“Export data”)'));
-  assert.ok(html.includes('Version 2026-10-26-v9'));
+  assert.ok(html.includes('Version 2026-12-10-v10'));
 });
 
 test('internal comments stay inside Nellio: not in the database export, and the legal page says so', () => {
