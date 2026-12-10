@@ -2783,6 +2783,7 @@
   'An account with this email already exists. Sign in with your password or with Google. If you do not remember the password, use “Forgot your password?”.': 'Ya existe una cuenta con este correo. Inicie sesión con su contraseña o con Google. Si no recuerda la contraseña, use “¿Olvidaste tu contraseña?”.',
   'Sign-in with Google is not available right now. Use your email and password.': 'El inicio de sesión con Google no está disponible ahora. Use su correo y contraseña.',
   'Google sign-in did not finish. Please try again.': 'El inicio de sesión con Google no terminó. Inténtelo de nuevo.',
+  'Last used': 'Usado por última vez',
   'Confirm with Google and delete': 'Confirmar con Google y eliminar',
   'Choose the Google account of {email}.': 'Elija la cuenta de Google de {email}.',
   'Your browser blocked the Google window. Allow pop-ups for this site and try again.': 'Su navegador bloqueó la ventana de Google. Permita las ventanas emergentes para este sitio e inténtelo de nuevo.',

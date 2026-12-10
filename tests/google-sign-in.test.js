@@ -109,3 +109,14 @@ test('delete account dialog: Google way only for accounts with no password, and 
   assert.ok(body.includes("deleteAccount('', '', 'google')"));
   assert.ok(auth.includes('if (pending.onResult) { pending.onResult(result, pending.nonce); return; }'));
 });
+
+test('"Last used" tag: only the way of signing in is remembered, in this browser, and shown on the Sign in screen', () => {
+  const auth = read('auth.js'), css = read('styles.css');
+  assert.ok(auth.includes("const LAST_METHOD_KEY = 'nellio-last-sign-in-method';"));
+  assert.ok(auth.includes("if (state.mode !== 'signin') return '';"), 'never on Create account');
+  assert.ok(auth.includes("return method === 'google' || method === 'email' ? method : '';"), 'nothing else is read back');
+  assert.ok(auth.includes("rememberSignInMethod('google');") && auth.includes("rememberSignInMethod('email');"));
+  assert.equal((auth.match(/LAST_METHOD_KEY/g) || []).length, 3, 'only written and read here, never sent anywhere');
+  assert.ok(auth.includes('class="ws-badge ws-badge-current auth-last-used"'), 'reuses the existing badge');
+  assert.ok(css.includes('.auth-google-button .auth-last-used{position:absolute;'));
+});
