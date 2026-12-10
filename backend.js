@@ -1748,6 +1748,14 @@
     signOutLocal,
     consumePasswordRecovery,
     signIn: (email, password, captchaToken = '') => client.auth.signInWithPassword({ email, password, ...(captchaToken ? { options: { captchaToken } } : {}) }),
+    // "Continue with Google" (plano-login-google.md, D1): the official Google button hands over an ID token; Supabase checks it
+    // (and the nonce whose SHA-256 Google signed) and signs in the account with that e-mail, creating it when there is none.
+    signInWithGoogle: (idToken, nonce, captchaToken = '') => client.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce, ...(captchaToken ? { options: { captchaToken } } : {}) }),
+    // Fallback when the Google button cannot load (ad blocker, in-app browser): the plain Supabase redirect.
+    signInWithGoogleRedirect: async () => {
+      const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname } });
+      if (error) throw translatedError(error);
+    },
     signUp: async (email, password, workspaceName, inviteToken = '', firstName = '', lastName = '', captchaToken = '') => client.auth.signUp({
       email,
       password,

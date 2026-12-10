@@ -2346,6 +2346,24 @@
   }
 
   // Shown when the person belongs to no workspace (they left or deleted every one): only Settings is available.
+  // After "Continue with Google" (plano-login-google.md): (1) Google was just connected to an account that already existed: say so once
+  // (auth.js leaves the mark); (2) an account created with Google has no workspace (Google gives no company name, decision D3):
+  // the first time, the "Create a workspace" window opens by itself. An invited person already has the invited workspace.
+  function afterGoogleSignIn() {
+    try {
+      if (sessionStorage.getItem('nellio-google-linked')) {
+        sessionStorage.removeItem('nellio-google-linked');
+        showToast(t('This email already had a Nellio account. We connected Google to it: now you can sign in either way.'), 7000);
+      }
+      const providers = Array.isArray(user?.app_metadata?.providers) ? user.app_metadata.providers : [];
+      const askedKey = 'nellio-workspace-asked-' + (user?.id || '');
+      if (!workspace && !myWorkspaces.length && user?.app_metadata?.provider === 'google' && !providers.includes('email') && !localStorage.getItem(askedKey)) {
+        localStorage.setItem(askedKey, '1');
+        showNewWorkspace();
+      }
+    } catch (_) { /* storage blocked: the empty screen still has the button */ }
+  }
+
   function renderNoWorkspace() {
     currentId = null; selectedId = null;
     setRoute('dashboard');
@@ -7391,6 +7409,7 @@
     }
     else if (requestedPage === 'dashboard' && !hasPermission('flows')) renderAccessMessage('flows');
     else renderDashboard();
+    afterGoogleSignIn();
     if (checkoutComplete) void refreshSubscriptionAfterCheckout();
     if (paymentMethodUpdated) void syncPaymentMethodAfterPortal();
   });

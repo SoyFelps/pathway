@@ -2778,4 +2778,13 @@
   'That code is wrong or has expired. Ask for a new code.': 'Ese código es incorrecto o ha caducado. Pida un código nuevo.',
   'Your session has ended. Sign in again.': 'Su sesión ha terminado. Inicie sesión de nuevo.',
   'The current password is not correct.': 'La contraseña actual no es correcta.',
+  // Continue with Google (2026-12-10).
+  'This email already had a Nellio account. We connected Google to it: now you can sign in either way.': 'Este correo ya tenía una cuenta en Nellio. Conectamos Google a ella: ahora puede iniciar sesión de las dos formas.',
+  'That email and password do not match. If you created your account with Google, use “Continue with Google”, or create a password with “Forgot your password?”.': 'El correo y la contraseña no coinciden. Si creó su cuenta con Google, use “Continuar con Google” o cree una contraseña en “¿Olvidaste tu contraseña?”.',
+  'An account with this email already exists. Sign in with your password or with Google. If you do not remember the password, use “Forgot your password?”.': 'Ya existe una cuenta con este correo. Inicie sesión con su contraseña o con Google. Si no recuerda la contraseña, use “¿Olvidaste tu contraseña?”.',
+  'Sign-in with Google is not available right now. Use your email and password.': 'El inicio de sesión con Google no está disponible ahora. Use su correo y contraseña.',
+  'Google sign-in did not finish. Please try again.': 'El inicio de sesión con Google no terminó. Inténtelo de nuevo.',
+  'or': 'o',
+  'Continue with Google': 'Continuar con Google',
+  'This invitation is for {email}. Continue with the Google account of that email.': 'Esta invitación es para {email}. Continúe con la cuenta de Google de ese correo.',
 };

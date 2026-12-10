@@ -19,8 +19,15 @@
     const fromQuery = query.get('team_invite');
     if (fromQuery) return fromQuery;
     const hash = window.location.hash.replace(/^#/, '');
-    return new URLSearchParams(hash).get('team-invite') || '';
+    const fromHash = new URLSearchParams(hash).get('team-invite') || '';
+    if (fromHash) return fromHash;
+    // Back from the Google redirect fallback, which can only return to the bare address: the invitation was kept in this tab.
+    let kept = '';
+    try { kept = sessionStorage.getItem(GOOGLE_INVITE_KEY) || ''; sessionStorage.removeItem(GOOGLE_INVITE_KEY); } catch (_) { /* storage blocked */ }
+    return kept;
   }
+  const GOOGLE_INVITE_KEY = 'nellio-google-invite';
+  const GOOGLE_LINKED_KEY = 'nellio-google-linked';
   function clearInviteUrl() {
     window.history.replaceState({}, '', window.location.pathname);
     inviteToken = '';
@@ -30,8 +37,10 @@
   }
   function friendlyError(error) {
     const message = String(error && error.message || error || 'Something went wrong.');
-    if (/Invalid login credentials/i.test(message)) return t('That email and password do not match. Check them and try again.');
-    if (/User already registered|already been registered|email_exists/i.test(message)) return t('An account with this email already exists. Sign in or reset your password.');
+    if (/Invalid login credentials/i.test(message)) return googleClientId() ? t('That email and password do not match. If you created your account with Google, use “Continue with Google”, or create a password with “Forgot your password?”.') : t('That email and password do not match. Check them and try again.');
+    if (/User already registered|already been registered|email_exists/i.test(message)) return googleClientId() ? t('An account with this email already exists. Sign in with your password or with Google. If you do not remember the password, use “Forgot your password?”.') : t('An account with this email already exists. Sign in or reset your password.');
+    if (/provider.*(not enabled|disabled)|Unsupported provider/i.test(message)) return t('Sign-in with Google is not available right now. Use your email and password.');
+    if (/nonce|id_token|ID token/i.test(message)) return t('Google sign-in did not finish. Please try again.');
     if (/Password should be at least/i.test(message)) return t('Choose a longer password and try again.');
     // Supabase asks the same address to wait between e-mails: "For security purposes, you can only request this after 12 seconds."
     const wait = message.match(/only request this after (\d+) seconds?/i);
@@ -106,7 +115,7 @@
     const legal = isInvite
       ? t('Nellio will only add you to the invited workspace after you confirm the invited email address. You can leave later without deleting your account.') + (state.mode === 'signup' ? ' ' + legalConsentHtml('signup') : '')
       : legalConsentHtml(state.mode === 'signup' ? 'signup' : 'signin');
-    root.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg" alt="Nellio"></a><div class="auth-story-main"><div class="eyebrow">${t('A calmer way to hire')}</div><h1>${t('Hiring made organized')}</h1><p>${t('Build application flows, share role links and review every candidate in one place.')}</p><div class="auth-feature-list"><div class="auth-feature"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/></svg></span>${t('Branching flows that adapt to every answer')}</div><div class="auth-feature"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>${t('One public link per role, ready to share')}</div><div class="auth-feature"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/></svg></span>${t('A shared board to review candidates with your team')}</div></div></div></section><section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${eyebrow}</div><h2>${heading}</h2><p class="auth-card-intro">${intro}</p>${isInvite ? `<div class="auth-success" role="status">${t('This link is valid for the invited email address. It expires in 7 days and can be revoked by a team manager.')}</div>` : `<div class="auth-tabs"><button class="auth-tab ${state.mode === 'signup' ? 'active' : ''}" data-mode="signup" type="button">${t('Create account')}</button><button class="auth-tab ${state.mode === 'signin' ? 'active' : ''}" data-mode="signin" type="button">${t('Sign in')}</button></div>`}${successMessage ? `<div class="auth-success" role="status">${esc(successMessage)}</div>` : ''}<div class="auth-error ${errorMessage ? 'show' : ''}" role="alert">${errorMessage ? esc(errorMessage) : ''}</div><form id="auth-form">${state.mode === 'signup' && !isInvite ? `<div class="field-group"><label for="auth-workspace">${t('Company / workspace name')}</label><input id="auth-workspace" class="text-input" name="workspaceName" autocomplete="organization" placeholder="${t('e.g. Northstar Studio')}" value="${esc(state.workspaceName)}" required maxlength="120"></div>` : ''}${state.mode === 'signup' ? `<div class="field-row"><div class="field-group"><label for="auth-first-name">${t('First name')}</label><input id="auth-first-name" class="text-input" name="firstName" autocomplete="given-name" value="${esc(state.firstName)}" required maxlength="60"></div><div class="field-group"><label for="auth-last-name">${t('Last name')}</label><input id="auth-last-name" class="text-input" name="lastName" autocomplete="family-name" value="${esc(state.lastName)}" required maxlength="60"></div></div>` : ''}<div class="field-group"><label for="auth-email">${isInvite ? t('Invited email') : t('Work email')}</label><input id="auth-email" class="text-input" name="email" type="email" autocomplete="email" placeholder="${t('you@company.com')}" value="${esc(email)}" ${isInvite ? 'readonly' : ''} required></div><div class="field-group"><label for="auth-password">${t('Password')}</label><input id="auth-password" class="text-input" name="password" type="password" autocomplete="${state.mode === 'signup' ? 'new-password' : 'current-password'}" minlength="8" placeholder="${t('At least 8 characters')}" required></div><div class="auth-captcha" id="auth-captcha"></div><button class="btn btn-primary auth-submit" id="auth-submit" type="submit" ${busy ? 'disabled' : ''}>${submitLabel}${busy ? '' : ' →'}</button></form><p class="auth-legal">${legal}</p>${languagePickerHtml()}</div></section></main>${isInvite ? '' : howItWorksHtml()}`;
+    root.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg" alt="Nellio"></a><div class="auth-story-main"><div class="eyebrow">${t('A calmer way to hire')}</div><h1>${t('Hiring made organized')}</h1><p>${t('Build application flows, share role links and review every candidate in one place.')}</p><div class="auth-feature-list"><div class="auth-feature"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 7v10M18 11c0 4-6 3-12 6"/></svg></span>${t('Branching flows that adapt to every answer')}</div><div class="auth-feature"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>${t('One public link per role, ready to share')}</div><div class="auth-feature"><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/></svg></span>${t('A shared board to review candidates with your team')}</div></div></div></section><section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${eyebrow}</div><h2>${heading}</h2><p class="auth-card-intro">${intro}</p>${isInvite ? `<div class="auth-success" role="status">${t('This link is valid for the invited email address. It expires in 7 days and can be revoked by a team manager.')}</div>` : `<div class="auth-tabs"><button class="auth-tab ${state.mode === 'signup' ? 'active' : ''}" data-mode="signup" type="button">${t('Create account')}</button><button class="auth-tab ${state.mode === 'signin' ? 'active' : ''}" data-mode="signin" type="button">${t('Sign in')}</button></div>`}${successMessage ? `<div class="auth-success" role="status">${esc(successMessage)}</div>` : ''}<div class="auth-error ${errorMessage ? 'show' : ''}" role="alert">${errorMessage ? esc(errorMessage) : ''}</div>${googleBlockHtml()}<form id="auth-form">${state.mode === 'signup' && !isInvite ? `<div class="field-group"><label for="auth-workspace">${t('Company / workspace name')}</label><input id="auth-workspace" class="text-input" name="workspaceName" autocomplete="organization" placeholder="${t('e.g. Northstar Studio')}" value="${esc(state.workspaceName)}" required maxlength="120"></div>` : ''}${state.mode === 'signup' ? `<div class="field-row"><div class="field-group"><label for="auth-first-name">${t('First name')}</label><input id="auth-first-name" class="text-input" name="firstName" autocomplete="given-name" value="${esc(state.firstName)}" required maxlength="60"></div><div class="field-group"><label for="auth-last-name">${t('Last name')}</label><input id="auth-last-name" class="text-input" name="lastName" autocomplete="family-name" value="${esc(state.lastName)}" required maxlength="60"></div></div>` : ''}<div class="field-group"><label for="auth-email">${isInvite ? t('Invited email') : t('Work email')}</label><input id="auth-email" class="text-input" name="email" type="email" autocomplete="email" placeholder="${t('you@company.com')}" value="${esc(email)}" ${isInvite ? 'readonly' : ''} required></div><div class="field-group"><label for="auth-password">${t('Password')}</label><input id="auth-password" class="text-input" name="password" type="password" autocomplete="${state.mode === 'signup' ? 'new-password' : 'current-password'}" minlength="8" placeholder="${t('At least 8 characters')}" required></div><div class="auth-captcha" id="auth-captcha"></div><button class="btn btn-primary auth-submit" id="auth-submit" type="submit" ${busy ? 'disabled' : ''}>${submitLabel}${busy ? '' : ' →'}</button></form><p class="auth-legal">${legal}</p>${languagePickerHtml()}</div></section></main>${isInvite ? '' : howItWorksHtml()}`;
     if (isInvite) root.querySelector('.auth-success')?.insertAdjacentHTML('afterend', `<div class="auth-tabs"><button class="auth-tab ${state.mode === 'signup' ? 'active' : ''}" data-mode="signup" type="button">${t('New account')}</button><button class="auth-tab ${state.mode === 'signin' ? 'active' : ''}" data-mode="signin" type="button">${t('Already registered? Sign in')}</button></div>`);
     root.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
       if (busy || state.mode === button.dataset.mode) return;
@@ -129,6 +138,7 @@
       setTimeout(() => root.querySelector('#auth-workspace')?.focus({ preventScroll: true }), 350);
     });
     root.querySelector('#auth-form').addEventListener('submit', submitAuth);
+    mountGoogleButton();
     if (!isInvite && state.mode === 'signin') {
       const forgotPassword = document.createElement('button');
       forgotPassword.className = 'auth-forgot-link';
@@ -140,6 +150,109 @@
         renderPasswordResetRequest();
       });
     }
+  }
+  // ---- Continue with Google (plano-login-google.md, D1 and section 4) ----
+  // The official Google button (Google Identity Services) shows "nellio.app" in Google's window and hands over a signed ID token,
+  // which Supabase checks with signInWithIdToken. One e-mail = one account: Supabase links Google to an existing confirmed account
+  // with the same e-mail (D2), and the person is told once. If the button cannot load, a plain button uses the Supabase redirect.
+  function googleClientId() {
+    return String(window.PATHWAY_GOOGLE_AUTH && window.PATHWAY_GOOGLE_AUTH.clientId || '').trim();
+  }
+  function googleBlockHtml() {
+    if (!googleClientId()) return '';
+    return `<div class="auth-google" id="auth-google" aria-busy="true"></div><div class="auth-divider"><span>${t('or')}</span></div>`;
+  }
+  let googleScript = null;
+  let googleNonce = '';
+  function loadGoogleScript() {
+    if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve();
+    if (!googleScript) {
+      googleScript = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => { googleScript = null; reject(new Error('google-script')); };
+        document.head.appendChild(script);
+        setTimeout(() => reject(new Error('google-script-timeout')), 10000);
+      });
+    }
+    return googleScript;
+  }
+  async function sha256HexOf(text) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(bytes)).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  // The e-mail inside Google's ID token, read BEFORE signing in, so an invitation for another address creates nothing.
+  function emailInGoogleToken(idToken) {
+    try {
+      const part = String(idToken).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(Array.from(atob(part + '='.repeat((4 - part.length % 4) % 4))).map(ch => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+      return String(JSON.parse(json).email || '').trim().toLowerCase();
+    } catch (_) { return ''; }
+  }
+  function googleFallbackButton(container) {
+    container.innerHTML = `<button class="btn auth-google-fallback" id="auth-google-fallback" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>${t('Continue with Google')}</button>`;
+    container.querySelector('#auth-google-fallback').addEventListener('click', async () => {
+      if (busy) return;
+      try { if (inviteToken) sessionStorage.setItem(GOOGLE_INVITE_KEY, inviteToken); } catch (_) { /* storage blocked */ }
+      try { await window.PathwayBackend.signInWithGoogleRedirect(); }
+      catch (error) { renderAuth(friendlyError(error)); }
+    });
+  }
+  async function mountGoogleButton() {
+    const container = root.querySelector('#auth-google');
+    if (!container || !googleClientId()) return;
+    try {
+      await loadGoogleScript();
+      if (!container.isConnected) return;
+      const raw = Array.from(crypto.getRandomValues(new Uint8Array(24))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+      const hashed = await sha256HexOf(raw);
+      if (!container.isConnected) return;
+      googleNonce = raw;
+      window.google.accounts.id.initialize({ client_id: googleClientId(), nonce: hashed, callback: response => { void onGoogleCredential(response && response.credential, raw); }, ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: true, use_fedcm_for_button: true });
+      const dark = document.documentElement.dataset.theme === 'dark';
+      window.google.accounts.id.renderButton(container, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', shape: 'rectangular', text: state.mode === 'signup' && !inviteToken ? 'signup_with' : 'continue_with', logo_alignment: 'center', width: Math.max(200, Math.min(400, Math.round(container.getBoundingClientRect().width) || 320)), locale: I18N ? I18N.language : 'en' });
+      container.removeAttribute('aria-busy');
+    } catch (_) {
+      if (container.isConnected) { googleFallbackButton(container); container.removeAttribute('aria-busy'); }
+    }
+  }
+  async function onGoogleCredential(idToken, rawNonce) {
+    if (busy || !idToken || rawNonce !== googleNonce) return;
+    captureForm();
+    const invited = inviteToken && invitePreview ? String(invitePreview.invitedEmail || '').trim().toLowerCase() : '';
+    if (invited && emailInGoogleToken(idToken) !== invited) {
+      renderAuth(t('This invitation is for {email}. Continue with the Google account of that email.', { email: invitePreview.invitedEmail }));
+      return;
+    }
+    busy = true; renderAuth();
+    try {
+      const captchaToken = await window.PathwayCaptcha.requestToken(root.querySelector('#auth-captcha'));
+      const { data, error } = await window.PathwayBackend.signInWithGoogle(idToken, rawNonce, captchaToken);
+      if (error) throw error;
+      noteGoogleLinked(data && data.user);
+      state.password = '';
+      await finishAuthentication();
+    } catch (error) {
+      busy = false;
+      renderAuth(friendlyError(error));
+    }
+  }
+  // Google was just connected to an account that already existed (created with e-mail and password): the app says so once (builder.js).
+  function noteGoogleLinked(user) {
+    try {
+      const identities = Array.isArray(user && user.identities) ? user.identities : [];
+      const google = identities.find(identity => identity.provider === 'google');
+      if (!google || !identities.some(identity => identity.provider === 'email')) return;
+      const linkedAt = Date.parse(google.created_at || '');
+      const createdAt = Date.parse(user.created_at || '');
+      if (!(Date.now() - linkedAt < 10 * 60 * 1000) || !(linkedAt - createdAt > 60 * 1000)) return;
+      const seenKey = 'nellio-google-linked-seen-' + user.id;
+      if (localStorage.getItem(seenKey)) return;
+      localStorage.setItem(seenKey, '1');
+      sessionStorage.setItem(GOOGLE_LINKED_KEY, '1');
+    } catch (_) { /* storage blocked: no notice */ }
   }
   function renderInviteAcceptanceFailure(message) {
     root.innerHTML = `<main class="auth-screen"><section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg" alt="Nellio"></a><div class="auth-story-main"><div class="eyebrow">${t('Workspace invitation')}</div><h1>${t('Your account is ready.')}</h1><p>${t('Nellio couldn’t finish adding this account to the invited workspace automatically.')}</p></div></section><section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${t('Finish joining your team')}</div><h2>${t('We couldn’t join this workspace')}</h2><div class="auth-error show" role="alert">${esc(message)}</div><p class="auth-card-intro">${t('Try again. If the invitation expired, was revoked, or the workspace no longer has an active plan, ask its manager to send a new invitation.')}</p><button class="btn btn-primary auth-submit" id="retry-team-acceptance" type="button">${t('Try again')}</button><button class="btn btn-quiet auth-submit" id="team-acceptance-signout" type="button">${t('Sign out')}</button></div></section></main>`;
@@ -298,6 +411,7 @@
         return;
       }
       if (context.session) {
+        noteGoogleLinked(context.user);
         if (inviteToken) {
           try {
             const joinedInvite = await window.PathwayBackend.acceptTeamInvitation(inviteToken);
