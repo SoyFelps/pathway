@@ -2775,6 +2775,7 @@
   'Confirm with Google again: the confirmation is valid for 5 minutes.': 'Confirme con Google de nuevo: la confirmación es válida durante 5 minutos.',
   'or': 'o',
   // Team invitations by e-mail (2026-12-10).
+  'This email already has a pending invitation, shown below under Pending invitations. Use “Re-send e-mail” there, or revoke it to invite again.': 'Este correo ya tiene una invitación pendiente, que aparece más abajo en Invitaciones pendientes. Use “Reenviar correo” allí, o revóquela para invitar de nuevo.',
   'Nellio e-mails a private invitation to this address. It works only for that e-mail, can be used once and expires in 7 days.': 'Nellio envía una invitación privada a este correo. Vale solo para esa dirección, se puede usar una vez y caduca en 7 días.',
   'Sending invitation…': 'Enviando invitación…',
   'The invitation was created, but the e-mail could not be sent. Use “Re-send e-mail” to try again.': 'La invitación se creó, pero no se pudo enviar el correo. Use “Reenviar correo” para intentarlo de nuevo.',

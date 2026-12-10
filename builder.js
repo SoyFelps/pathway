@@ -4711,7 +4711,11 @@
         : t('Invitation sent to {email}.', { email }), result.emailSent === false ? 7000 : 4000);
       void renderMyTeam();
     } catch (error) {
-      errorBox.textContent = error.message || t('The invitation could not be created.'); errorBox.hidden = false;
+      // Already invited: point to the pending invitation (further down this page), where it can be e-mailed again or revoked.
+      const pendingCard = root.querySelector('.team-invitation-list') ? [...root.querySelectorAll('[data-invitation-id]')].find(card => (card.querySelector('.team-person-heading strong')?.textContent || '').trim().toLowerCase() === form.querySelector('#team-invite-email').value.trim().toLowerCase()) : null;
+      errorBox.textContent = pendingCard ? t('This email already has a pending invitation, shown below under Pending invitations. Use “Re-send e-mail” there, or revoke it to invite again.') : (error.message || t('The invitation could not be created.'));
+      errorBox.hidden = false;
+      if (pendingCard) { pendingCard.scrollIntoView({ behavior: 'smooth', block: 'center' }); pendingCard.classList.add('is-highlighted'); setTimeout(() => pendingCard.classList.remove('is-highlighted'), 2400); }
       submit.disabled = false; submit.textContent = t('Send invitation');
     }
   }
