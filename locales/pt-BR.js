@@ -2792,4 +2792,9 @@
   'Confirm with Microsoft again: the confirmation is valid for 5 minutes.': 'Confirme com a Microsoft de novo: a confirmação vale por 5 minutos.',
   'Continue with Google': 'Continuar com o Google',
   'This invitation is for {email}. Continue with the {provider} account of that email.': 'Este convite é para {email}. Continue com a conta {provider} desse e-mail.',
+  'For your safety, you will be asked for the password of that account again.': 'Por segurança, a senha dessa conta será pedida de novo.',
+  'Google did not ask for your password again, so the deletion was not confirmed. Try again and type your Google password.': 'O Google não pediu a sua senha de novo, então a exclusão não foi confirmada. Tente de novo e digite a sua senha do Google.',
+  'Microsoft did not ask for your password again, so the deletion was not confirmed. Try again and type your Microsoft password.': 'A Microsoft não pediu a sua senha de novo, então a exclusão não foi confirmada. Tente de novo e digite a sua senha da Microsoft.',
+  'The Google confirmation could not be checked. Try again.': 'Não foi possível conferir a confirmação do Google. Tente de novo.',
+  'The Microsoft confirmation could not be checked. Try again.': 'Não foi possível conferir a confirmação da Microsoft. Tente de novo.',
 };

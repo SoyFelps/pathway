@@ -230,6 +230,8 @@
       state: pending.state,
       prompt: 'select_account'
     });
+    // Deleting an account (owner, 2026-12-10): the provider must ask for its password again, even with a session open in this browser.
+    if (pending.reauth) { query.set('max_age', '0'); if (pending.provider === 'microsoft') query.set('prompt', 'login'); }
     const hint = pending.loginHint || (inviteToken && invitePreview ? invitePreview.invitedEmail : '');
     if (hint) query.set('login_hint', hint);
     return provider.authUrl(query);
@@ -592,7 +594,7 @@
     };
     const prepareConfirmation = async () => {
       confirmButton.disabled = true; altButton.disabled = true;
-      oauthPending = await newOAuthPending({ loginHint: email, onResult: onProviderConfirmation });
+      oauthPending = await newOAuthPending({ loginHint: email, reauth: true, onResult: onProviderConfirmation });
       if (confirmButton.isConnected && !submitting) { confirmButton.disabled = false; altButton.disabled = false; }
     };
     async function onProviderConfirmation(result, nonce, provider) {
@@ -612,7 +614,7 @@
         const captchaToken = await window.PathwayCaptcha.requestToken(captchaBox);
         const { error } = await window.PathwayBackend.signInWithProvider(provider, result.idToken, nonce, captchaToken);
         if (error) throw new Error(friendlyError(error));
-        const deletion = await window.PathwayBackend.deleteAccount('', '', provider);
+        const deletion = await window.PathwayBackend.deleteAccount('', '', provider, result.idToken);
         if (!deletion.deleted) throw new Error(t('The account deletion was not confirmed.'));
         finishDeleted();
       } catch (error) {
@@ -662,6 +664,7 @@
         how.textContent = viaProviders.length > 1
           ? t('Your account has no password. Confirm with the Google or Microsoft account you use to sign in.')
           : t('Your account has no password. Confirm with the {provider} account you use to sign in.', { provider: providerName(viaProviders[0]) });
+        how.textContent += ' ' + t('For your safety, you will be asked for the password of that account again.');
         confirmButton.textContent = providerLabel(viaProviders[0]);
         if (viaProviders[1]) { altButton.textContent = providerLabel(viaProviders[1]); altButton.hidden = false; }
         void prepareConfirmation();

@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
 const APP_ORIGINS = new Set([
   "https://soyfelps.github.io",
@@ -74,17 +75,42 @@ function tokenClaims(jwt: string): Record<string, unknown> {
   }
 }
 
-const GOOGLE_CONFIRMATION_SECONDS = 5 * 60;
-// Microsoft is the provider "azure" in Supabase (plano-login-microsoft.md, 4.5).
-const CONFIRM_PROVIDERS: Record<string, { identity: string; notConnected: string; again: string }> = {
-  google: { identity: "google", notConnected: "This account is not connected to Google. Confirm with your password.", again: "Confirm with Google again: the confirmation is valid for 5 minutes." },
-  microsoft: { identity: "azure", notConnected: "This account is not connected to Microsoft. Confirm with your password.", again: "Confirm with Microsoft again: the confirmation is valid for 5 minutes." },
+const CONFIRMATION_SECONDS = 5 * 60;
+// Microsoft is the provider "azure" in Supabase (plano-login-microsoft.md, 4.5). The browser also sends the provider's ID token of the
+// confirmation (owner, 2026-12-10): it is checked here against the provider's public keys, must belong to the identity connected to this
+// account and must say the person TYPED their provider password (auth_time) in the last 5 minutes. The confirmation window asks the
+// provider to sign in again (Microsoft prompt=login, max_age=0), so somebody at an open computer cannot delete the account with one click.
+// The audiences are the PUBLIC client IDs of production and staging (google-auth-config.js, microsoft-auth-config.js), not secrets.
+type ProviderRule = { identity: string; notConnected: string; again: string; retype: string; unchecked: string; audiences: string[]; keys: ReturnType<typeof createRemoteJWKSet>; issuerOk: (issuer: string) => boolean };
+const CONFIRM_PROVIDERS: Record<string, ProviderRule> = {
+  google: {
+    identity: "google",
+    notConnected: "This account is not connected to Google. Confirm with your password.",
+    again: "Confirm with Google again: the confirmation is valid for 5 minutes.",
+    retype: "Google did not ask for your password again, so the deletion was not confirmed. Try again and type your Google password.",
+    unchecked: "The Google confirmation could not be checked. Try again.",
+    audiences: ["1021964914855-2td5aheraqvujukcvm9aedavphv0q14b.apps.googleusercontent.com", "1021964914855-u143r23krr6lrh9si38bj6hrodhm2him.apps.googleusercontent.com"],
+    keys: createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs")),
+    issuerOk: (issuer) => issuer === "https://accounts.google.com" || issuer === "accounts.google.com",
+  },
+  microsoft: {
+    identity: "azure",
+    notConnected: "This account is not connected to Microsoft. Confirm with your password.",
+    again: "Confirm with Microsoft again: the confirmation is valid for 5 minutes.",
+    retype: "Microsoft did not ask for your password again, so the deletion was not confirmed. Try again and type your Microsoft password.",
+    unchecked: "The Microsoft confirmation could not be checked. Try again.",
+    audiences: ["babf7631-3772-4d6a-a1e4-125b01a678d8", "c5a63d7a-9fd3-491f-8de3-5d91597580dc"],
+    keys: createRemoteJWKSet(new URL("https://login.microsoftonline.com/common/discovery/v2.0/keys")),
+    issuerOk: (issuer) => /^https:\/\/login\.microsoftonline\.com\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/v2\.0$/.test(issuer),
+  },
 };
 
-async function providerConfirmationProblem(provider: string, bearer: string, user: { id: string; identities?: { provider?: string }[] }): Promise<string | null> {
+type ConfirmIdentity = { provider?: string; id?: string; identity_data?: Record<string, unknown> };
+async function providerConfirmationProblem(provider: string, bearer: string, user: { id: string; identities?: ConfirmIdentity[] }, idToken: string): Promise<string | null> {
   const rule = CONFIRM_PROVIDERS[provider];
   if (!rule) return "Enter your password to confirm account deletion.";
-  if (!(user.identities || []).some((identity) => identity.provider === rule.identity)) return rule.notConnected;
+  const connected = (user.identities || []).filter((identity) => identity.provider === rule.identity);
+  if (!connected.length) return rule.notConnected;
   // Only an account WITHOUT a password may use this way (the answer comes from the database, for this signed-in person only).
   const asUser = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } });
   const { data, error } = await asUser.rpc("my_sign_in_methods");
@@ -93,8 +119,24 @@ async function providerConfirmationProblem(provider: string, bearer: string, use
   if (!row || row.has_password !== false) return "This account has a password. Confirm with your password.";
   const amr = Array.isArray(tokenClaims(bearer).amr) ? tokenClaims(bearer).amr as { method?: string; timestamp?: number }[] : [];
   const now = Math.floor(Date.now() / 1000);
-  const recent = amr.some((entry) => entry && entry.method === "oauth" && typeof entry.timestamp === "number" && now - entry.timestamp <= GOOGLE_CONFIRMATION_SECONDS && entry.timestamp <= now + 60);
-  return recent ? null : rule.again;
+  const recent = amr.some((entry) => entry && entry.method === "oauth" && typeof entry.timestamp === "number" && now - entry.timestamp <= CONFIRMATION_SECONDS && entry.timestamp <= now + 60);
+  if (!recent) return rule.again;
+  // The provider's own token: signed by the provider, for one of our apps, of THIS account's identity, with a password typed just now.
+  if (!idToken || idToken.length > 8192) return rule.unchecked;
+  let claims: Record<string, unknown>;
+  try {
+    claims = (await jwtVerify(idToken, rule.keys, { audience: rule.audiences, clockTolerance: 60 })).payload as Record<string, unknown>;
+  } catch (error) {
+    console.log(JSON.stringify({ deleteConfirm: provider, tokenError: (error as { code?: string })?.code || "invalid" }));
+    return rule.unchecked;
+  }
+  const subjects = new Set(connected.map((identity) => String(identity.identity_data?.sub || identity.id || "")).filter(Boolean));
+  if (!rule.issuerOk(String(claims.iss || "")) || !subjects.has(String(claims.sub || ""))) return rule.unchecked;
+  const authTime = typeof claims.auth_time === "number" ? claims.auth_time : NaN;
+  // Diagnosis only: whether the provider sent auth_time and how old it is, never who.
+  console.log(JSON.stringify({ deleteConfirm: provider, hasAuthTime: Number.isFinite(authTime), ageSeconds: Number.isFinite(authTime) ? now - authTime : null }));
+  if (!Number.isFinite(authTime) || now - authTime > CONFIRMATION_SECONDS || authTime > now + 60) return rule.retype;
+  return null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -105,11 +147,11 @@ Deno.serve(async (req: Request) => {
   if (!admin || !projectUrl || !publicKey) return fail(req, 503, "Account deletion is not configured yet.");
 
   const contentLength = Number(req.headers.get("content-length") || 0);
-  if (contentLength > 4096) return fail(req, 413, "The request is too large.");
+  if (contentLength > 16384) return fail(req, 413, "The request is too large.");
   let body: Record<string, unknown>;
   try {
     const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 4096) return fail(req, 413, "The request is too large.");
+    if (new TextEncoder().encode(rawBody).byteLength > 16384) return fail(req, 413, "The request is too large.");
     const parsed = JSON.parse(rawBody);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fail(req, 400, "The request body must be an object.");
     body = parsed as Record<string, unknown>;
@@ -132,7 +174,7 @@ Deno.serve(async (req: Request) => {
   if (!auth.user.email) return fail(req, 400, "This account has no email address to verify.");
 
   if (viaProvider) {
-    const problem = await providerConfirmationProblem(String(body.method), bearer, auth.user);
+    const problem = await providerConfirmationProblem(String(body.method), bearer, auth.user, typeof body.idToken === "string" ? body.idToken : "");
     if (problem) return fail(req, 401, problem);
   }
 

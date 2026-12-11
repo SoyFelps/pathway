@@ -112,12 +112,18 @@ test('delete account without a password: confirmed by a Google or Microsoft sign
   const edge = read('supabase/functions/delete-account/index.ts');
   assert.ok(edge.includes('const viaProvider = body.method === "google" || body.method === "microsoft";'));
   assert.ok(edge.includes('if (!viaProvider && (!password || password.length > 1024))'), 'the password way is unchanged');
-  assert.ok(edge.includes('google: { identity: "google"') && edge.includes('microsoft: { identity: "azure"'));
+  assert.ok(edge.includes('google: {\n    identity: "google",') && edge.includes('microsoft: {\n    identity: "azure",'));
   assert.ok(edge.includes('identity.provider === rule.identity'), 'the account must be connected to that provider');
   assert.ok(edge.includes('asUser.rpc("my_sign_in_methods")') && edge.includes('row.has_password !== false'), 'only an account with NO password');
-  assert.ok(edge.includes('const GOOGLE_CONFIRMATION_SECONDS = 5 * 60;'));
-  assert.ok(edge.includes('entry.method === "oauth"') && edge.includes('now - entry.timestamp <= GOOGLE_CONFIRMATION_SECONDS'));
-  const order = ['admin.auth.getUser(bearer)', 'providerConfirmationProblem(String(body.method), bearer, auth.user)', '.from("workspaces").select("id,name")'].map(text => edge.indexOf(text));
+  assert.ok(edge.includes('const CONFIRMATION_SECONDS = 5 * 60;'));
+  assert.ok(edge.includes('entry.method === "oauth"') && edge.includes('now - entry.timestamp <= CONFIRMATION_SECONDS'));
+  // Owner, 2026-12-10: the provider's own token must prove the password was TYPED in the last 5 minutes (not an open session).
+  assert.ok(edge.includes('import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";'));
+  assert.ok(edge.includes('jwtVerify(idToken, rule.keys, { audience: rule.audiences, clockTolerance: 60 })'), 'signature, audience and expiry');
+  assert.ok(edge.includes('subjects.has(String(claims.sub || ""))') && edge.includes('rule.issuerOk(String(claims.iss || ""))'), 'the identity connected to THIS account');
+  assert.ok(edge.includes('now - authTime > CONFIRMATION_SECONDS'), 'auth_time at most 5 minutes old');
+  assert.ok(!/console\.log\([^)]*(claims\.sub|claims\.email|idToken)/.test(edge), 'the token and who it is are never logged');
+  const order = ['admin.auth.getUser(bearer)', 'providerConfirmationProblem(String(body.method), bearer, auth.user, typeof body.idToken', '.from("workspaces").select("id,name")'].map(text => edge.indexOf(text));
   assert.ok(order.every(at => at > 0) && order[0] < order[1] && order[1] < order[2]);
 });
 
@@ -125,11 +131,12 @@ test('delete account dialog: provider way only for accounts with no password, an
   const auth = read('auth.js');
   assert.ok(auth.includes('if (!form.isConnected || submitting || !methods || methods.hasPassword) return;'));
   assert.ok(auth.includes("if (methods.hasGoogle && googleClientId()) viaProviders.push('google');") && auth.includes("if (methods.hasMicrosoft && microsoftClientId()) viaProviders.push('microsoft');"));
-  assert.ok(auth.includes('newOAuthPending({ loginHint: email, onResult: onProviderConfirmation })'));
+  assert.ok(auth.includes('newOAuthPending({ loginHint: email, reauth: true, onResult: onProviderConfirmation })'));
   const start = auth.indexOf('async function onProviderConfirmation');
   const body = auth.slice(start, auth.indexOf('const openProviderConfirmation', start));
   assert.ok(body.indexOf('emailInIdToken(result.idToken)') < body.indexOf('signInWithProvider('), 'another account never signs in');
-  assert.ok(body.includes("deleteAccount('', '', provider)"));
+  assert.ok(body.includes("deleteAccount('', '', provider, result.idToken)"));
+  assert.ok(auth.includes("if (pending.reauth) { query.set('max_age', '0'); if (pending.provider === 'microsoft') query.set('prompt', 'login'); }"), 'the provider asks for its password again');
   assert.ok(auth.includes('if (pending.onResult) { pending.onResult(result, pending.nonce, pending.provider); return; }'));
 });
 

@@ -650,8 +650,9 @@
     return payload;
   }
 
-  // method 'google' or 'microsoft': an account with no password, confirmed by a sign-in of that provider made just before (the server checks it).
-  async function deleteAccount(password, captchaToken = '', method = 'password') {
+  // method 'google' or 'microsoft': an account with no password, confirmed by a sign-in of that provider made just before, in which the
+  // provider asked for its password again; idToken is the provider's token of that sign-in (the server checks it and its auth_time).
+  async function deleteAccount(password, captchaToken = '', method = 'password', idToken = '') {
     const viaProvider = method === 'google' || method === 'microsoft';
     if (!viaProvider && (typeof password !== 'string' || !password.length)) throw new Error(t('Enter your password to confirm account deletion.'));
     const session = await requireSession();
@@ -660,7 +661,7 @@
       result = await fetch(DELETE_ACCOUNT_FUNCTION, {
         method: 'POST',
         headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(viaProvider ? { method } : { password, ...(captchaToken ? { captchaToken } : {}) })
+        body: JSON.stringify(viaProvider ? { method, idToken: String(idToken || '') } : { password, ...(captchaToken ? { captchaToken } : {}) })
       });
     } catch (_) {
       throw new Error(t('Could not reach the account service. Check your connection and try again.'));
