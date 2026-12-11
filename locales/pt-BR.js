@@ -1463,6 +1463,7 @@
   'Only an active subscription can be scheduled for cancellation.': 'Só uma assinatura ativa pode ter o cancelamento agendado.',
   'Only an active subscription can have its cancellation removed.': 'Só uma assinatura ativa pode ter o cancelamento retirado.',
   'Only the author or the workspace owner can delete this comment.': 'Só o autor ou o dono do workspace pode excluir este comentário.',
+  'This workspace is scheduled for deletion.': 'Este workspace está agendado para exclusão.',
   'Only the workspace owner can rename it.': 'Só o dono do workspace pode renomeá-lo.',
   'Pending invitation could not be updated.': 'Não foi possível atualizar o convite pendente.',
   'Pending invitation not found.': 'Convite pendente não encontrado.',
