@@ -272,7 +272,7 @@
 
 
 /* Account deletion */
-.account-delete-modal .modal-head>div{min-width:0}.account-delete-modal .modal-head{gap:16px}.account-delete-modal .modal-head p+p{margin-top:10px}.account-delete-email{font-size:12px;overflow-wrap:anywhere}.account-delete-warning{background:var(--red-bg);border:1px solid var(--red-border);border-radius:8px;padding:11px 12px;margin:0 0 17px;color:var(--red-dark);font-size:12px;line-height:1.5}.account-delete-warning strong{display:block;margin-bottom:2px}.account-delete-error{color:var(--red-hover);background:var(--red-bg);border:1px solid var(--red-border);border-radius:7px;padding:9px 11px;font-size:12px;line-height:1.45;margin:0}.account-delete-modal .modal-actions{flex-wrap:wrap}.account-delete-modal .modal-actions .btn-danger{background:var(--red-fill);color:var(--on-fill);border-color:var(--red)}.account-delete-modal .modal-actions .btn-danger:hover{background:var(--red-hover);border-color:var(--red-hover)}.account-delete-modal .modal-actions .btn-danger:disabled{opacity:.5;cursor:not-allowed}
+.account-delete-modal .modal-head>div{min-width:0}.account-delete-modal .modal-head{gap:16px}.modal-head p+p{margin-top:10px}.account-delete-email{font-size:12px;overflow-wrap:anywhere}.account-delete-warning{background:var(--red-bg);border:1px solid var(--red-border);border-radius:8px;padding:11px 12px;margin:0 0 17px;color:var(--red-dark);font-size:12px;line-height:1.5}.account-delete-warning strong{display:block;margin-bottom:2px}.account-delete-error{color:var(--red-hover);background:var(--red-bg);border:1px solid var(--red-border);border-radius:7px;padding:9px 11px;font-size:12px;line-height:1.45;margin:0}.account-delete-modal .modal-actions{flex-wrap:wrap}.account-delete-modal .modal-actions .btn-danger{background:var(--red-fill);color:var(--on-fill);border-color:var(--red)}.account-delete-modal .modal-actions .btn-danger:hover{background:var(--red-hover);border-color:var(--red-hover)}.account-delete-modal .modal-actions .btn-danger:disabled{opacity:.5;cursor:not-allowed}
 .settings-security-card .settings-info-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}.settings-security-card .settings-info-item strong{overflow-wrap:anywhere}.password-modal .modal-head{gap:16px}.password-modal .modal-head p strong{overflow-wrap:anywhere}.password-modal form{display:grid;gap:2px}.password-send-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:2px 0 16px}.password-code-note{font-size:12px;color:var(--muted);margin:0;flex:1;min-width:180px}.password-code-note:empty{display:none}.password-modal .account-delete-error{margin-bottom:12px}@media(max-width:620px){.settings-security-card .settings-info-grid{grid-template-columns:1fr}}
 
 
@@ -816,7 +816,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .user-menu-btn .auth-user{display:inline;font-size:13px;font-weight:600;color:var(--ink)}
 .ws-chevron{flex:none;color:var(--muted);transition:transform .16s}
 [aria-expanded="true"]>.ws-chevron{transform:rotate(180deg)}
-.ws-switch-panel,.user-menu-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:60;min-width:260px;max-width:min(360px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px var(--shadow-md);padding:6px}
+.ws-switch-panel,.user-menu-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:60;min-width:260px;max-width:min(360px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px var(--shadow-md);padding:6px}.ws-switch-panel{left:0;right:auto}
 .ws-switch-panel[hidden],.user-menu-panel[hidden]{display:none}
 .user-menu-panel{min-width:210px}
 .ws-switch-caption,.user-menu-email{padding:8px 10px 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-subtle)}
@@ -1650,6 +1650,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
   .topbar > .top-actions .status-pill,.topbar > .top-actions #upgrade-to-publish{order:2;margin-left:10px}
   .topbar > .top-actions .notif{order:3;margin-left:auto}
   .topbar > .top-actions .user-menu{order:4;margin-left:10px}
+  .topbar > .top-actions:not(:has(.notif)) .user-menu{margin-left:auto}
 }
 @media(min-width:761px) and (max-width:1100px){.topbar > .brand{width:calc(188px - clamp(20px,4vw,54px) + 16px)}}
 /* "+" of New workspace: drawn with two bars so it is exactly centered (the "+" letter sits low in the font) */

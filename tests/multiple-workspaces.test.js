@@ -113,7 +113,7 @@ test('New workspace modal warns at the limit of 5 and creating goes through the 
 test('the app passes the current workspace to the server and loads it from the list (last used, else first owned, else first)', () => {
   assert.match(backend, /let currentWorkspaceId = ''/);
   assert.match(backend, /body = \{ \.\.\.body, workspaceId: currentWorkspaceId \}/);
-  assert.match(backend, /open\.find\(row => row\.id === preferredWorkspaceId\) \|\| usable\.find\(row => row\.id === preferredWorkspaceId\)\s*\|\| open\.find\(row => row\.isLast\) \|\| open\.find\(row => row\.isOwner\) \|\| open\[0\]/);
+  assert.match(backend, /open\.find\(row => row\.id === preferredWorkspaceId\) \|\| usable\.find\(row => row\.id === preferredWorkspaceId\)\s*\|\| usable\.find\(row => row\.isLast\) \|\| open\.find\(row => row\.isOwner\) \|\| open\[0\] \|\| usable\[0\]/, 'the last workspace chosen opens, even one scheduled for deletion (its frozen screen)');
   assert.match(backend, /const usable = workspaces\.filter\(row => !\(row\.isOwner && row\.deletionAt\)\)/, 'a workspace the person owns and deleted is never opened');
   assert.match(backend, /pathway_team_invite_hash: await sha256Hex\(inviteToken\)/);
 });

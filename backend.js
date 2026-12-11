@@ -1183,7 +1183,7 @@
     const usable = workspaces.filter(row => !(row.isOwner && row.deletionAt));
     const open = usable.filter(row => !row.deletionAt);
     const chosen = open.find(row => row.id === preferredWorkspaceId) || usable.find(row => row.id === preferredWorkspaceId)
-      || open.find(row => row.isLast) || open.find(row => row.isOwner) || open[0] || usable.find(row => row.isLast) || usable[0];
+      || usable.find(row => row.isLast) || open.find(row => row.isOwner) || open[0] || usable[0];
     if (chosen && chosen.deletionAt) {
       currentWorkspaceId = chosen.id;
       const workspace = { id: chosen.id, name: chosen.name, created_at: chosen.createdAt };
