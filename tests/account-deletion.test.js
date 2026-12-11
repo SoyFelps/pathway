@@ -84,9 +84,14 @@ test('scheduling freezes every owned workspace through billing, then blocks the 
   const row = edge.indexOf('from("account_deletion_schedules").insert(');
   const freeze = edge.indexOf('{ action: "scheduleWorkspaceDeletion", workspaceId: owned.id, confirmed: true, reason: "account" }');
   const ban = edge.indexOf('updateUserById(userId, { ban_duration: BAN_DURATION })');
-  const signOut = edge.indexOf('admin.auth.admin.signOut(bearer, "global")');
+  const signOut = edge.indexOf('admin.rpc("account_sessions_revoke", { p_user_id: userId })');
   const mail = edge.indexOf('sendAccountEmail(admin, "scheduled"');
   assert.ok(row >= 0 && freeze > row && ban > freeze && signOut > ban && mail > signOut, 'billing needs the session, so the ban comes after it');
+  assert.ok(!edge.includes('signOut(bearer, "global")'), 'Auth refuses a logout for a banned user, so the sessions are removed in the database');
+  const revoke = read('supabase/migrations/20261211160000_account_sessions_revoke.sql');
+  assert.match(revoke, /delete from auth\.sessions where user_id = p_user_id;/);
+  assert.match(revoke, /revoke all on function public\.account_sessions_revoke\(uuid\) from public, anon, authenticated;/);
+  assert.match(revoke, /grant execute on function public\.account_sessions_revoke\(uuid\) to service_role;/);
   assert.ok(edge.includes('if (skip.has(owned.id)) continue;'), 'a workspace already deleted on its own keeps its own date');
   assert.ok(edge.includes('{ action: "restoreWorkspace", workspaceId, reason: "account" }') && edge.includes('await undo();'));
   assert.match(edge, /const DELETION_DAYS = 30;/);

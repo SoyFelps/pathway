@@ -220,7 +220,11 @@ Deno.serve(async (req: Request) => {
     await undo();
     return fail(req, 503, "The account deletion could not be scheduled. Nothing was changed; try again.");
   }
-  try { await admin.auth.admin.signOut(bearer, "global"); } catch { /* the ban already refuses new sessions; the browser signs itself out */ }
+  // Sign out every device. Supabase Auth refuses a logout for a banned user (403 user_banned) and the ban must come first (the undo
+  // above still needs this session), so the sessions are removed in the database. If this fails, the ban still refuses every
+  // refresh, so the other devices lose access within an hour.
+  const { error: sessionsError } = await admin.rpc("account_sessions_revoke", { p_user_id: userId });
+  if (sessionsError) console.error("delete-account: the sessions could not be removed after the ban.");
 
   const link = await newRestoreToken();
   await admin.from("account_deletion_schedules").update({ restore_token_hash: link.hash, restore_sent_at: new Date().toISOString() }).eq("user_id", userId);
