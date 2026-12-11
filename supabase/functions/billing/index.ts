@@ -3,7 +3,6 @@ import Stripe from "npm:stripe@^22";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { deleteCompaniesExcept } from "./plan-cleanup.ts";
 import { sendDowngradeNotice } from "./downgrade-email.ts";
-import { deleteWorkspaceNow } from "./workspace-cleanup.ts";
 import { sendDeletionEmail } from "./workspace-deletion-email.ts";
 
 const STRIPE_API_VERSION = "2026-03-25.dahlia; custom_checkout_payment_form_preview=v1";
@@ -145,6 +144,8 @@ Deno.serve(async (req: Request) => {
   let requestedPlan: Plan = "business";
   let keepCompanyId = "";
   let confirmed = false;
+  // Why a workspace is scheduled for deletion: deleted on its own ('workspace') or with the whole account ('account', only from delete-account).
+  let deletionReason: "workspace" | "account" = "workspace";
   try {
     const body = await req.json();
     if (body && typeof body.action === "string") action = body.action;
@@ -154,10 +155,11 @@ Deno.serve(async (req: Request) => {
     if (body && (body.plan === "business" || body.plan === "agency")) requestedPlan = body.plan;
     if (body && typeof body.keepCompanyId === "string") keepCompanyId = body.keepCompanyId.trim();
     if (body && body.confirmed === true) confirmed = true;
+    if (body && body.reason === "account") deletionReason = "account";
   } catch {
     return fail(req, 400, "The request body must be valid JSON.");
   }
-  if (action !== "checkout" && action !== "cancelSubscription" && action !== "resumeSubscription" && action !== "createPaymentMethodUpdateSession" && action !== "getPaymentMethodSummary" && action !== "syncPaymentMethodFromCustomer" && action !== "listPaymentHistory" && action !== "changePlan" && action !== "scheduleDowngrade" && action !== "cancelDowngrade" && action !== "resolveCompanyLimit" && action !== "payExtraCharge" && action !== "deleteWorkspace" && action !== "scheduleWorkspaceDeletion" && action !== "restoreWorkspace") return fail(req, 400, "This billing action is not supported.");
+  if (action !== "checkout" && action !== "cancelSubscription" && action !== "resumeSubscription" && action !== "createPaymentMethodUpdateSession" && action !== "getPaymentMethodSummary" && action !== "syncPaymentMethodFromCustomer" && action !== "listPaymentHistory" && action !== "changePlan" && action !== "scheduleDowngrade" && action !== "cancelDowngrade" && action !== "resolveCompanyLimit" && action !== "payExtraCharge" && action !== "scheduleWorkspaceDeletion" && action !== "restoreWorkspace") return fail(req, 400, "This billing action is not supported.");
 
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] || "";
   if (!bearer) return fail(req, 401, "Sign in to manage your subscription.");
@@ -180,12 +182,11 @@ Deno.serve(async (req: Request) => {
   if (subscriptionError) return fail(req, 503, "Your subscription status could not be checked.");
   const periodEnd = existing?.current_period_end ? Date.parse(existing.current_period_end) : 0;
 
-  // A workspace scheduled for deletion (plano-exclusao-agendada.md) is frozen: only restoring it, reading its payment history and the deletion
-  // itself (account deletion) still work. Nothing else may change its plan, card or charges.
+  // A workspace scheduled for deletion (plano-exclusao-agendada.md) is frozen: only restoring it and reading its payment history still work. Nothing else may change its plan, card or charges.
   const { data: schedule, error: scheduleError } = await admin.from("workspace_deletion_schedules")
     .select("delete_after,reason,restore_renewal").eq("workspace_id", workspace.id).maybeSingle();
   if (scheduleError) return fail(req, 503, "Your subscription status could not be checked.");
-  if (schedule && action !== "restoreWorkspace" && action !== "deleteWorkspace" && action !== "listPaymentHistory" && action !== "getPaymentMethodSummary") {
+  if (schedule && action !== "restoreWorkspace" && action !== "listPaymentHistory" && action !== "getPaymentMethodSummary") {
     return fail(req, 409, "This workspace is scheduled for deletion.");
   }
 
@@ -194,6 +195,13 @@ Deno.serve(async (req: Request) => {
   // paid period, so a restore inside that period loses nothing. Pending team invitations are revoked. The owner and the members get an e-mail.
   if (action === "scheduleWorkspaceDeletion") {
     if (!confirmed) return fail(req, 400, "Confirm the deletion first.");
+    // With the account (stage 3): only while delete-account is scheduling this person's account, whose row it wrote first; the date is that row's.
+    let accountDeleteAfter = "";
+    if (deletionReason === "account") {
+      const { data: accountSchedule, error: accountError } = await admin.from("account_deletion_schedules").select("delete_after").eq("user_id", auth.user.id).maybeSingle();
+      if (accountError || !accountSchedule) return fail(req, 409, "The account deletion could not be confirmed. Nothing was deleted; try again.");
+      accountDeleteAfter = accountSchedule.delete_after;
+    }
     try {
       const { data: owes, error: owesError } = await admin.rpc("ai_extra_needs_settling", { p_workspace_id: workspace.id });
       if (owesError) return fail(req, 503, "The extra AI usage could not be checked, so nothing was deleted. Try again.");
@@ -236,9 +244,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const deleteAfter = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const deleteAfter = accountDeleteAfter || new Date(Date.now() + 30 * 86_400_000).toISOString();
     const { error: insertError } = await admin.from("workspace_deletion_schedules").insert({
-      workspace_id: workspace.id, owner_id: auth.user.id, reason: "workspace", delete_after: deleteAfter, restore_renewal: restoreRenewal,
+      workspace_id: workspace.id, owner_id: auth.user.id, reason: deletionReason, delete_after: deleteAfter, restore_renewal: restoreRenewal,
     });
     if (insertError) {
       if (restoreRenewal) {
@@ -252,7 +260,8 @@ Deno.serve(async (req: Request) => {
     await admin.from("workspace_invitations").update({ status: "revoked" }).eq("workspace_id", workspace.id).eq("status", "pending");
 
     const env = { resendKey: RESEND_API_KEY, emailFrom: EMAIL_FROM_ADDRESS, appUrl };
-    await sendDeletionEmail(admin, "scheduled_owner", auth.user.id, workspace.name, deleteAfter, `workspace-deletion/${workspace.id}/${deleteAfter}/owner`, env);
+    // With the account, the owner gets ONE e-mail about the account (delete-account), not one per workspace. Members are told either way (E1).
+    if (deletionReason === "workspace") await sendDeletionEmail(admin, "scheduled_owner", auth.user.id, workspace.name, deleteAfter, `workspace-deletion/${workspace.id}/${deleteAfter}/owner`, env);
     const { data: members } = await admin.from("workspace_members").select("user_id").eq("workspace_id", workspace.id);
     for (const member of members || []) {
       await sendDeletionEmail(admin, "scheduled_member", member.user_id, workspace.name, deleteAfter, `workspace-deletion/${workspace.id}/${deleteAfter}/${member.user_id}`, env);
@@ -263,11 +272,19 @@ Deno.serve(async (req: Request) => {
   // Restore inside the 30 days: needs a free place among the 5 owned workspaces (the database checks it with the same lock as a new workspace).
   // The subscription renews again only if it was renewing before the deletion and its period is still running. Cancelled interviews stay cancelled.
   if (action === "restoreWorkspace") {
-    if (!schedule || schedule.reason !== "workspace") return fail(req, 404, "This workspace is not scheduled for deletion.");
-    const { data: outcome, error: restoreError } = await admin.rpc("workspace_deletion_restore", { p_workspace_id: workspace.id, p_owner_id: auth.user.id });
-    if (restoreError) return fail(req, 503, "The workspace could not be restored. Try again.");
-    if (outcome === "limit") return fail(req, 409, "You already have 5 workspaces. Delete one to restore this one.");
-    if (outcome !== "restored") return fail(req, 404, "This workspace is not scheduled for deletion.");
+    if (!schedule || schedule.reason !== deletionReason) return fail(req, 404, "This workspace is not scheduled for deletion.");
+    if (deletionReason === "account") {
+      // Only to undo a half-done account schedule (delete-account, while its row still exists). A scheduled account is restored by account-restore.
+      const { data: accountSchedule } = await admin.from("account_deletion_schedules").select("user_id").eq("user_id", auth.user.id).maybeSingle();
+      if (!accountSchedule) return fail(req, 404, "This workspace is not scheduled for deletion.");
+      const { error: undoError } = await admin.from("workspace_deletion_schedules").delete().eq("workspace_id", workspace.id).eq("reason", "account");
+      if (undoError) return fail(req, 503, "The workspace could not be restored. Try again.");
+    } else {
+      const { data: outcome, error: restoreError } = await admin.rpc("workspace_deletion_restore", { p_workspace_id: workspace.id, p_owner_id: auth.user.id });
+      if (restoreError) return fail(req, 503, "The workspace could not be restored. Try again.");
+      if (outcome === "limit") return fail(req, 409, "You already have 5 workspaces. Delete one to restore this one.");
+      if (outcome !== "restored") return fail(req, 404, "This workspace is not scheduled for deletion.");
+    }
     let renewal = "unchanged";
     if (schedule.restore_renewal && existing?.stripe_subscription_id && existing.status === "active" && periodEnd > Date.now()) {
       try {
@@ -280,13 +297,6 @@ Deno.serve(async (req: Request) => {
       }
     }
     return response(req, 200, { restored: true, renewal });
-  }
-
-  // Immediate deletion: still used when a whole ACCOUNT is deleted (delete-account), until stage 3 of the plan schedules that too.
-  if (action === "deleteWorkspace") {
-    const outcome = await deleteWorkspaceNow({ admin, stripe, projectUrl, serviceKey }, workspace.id, auth.user.id);
-    if (!outcome.ok) return response(req, outcome.status, outcome.code ? { error: outcome.error, code: outcome.code } : { error: outcome.error });
-    return response(req, 200, { deleted: true, subscription_cancelled: outcome.subscriptionCancelled, resumes_removed: outcome.resumesRemoved });
   }
 
   if (action === "listPaymentHistory") {

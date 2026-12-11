@@ -71,7 +71,7 @@ test('scheduling charges extra AI usage first, stops the renewal, then freezes a
   assert.match(block, /30 \* 86_400_000/);
   assert.match(block, /"scheduled_member"/);
   assert.match(block, /update\(\{ status: "revoked" \}\)/);
-  assert.match(billing, /if \(schedule && action !== "restoreWorkspace" && action !== "deleteWorkspace"/, 'a frozen workspace refuses every other billing action');
+  assert.match(billing, /if \(schedule && action !== "restoreWorkspace" && action !== "listPaymentHistory"/, 'a frozen workspace refuses every other billing action');
   assert.match(billing, /rpc\("workspace_deletion_restore"/);
   assert.match(billing, /You already have 5 workspaces\. Delete one to restore this one\./);
 });
@@ -81,7 +81,7 @@ test('the daily job sends the 3-day reminder and runs the final deletion with th
   assert.match(reconcile, /rpc\("workspace_deletions_due"\)/);
   assert.match(reconcile, /"reminder_owner"/);
   assert.match(reconcile, /deleteWorkspaceNow\(\{ admin, stripe, projectUrl, serviceKey \}, item\.workspace_id, item\.owner_id\)/);
-  assert.match(reconcile, /if \(item\.reason !== "workspace"\) continue;/, 'account deletions are stage 3');
+  assert.match(reconcile, /if \(item\.reason !== "workspace"\) continue;/, 'a workspace frozen with an account goes with the account (runAccountDeletions)');
 });
 
 test('workers and public pages respect a frozen workspace', () => {

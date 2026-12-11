@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildDeleteCodeEmail } from "./delete-code-email.ts";
+import { newRestoreToken, restoreUrl, sendAccountEmail } from "./account-deletion-email.ts";
 
 const APP_ORIGINS = new Set([
   "https://soyfelps.github.io",
@@ -45,25 +46,6 @@ function fail(req: Request, status: number, message: string) {
   return response(req, status, { error: message });
 }
 
-async function revokeAccountInvitations(userId: string, email: string): Promise<string | null> {
-  if (!admin) return "Account service is not configured.";
-  const normalizedEmail = email.toLowerCase();
-
-  // Pending links created by this account must stop working when its manager leaves.
-  const { error: sentError } = await admin.from("workspace_invitations")
-    .update({ status: "revoked" }).eq("invited_by", userId).eq("status", "pending");
-  if (sentError) return "Pending invitations could not be revoked.";
-
-  // Remove invitation history tied to this account and pending invitations addressed to its email.
-  const { error: acceptedError } = await admin.from("workspace_invitations")
-    .delete().eq("accepted_user_id", userId);
-  if (acceptedError) return "Invitation records could not be removed.";
-  const { error: receivedError } = await admin.from("workspace_invitations")
-    .delete().eq("invited_email", normalizedEmail).eq("status", "pending");
-  if (receivedError) return "Pending invitations addressed to this account could not be removed.";
-  return null;
-}
-
 // Every account deletion is confirmed by a code sent to the account's e-mail (owner decision, 2026-12-11): the same way for an account
 // with a password, with Google or with Microsoft. One pending code per account (table account_deletion_codes, service role only); only an
 // HMAC of the code is stored, it is valid for 10 minutes, 5 wrong tries end it, a new one can be asked for after 60 seconds, and it is
@@ -73,6 +55,22 @@ const CODE_MAX_ATTEMPTS = 5;
 const CODE_RESEND_SECONDS = 60;
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
 const EMAIL_FROM_ADDRESS = Deno.env.get("EMAIL_FROM") || "onboarding@resend.dev";
+const APP_URL = Deno.env.get("PATHWAY_APP_URL") || "https://soyfelps.github.io/pathway/";
+const DELETION_DAYS = 30;
+const BAN_DURATION = "876000h"; // until the account is restored or deleted (see the schedule below)
+
+// The billing function freezes (or, to undo a failed schedule, unfreezes) one workspace, with the person's own session.
+async function callBilling(bearer: string, body: Record<string, unknown>): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
+  const result = await fetch(`${projectUrl.replace(/\/$/, "")}/functions/v1/billing`, {
+    method: "POST",
+    headers: { apikey: publicKey, Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(45000),
+  });
+  let parsed: Record<string, unknown> = {};
+  try { const value = await result.json(); if (value && typeof value === "object") parsed = value as Record<string, unknown>; } catch { /* stable errors in the caller */ }
+  return { ok: result.ok, status: result.status, body: parsed };
+}
 
 function newDeletionCode(): string {
   const random = new Uint32Array(1);
@@ -175,55 +173,58 @@ Deno.serve(async (req: Request) => {
   const { data: used, error: useError } = await admin.from("account_deletion_codes").delete().eq("user_id", userId).eq("code_hash", pending.code_hash).select("user_id").maybeSingle();
   if (useError || !used) return fail(req, 401, "This code expired. Ask for a new code.");
 
-  // Memberships in other people's workspaces disappear with the account; every workspace the person OWNS is deleted first.
-  const { data: ownedWorkspaces, error: ownerError } = await admin
-    .from("workspaces").select("id,name").eq("owner_id", auth.user.id).order("created_at").order("id");
-  if (ownerError) return fail(req, 503, "Workspace access could not be verified. Your account was not deleted.");
+  // Scheduled deletion (plano-exclusao-agendada.md, stage 3): the account is deleted 30 days from now by the daily job (billing-reconcile),
+  // and can be restored until then with the link of the e-mail (account-restore). Order matters, and a failure undoes what was done:
+  //   1. the account row (its date is the date of every workspace frozen with it);
+  //   2. each workspace the person OWNS that is not already scheduled is frozen by billing (extra AI usage is charged first, the subscription
+  //      stops renewing, the members are told), with the reason 'account';
+  //   3. the account is blocked (Supabase Auth ban) and signed out everywhere. The ban has no 30-day limit on purpose: the final deletion
+  //      runs once a day, so a ban of exactly 30 days could end a few hours before it. A restore lifts it; the deletion removes the account.
+  //   4. the e-mail with the restore link (a failed e-mail does not undo anything: the sign-in screen can send a new link).
+  const { data: already } = await admin.from("account_deletion_schedules").select("delete_after").eq("user_id", userId).maybeSingle();
+  if (already) return response(req, 200, { scheduled: true, deletion_at: already.delete_after });
+  const deleteAfter = new Date(Date.now() + DELETION_DAYS * 86_400_000).toISOString();
+  const { error: rowError } = await admin.from("account_deletion_schedules").insert({ user_id: userId, email: auth.user.email.toLowerCase(), delete_after: deleteAfter });
+  if (rowError) return fail(req, 503, "The account deletion could not be scheduled. Nothing was changed; try again.");
 
-  let workspaceDeleted = false;
-  // One at a time; the first failure stops everything, so the account is never deleted while a workspace (or its subscription) is left behind.
-  for (const ownedWorkspace of ownedWorkspaces || []) {
-    // Reuse the existing owner-only cleanup, which cancels Stripe before deleting workspace data and resumes.
-    let billingResponse: Response;
-    try {
-      billingResponse = await fetch(`${projectUrl.replace(/\/$/, "")}/functions/v1/billing`, {
-        method: "POST",
-        headers: { apikey: publicKey, Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "deleteWorkspace", workspaceId: ownedWorkspace.id }),
-      });
-    } catch {
-      return fail(req, 503, "We could not confirm workspace cleanup, so account deletion did not continue. The workspace or subscription may already have been removed or canceled. Refresh and retry to finish safely.");
+  const { data: ownedWorkspaces, error: ownerError } = await admin.from("workspaces").select("id").eq("owner_id", userId).order("created_at").order("id");
+  const { data: scheduledAlready, error: scheduledError } = await admin.from("workspace_deletion_schedules").select("workspace_id").eq("owner_id", userId);
+  if (ownerError || scheduledError) {
+    await admin.from("account_deletion_schedules").delete().eq("user_id", userId);
+    return fail(req, 503, "Workspace access could not be verified. Nothing was changed; try again.");
+  }
+  const skip = new Set((scheduledAlready || []).map((row: { workspace_id: string }) => row.workspace_id));
+  const frozen: string[] = [];
+  const undo = async () => {
+    for (const workspaceId of frozen) {
+      try { await callBilling(bearer, { action: "restoreWorkspace", workspaceId, reason: "account" }); }
+      catch { console.error("delete-account: a workspace could not be unfrozen after a failed schedule."); }
     }
-    let billingResult: Record<string, unknown> = {};
-    try {
-      const parsed = await billingResponse.json();
-      if (parsed && typeof parsed === "object") billingResult = parsed as Record<string, unknown>;
-    } catch { /* The stable error below avoids forwarding internal billing details. */ }
-    if (billingResult.code === "extra_unpaid") {
-      return fail(req, 409, "We could not charge the extra AI usage that is still owed, so your account was not deleted. Update your card, pay it from My Plan and try again.");
+    await admin.from("account_deletion_schedules").delete().eq("user_id", userId);
+  };
+  for (const owned of ownedWorkspaces || []) {
+    if (skip.has(owned.id)) continue;
+    let outcome: { ok: boolean; status: number; body: Record<string, unknown> };
+    try { outcome = await callBilling(bearer, { action: "scheduleWorkspaceDeletion", workspaceId: owned.id, confirmed: true, reason: "account" }); }
+    catch { outcome = { ok: false, status: 503, body: {} }; }
+    if (!outcome.ok || outcome.body.scheduled !== true) {
+      await undo();
+      if (outcome.body.code === "extra_unpaid") return fail(req, 409, "We could not charge the extra AI usage that is still owed, so your account was not deleted. Update your card, pay it from My Plan and try again.");
+      return fail(req, 503, "A workspace could not be prepared for deletion, so your account was not deleted. Try again in a few minutes.");
     }
-    if (!billingResponse.ok || billingResult.deleted !== true) {
-      return fail(req, 503, "Workspace cleanup did not finish, so account deletion did not continue. If you had a subscription, it may already have been canceled. Refresh and retry to finish safely, or contact support.");
-    }
-    workspaceDeleted = true;
+    frozen.push(owned.id);
   }
 
-  const invitationError = await revokeAccountInvitations(auth.user.id, auth.user.email);
-  if (invitationError) {
-    const message = workspaceDeleted
-      ? "The workspace was deleted, but invitation cleanup did not finish. Refresh and retry account deletion."
-      : `Your account was not deleted. ${invitationError}`;
-    return fail(req, 503, message);
+  const { error: banError } = await admin.auth.admin.updateUserById(userId, { ban_duration: BAN_DURATION });
+  if (banError) {
+    await undo();
+    return fail(req, 503, "The account deletion could not be scheduled. Nothing was changed; try again.");
   }
+  try { await admin.auth.admin.signOut(bearer, "global"); } catch { /* the ban already refuses new sessions; the browser signs itself out */ }
 
-  const { error: deleteError } = await admin.auth.admin.deleteUser(auth.user.id, false);
-  if (deleteError) {
-    console.error("Supabase Auth account deletion failed", { status: Number((deleteError as { status?: number }).status || 0) });
-    const message = workspaceDeleted
-      ? "The workspace was deleted, but account deletion could not finish. Refresh and retry Delete account; the workspace will not be recreated."
-      : "Your account could not be deleted. No workspace data was removed; try again or contact support.";
-    return fail(req, 503, message);
-  }
-
-  return response(req, 200, { deleted: true, workspace_deleted: workspaceDeleted });
+  const link = await newRestoreToken();
+  await admin.from("account_deletion_schedules").update({ restore_token_hash: link.hash, restore_sent_at: new Date().toISOString() }).eq("user_id", userId);
+  const env = { resendKey: RESEND_API_KEY, emailFrom: EMAIL_FROM_ADDRESS, appUrl: APP_URL };
+  const emailed = await sendAccountEmail(admin, "scheduled", userId, auth.user.email, deleteAfter, restoreUrl(APP_URL, link.token), `account-deletion/${userId}/${deleteAfter}/scheduled`, env);
+  return response(req, 200, { scheduled: true, deletion_at: deleteAfter, emailed });
 });

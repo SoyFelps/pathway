@@ -35,6 +35,8 @@
   function showLoading() {
     root.innerHTML = `<main class="loading-screen"><div class="loading-card"><span>${t('Opening your workspace…')}</span></div></main>`;
   }
+  // A blocked account is an account scheduled for deletion (plano-exclusao-agendada.md, stage 3): Supabase refuses its sign-in with "User is banned".
+  const isScheduledAccountError = error => /banned/i.test(String(error && (error.code || '') + ' ' + (error.message || '')));
   function friendlyError(error) {
     const message = String(error && error.message || error || 'Something went wrong.');
     if (/Invalid login credentials/i.test(message)) return microsoftClientId() ? t('That email and password do not match. If you created your account with Google or Microsoft, use its button, or create a password with “Forgot your password?”.') : googleClientId() ? t('That email and password do not match. If you created your account with Google, use “Continue with Google”, or create a password with “Forgot your password?”.') : t('That email and password do not match. Check them and try again.');
@@ -325,6 +327,7 @@
       await finishAuthentication();
     } catch (error) {
       busy = false;
+      if (isScheduledAccountError(error)) { renderScheduledAccount(tokenEmail); return; }
       renderAuth(friendlyError(error));
     }
   }
@@ -422,8 +425,53 @@
       await finishAuthentication();
     } catch (error) {
       busy = false;
+      if (state.mode === 'signin' && isScheduledAccountError(error)) { state.password = ''; renderScheduledAccount(state.email); return; }
       renderAuth(friendlyError(error));
     }
+  }
+  // The sign-in of an account scheduled for deletion: it says so and offers a new restore link. The answer to "Send restore link" is the
+  // same whether or not the address has an account (the server sends only to a scheduled account, at most once a minute).
+  function restoreStoryHtml() {
+    return `<section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg" alt="Nellio"></a><div class="auth-story-main"><div class="eyebrow">${t('Account recovery')}</div><h1>${t('Get back on your path.')}</h1><p>${t('An account scheduled for deletion can be restored for 30 days after the request.')}</p></div></section>`;
+  }
+  function renderScheduledAccount(email, errorMessage = '', successMessage = '') {
+    const address = String(email || '').trim();
+    root.innerHTML = `<main class="auth-screen">${restoreStoryHtml()}<section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${t('Account scheduled for deletion')}</div><h2>${t('This account is scheduled for deletion')}</h2><p class="auth-card-intro">${t('To keep it, open the link we sent by e-mail before the deletion date. If you cannot find it, ask for a new one.')}</p>${successMessage ? `<div class="auth-success" role="status">${esc(successMessage)}</div>` : ''}<div class="auth-error ${errorMessage ? 'show' : ''}" role="alert">${errorMessage ? esc(errorMessage) : ''}</div><div class="field-group"><label for="restore-email">${t('Work email')}</label><input id="restore-email" class="text-input" type="email" value="${esc(address)}" readonly></div><button class="btn btn-primary auth-submit" id="restore-send-link" type="button" ${busy || !address ? 'disabled' : ''}>${busy ? t('Sending link…') : t('Send restore link')}</button><button class="btn btn-quiet auth-submit" id="restore-back" type="button">${t('Back to sign in')}</button></div></section></main>`;
+    root.querySelector('#restore-send-link')?.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true; renderScheduledAccount(address);
+      try {
+        await window.PathwayBackend.requestAccountRestoreLink(address);
+        busy = false; renderScheduledAccount(address, '', t('If this account is scheduled for deletion, we sent a restore link to {email}. It may take a few minutes.', { email: address }));
+      } catch (error) {
+        busy = false; renderScheduledAccount(address, friendlyError(error));
+      }
+    });
+    root.querySelector('#restore-back')?.addEventListener('click', () => { state.mode = 'signin'; state.email = address; renderAuth(); });
+  }
+  // The restore link of the e-mail opens this screen (#restore-account=<token>). One click restores, so a program that opens e-mail links
+  // on its own (a spam filter, a preview) restores nothing.
+  function takeRestoreToken() {
+    const match = window.location.hash.match(/^#restore-account=([0-9a-f]{64})$/i);
+    if (!match) return '';
+    window.history.replaceState({}, '', window.location.pathname + window.location.search);
+    return match[1].toLowerCase();
+  }
+  function renderRestoreAccount(token, errorMessage = '') {
+    root.innerHTML = `<main class="auth-screen">${restoreStoryHtml()}<section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${t('Restore account')}</div><h2>${t('Restore your Nellio account?')}</h2><p class="auth-card-intro">${t('Your account and the workspaces deleted with it come back as they were, and your team can work in them again. Cancelled interviews stay cancelled.')}</p><div class="auth-error ${errorMessage ? 'show' : ''}" role="alert">${errorMessage ? esc(errorMessage) : ''}</div>${errorMessage ? '' : `<button class="btn btn-primary auth-submit" id="restore-confirm" type="button" ${busy ? 'disabled' : ''}>${busy ? t('Restoring…') : t('Restore my account')}</button>`}<button class="btn btn-quiet auth-submit" id="restore-back" type="button">${t('Back to sign in')}</button></div></section></main>`;
+    root.querySelector('#restore-confirm')?.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true; renderRestoreAccount(token);
+      try {
+        const result = await window.PathwayBackend.restoreAccount(token);
+        busy = false;
+        state = { mode: 'signin', workspaceName: '', firstName: '', lastName: '', email: result.email, password: '' };
+        renderAuth('', result.renewalFailed ? t('Account restored. Sign in as usual. A subscription could not start renewing again: turn it on in My Plan.') : t('Account restored. Sign in as usual.'));
+      } catch (error) {
+        busy = false; renderRestoreAccount(token, friendlyError(error));
+      }
+    });
+    root.querySelector('#restore-back')?.addEventListener('click', () => { state.mode = 'signin'; renderAuth(); });
   }
   function clearPasswordRecoveryUrl() {
     try {
@@ -484,7 +532,10 @@
   }
   async function start(callback) {
     if (!window.PathwayBackend) { renderUnavailable(); return; }
-    onAuthenticated = callback; inviteToken = getInviteToken(); showLoading();
+    onAuthenticated = callback;
+    const restoreToken = takeRestoreToken();
+    if (restoreToken) { renderRestoreAccount(restoreToken); return; }
+    inviteToken = getInviteToken(); showLoading();
     try {
       if (inviteToken) {
         invitePreview = await window.PathwayBackend.previewTeamInvitation(inviteToken);
@@ -540,18 +591,24 @@
     const name = workspaceName ? esc(workspaceName) : '';
     const title = ownedNames.length > 1 ? t('Delete your account and {count} workspaces?', { count: ownedNames.length })
       : isOwner ? (name ? t('Delete your account and {workspace}?', { workspace: name }) : t('Delete your account and workspace?'))
-      : t('Permanently delete your account?');
+      : t('Delete your account?');
     const ownedList = ownedNames.length > 1 ? ownedNames.map(owned => esc(owned)).join(', ') : '';
-    const explanation = ownedNames.length > 1
-      ? t('This permanently deletes your Nellio account and every workspace you own ({list}), including their job flows, public job pages, candidate applications, private resumes, invitations, and all member access. The subscription of each of these workspaces will be canceled immediately; unused paid time is not automatically refunded. Workspaces where you are only a member stay with their owners and teams. This action is irreversible.', { list: ownedList })
-      : isOwner
-      ? t('This permanently deletes your Nellio account and workspace {workspace}, including job flows, public job pages, candidate applications, private resumes, invitations, and all member access. Any subscription attached to the workspace will be canceled immediately; unused paid time is not automatically refunded. This action is irreversible.', { workspace: name })
-      : workspaceName
-        ? t('This permanently deletes your Nellio account and removes your access and membership from {workspace}. The workspace, job flows, candidate applications, private resumes, and subscription remain for the owner and team. Any pending invitations you sent will be revoked. This action is irreversible.', { workspace: name })
-        : t('This permanently deletes your Nellio account. There is no workspace attached to this account right now. Any pending invitations you sent will be revoked. This action is irreversible.');
+    // Scheduled deletion (plano-exclusao-agendada.md, stage 3): 30 days to restore it with the link of the e-mail.
+    const paragraphs = [
+      ownedNames.length > 1
+        ? t('Your account and every workspace you own ({list}) will be permanently deleted in 30 days, with their jobs, candidates, resumes and interviews.', { list: ownedList })
+        : isOwner
+          ? t('Your account and the workspace {workspace} will be permanently deleted in 30 days, with its jobs, candidates, resumes and interviews.', { workspace: name })
+          : t('Your account will be permanently deleted in 30 days. Workspaces where you are only a member stay with their owners and teams.'),
+      isOwner
+        ? t('Right away you are signed out and cannot sign in, your workspaces are frozen (their jobs stop taking applications, scheduled interviews are cancelled and the members lose access) and their subscriptions stop renewing. Paid time left is not refunded.')
+        : t('Right away you are signed out and cannot sign in.'),
+      t('Until then you can restore everything with the link we send by e-mail.'),
+      t('Before deleting, download your data in Settings.')
+    ];
     // Confirmed by a code sent to the account's e-mail (owner decision, 2026-12-11): the same way for every account, with a password,
     // with Google or with Microsoft. The server keeps the code (10 minutes, 5 tries, one use); the window only asks for it and sends it.
-    modalRoot.innerHTML = `<div class="modal-backdrop account-delete-backdrop" role="presentation"><section class="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete account')}</div><h2 id="account-delete-title">${title}</h2><p>${explanation}</p>${email ? `<p class="account-delete-email">${t('Account: {email}', { email: `<strong>${esc(email)}</strong>` })}</p>` : ''}</div><button class="modal-x" data-account-delete-close type="button" aria-label="${t('Close')}">×</button></div><div class="account-delete-warning"><strong>${t('To confirm, we will send a code to the e-mail of this account.')}</strong></div><form id="account-delete-form" novalidate><div class="password-send-row"><button class="btn" id="account-delete-send" type="button">${t('Send code')}</button><p class="password-code-note" id="account-delete-note" role="status" aria-live="polite"></p></div><div class="field-group"><label for="account-delete-code">${t('Code from the email')}</label><input class="text-input" id="account-delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required disabled></div><p class="account-delete-error" id="account-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-account-delete-close type="button">${t('Keep my account')}</button><button class="btn btn-danger" id="confirm-delete-account" type="submit" disabled>${t('Delete account permanently')}</button></div></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop account-delete-backdrop" role="presentation"><section class="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete account')}</div><h2 id="account-delete-title">${title}</h2>${paragraphs.map(text => `<p>${text}</p>`).join('')}${email ? `<p class="account-delete-email">${t('Account: {email}', { email: `<strong>${esc(email)}</strong>` })}</p>` : ''}</div><button class="modal-x" data-account-delete-close type="button" aria-label="${t('Close')}">×</button></div><div class="account-delete-warning"><strong>${t('To confirm, we will send a code to the e-mail of this account.')}</strong></div><form id="account-delete-form" novalidate><div class="password-send-row"><button class="btn" id="account-delete-send" type="button">${t('Send code')}</button><p class="password-code-note" id="account-delete-note" role="status" aria-live="polite"></p></div><div class="field-group"><label for="account-delete-code">${t('Code from the email')}</label><input class="text-input" id="account-delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required disabled></div><p class="account-delete-error" id="account-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-account-delete-close type="button">${t('Keep my account')}</button><button class="btn btn-danger" id="confirm-delete-account" type="submit" disabled>${t('Delete account')}</button></div></form></section></div>`;
     let submitting = false;
     let escapeHandler = null;
     const previousFocus = document.activeElement;
@@ -574,10 +631,11 @@
     const errorBox = modalRoot.querySelector('#account-delete-error');
     const showError = message => { errorBox.textContent = message; errorBox.hidden = false; };
     const cleanCode = () => codeInput.value.replace(/\D/g, '').slice(0, 6);
-    const finishDeleted = () => {
+    const finishScheduled = deletionAt => {
       cleanupEscapeHandler(); modalRoot.innerHTML = '';
-      state = { mode: 'signup', workspaceName: '', firstName: '', lastName: '', email: '', password: '' }; inviteToken = ''; invitePreview = null;
-      renderAuth('', t('Your Nellio account has been permanently deleted.'));
+      state = { mode: 'signin', workspaceName: '', firstName: '', lastName: '', email: '', password: '' }; inviteToken = ''; invitePreview = null;
+      const date = I18N ? I18N.formatDate(deletionAt, { year: 'numeric', month: 'long', day: 'numeric' }) : String(deletionAt || '').slice(0, 10);
+      renderAuth('', t('Your account will be deleted on {date}. We sent an e-mail with a link to restore it until then.', { date }));
       // The Settings page was scrolled down to the Delete account card: the sign-in screen starts at the top.
       window.scrollTo(0, 0);
     };
@@ -605,15 +663,14 @@
       event.preventDefault();
       const code = cleanCode();
       if (submitting || code.length !== 6) return;
-      submitting = true; codeInput.disabled = true; sendButton.disabled = true; confirmButton.disabled = true; confirmButton.textContent = t('Deleting account…'); errorBox.hidden = true;
+      submitting = true; codeInput.disabled = true; sendButton.disabled = true; confirmButton.disabled = true; confirmButton.textContent = t('Scheduling deletion…'); errorBox.hidden = true;
       try {
         const result = await window.PathwayBackend.deleteAccount(code);
-        if (!result.deleted) throw new Error(t('The account deletion was not confirmed.'));
-        finishDeleted();
+        finishScheduled(result.deletionAt);
       } catch (error) {
         submitting = false; codeInput.disabled = false; sendButton.disabled = false;
-        confirmButton.textContent = t('Delete account permanently'); confirmButton.disabled = cleanCode().length !== 6;
-        showError(t(String(error && error.message || 'Your account could not be deleted.')));
+        confirmButton.textContent = t('Delete account'); confirmButton.disabled = cleanCode().length !== 6;
+        showError(t(String(error && error.message || 'The account deletion could not be scheduled. Nothing was changed; try again.')));
         codeInput.focus();
       }
     });

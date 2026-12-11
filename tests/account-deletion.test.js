@@ -14,18 +14,20 @@ test('Settings and workspace setup expose the shared code-confirmed account dele
   assert.match(auth, /function showAccountDeletionConfirmation\(options = \{\}\)/);
   assert.match(auth, /every workspace you own/);
   assert.match(auth, /id="account-delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"/);
-  assert.match(auth, /Delete account permanently/);
+  assert.match(builder, /30 days after the request/);
 });
 
-test('confirmation explains the distinct owner/member outcomes and never submits without a 6-digit code', () => {
+test('confirmation explains the 30 days, the freeze and the restore link, and never submits without a 6-digit code', () => {
   const auth = read('auth.js');
-  assert.match(auth, /deletes your Nellio account and workspace[\s\S]*candidate applications, private resumes/i);
-  assert.match(auth, /Any subscription attached to the workspace will be canceled immediately/i);
-  assert.match(auth, /workspace, job flows, candidate applications, private resumes, and subscription remain/i);
+  assert.match(auth, /will be permanently deleted in 30 days/);
+  assert.match(auth, /their subscriptions stop renewing/);
+  assert.match(auth, /restore everything with the link we send by e-mail/);
+  assert.match(auth, /Before deleting, download your data in Settings\./);
   assert.ok(auth.includes('if (submitting || code.length !== 6) return;'));
   assert.ok(auth.indexOf('id="account-delete-send"') < auth.indexOf('id="account-delete-code"'), '"Send code" comes before the code field');
   assert.ok(auth.includes('await window.PathwayBackend.sendAccountDeletionCode();') && auth.includes('await window.PathwayBackend.deleteAccount(code);'));
-  assert.ok(!auth.includes('account-delete-password'), 'no password field any more');
+  assert.ok(auth.includes('finishScheduled(result.deletionAt)'), 'the sign-in screen tells the date and the e-mail');
+  assert.ok(!auth.includes('Delete account permanently') && !auth.includes('account-delete-password'));
 });
 
 test('browser asks the authenticated delete-account function for a code, sends only the code, then clears local session', () => {
@@ -34,7 +36,9 @@ test('browser asks the authenticated delete-account function for a code, sends o
   assert.ok(backend.includes("callDeleteAccount({ action: 'sendCode' })") && backend.includes('callDeleteAccount({ code: clean })'));
   assert.match(backend, /Authorization: `Bearer \$\{session\.access_token\}`/);
   assert.match(backend, /signOut\(\{ scope: 'local' \}\)/);
-  assert.match(backend, /deleteAccount,\n\s+sendAccountDeletionCode,/);
+  assert.match(backend, /if \(!payload\.scheduled\)/);
+  assert.match(backend, /deleteAccount,\n\s+requestAccountRestoreLink,\n\s+restoreAccount,\n\s+sendAccountDeletionCode,/);
+  assert.ok(!/async function deleteWorkspace\(/.test(backend), 'no immediate workspace deletion left in the app');
 });
 
 test('account deletion request uses only headers allowed by the Edge Function CORS preflight', () => {
@@ -48,20 +52,20 @@ test('account deletion request uses only headers allowed by the Edge Function CO
   assert.match(edge, /Access-Control-Allow-Headers", "authorization, apikey, x-client-info, content-type/);
 });
 
-test('server requires a valid bearer user and the right e-mail code before any destructive operation', () => {
+test('server requires a valid bearer user and the right e-mail code before anything is scheduled', () => {
   const edge = read('supabase/functions/delete-account/index.ts');
   const userAuth = edge.indexOf('admin.auth.getUser(bearer)');
   const codeCheck = edge.indexOf('sameHex(await deletionCodeHash(userId, code), pending.code_hash)');
   const codeUse = edge.indexOf('.delete().eq("user_id", userId).eq("code_hash", pending.code_hash)');
-  const ownerLookup = edge.indexOf('from("workspaces").select("id,name")');
-  const hardDelete = edge.indexOf('admin.auth.admin.deleteUser(auth.user.id, false)');
-  assert.ok(userAuth >= 0 && codeCheck > userAuth && codeUse > codeCheck && ownerLookup > codeUse && hardDelete > ownerLookup);
+  const scheduleRow = edge.indexOf('from("account_deletion_schedules").insert(');
+  assert.ok(userAuth >= 0 && codeCheck > userAuth && codeUse > codeCheck && scheduleRow > codeUse);
   assert.ok(edge.includes('const CODE_MINUTES = 10;') && edge.includes('const CODE_MAX_ATTEMPTS = 5;') && edge.includes('const CODE_RESEND_SECONDS = 60;'));
   assert.ok(edge.includes('if (pending.attempts >= CODE_MAX_ATTEMPTS)') && edge.includes('Date.parse(pending.expires_at) <= Date.now()'));
   assert.ok(edge.includes('crypto.subtle.importKey("raw", new TextEncoder().encode(serviceKey), { name: "HMAC", hash: "SHA-256" }'), 'only an HMAC of the code is stored');
   assert.ok(edge.includes('"Cache-Control": "no-store"'));
   assert.doesNotMatch(edge, /console\.(log|error)\([^\n]*(\$\{code\}|, code\b|code_hash)/, 'the code is never logged');
   assert.ok(!edge.includes('signInWithPassword') && !edge.includes('jose'), 'no password or provider way left');
+  assert.ok(!edge.includes('deleteUser('), 'nothing is deleted at once any more (E4: no "delete now")');
   const migration = read('supabase/migrations/20261211110000_account_deletion_codes.sql');
   assert.ok(migration.includes('enable row level security') && migration.includes('revoke all on table public.account_deletion_codes from public, anon, authenticated;') && migration.includes('grant all on table public.account_deletion_codes to service_role;'));
 });
@@ -75,31 +79,67 @@ test('the deletion code e-mail is written in three languages and escapes what it
   assert.ok(buildDeleteCodeEmail({ code: '<b>1', minutes: 10 }).html.includes('>1</p>'), 'only digits reach the e-mail');
 });
 
-test('owners must complete existing workspace and subscription cleanup before hard account deletion', () => {
+test('scheduling freezes every owned workspace through billing, then blocks the account, then e-mails the restore link; a failure undoes it', () => {
   const edge = read('supabase/functions/delete-account/index.ts');
-  const ownerStart = edge.indexOf('for (const ownedWorkspace of ownedWorkspaces || []) {');
-  const billingCall = edge.indexOf('/functions/v1/billing', ownerStart);
-  const invitationCleanup = edge.indexOf('revokeAccountInvitations(auth.user.id', ownerStart);
-  const hardDelete = edge.indexOf('admin.auth.admin.deleteUser(auth.user.id, false)');
-  assert.ok(ownerStart >= 0 && billingCall > ownerStart && invitationCleanup > billingCall && hardDelete > invitationCleanup);
-  assert.match(edge, /JSON\.stringify\(\{ action: "deleteWorkspace", workspaceId: ownedWorkspace\.id \}\)/);
-  assert.doesNotMatch(edge, /conflicting workspace roles/, 'owning several workspaces and belonging to others is normal now');
-  assert.match(edge, /billingResult\.deleted !== true/);
-  assert.match(edge, /workspace_deleted: workspaceDeleted/);
+  const row = edge.indexOf('from("account_deletion_schedules").insert(');
+  const freeze = edge.indexOf('{ action: "scheduleWorkspaceDeletion", workspaceId: owned.id, confirmed: true, reason: "account" }');
+  const ban = edge.indexOf('updateUserById(userId, { ban_duration: BAN_DURATION })');
+  const signOut = edge.indexOf('admin.auth.admin.signOut(bearer, "global")');
+  const mail = edge.indexOf('sendAccountEmail(admin, "scheduled"');
+  assert.ok(row >= 0 && freeze > row && ban > freeze && signOut > ban && mail > signOut, 'billing needs the session, so the ban comes after it');
+  assert.ok(edge.includes('if (skip.has(owned.id)) continue;'), 'a workspace already deleted on its own keeps its own date');
+  assert.ok(edge.includes('{ action: "restoreWorkspace", workspaceId, reason: "account" }') && edge.includes('await undo();'));
+  assert.match(edge, /const DELETION_DAYS = 30;/);
+  assert.match(edge, /const BAN_DURATION = "876000h";/);
+  assert.match(edge, /if \(outcome\.body\.code === "extra_unpaid"\)/);
+  const billing = read('supabase/functions/billing/index.ts');
+  assert.ok(billing.includes('if (body && body.reason === "account") deletionReason = "account";'));
+  assert.ok(billing.includes('from("account_deletion_schedules").select("delete_after").eq("user_id", auth.user.id)'), 'the account reason needs the account row, and uses its date');
+  assert.ok(billing.includes('if (deletionReason === "workspace") await sendDeletionEmail(admin, "scheduled_owner"'), 'one account e-mail, not one per workspace');
+  assert.ok(!billing.includes('action === "deleteWorkspace"'), 'no immediate deletion left');
 });
 
-test('member account deletion cleans invite records while leaving workspace, jobs, applicants and resumes to the existing workspace', () => {
-  const edge = read('supabase/functions/delete-account/index.ts');
-  const billingCall = edge.indexOf('/functions/v1/billing');
-  const ownerBranch = edge.indexOf('for (const ownedWorkspace of ownedWorkspaces || []) {');
-  const memberLookup = 0;
-  const revoke = edge.indexOf('update({ status: "revoked" })');
-  assert.ok(memberLookup >= 0 && revoke >= 0);
-  assert.ok(edge.indexOf('revokeAccountInvitations(auth.user.id') > ownerBranch);
-  assert.ok(billingCall > ownerBranch);
-  assert.match(edge, /delete\(\)\.eq\("accepted_user_id", userId\)/);
-  assert.doesNotMatch(edge, /from\("application_flows"\)\.delete\(\)/);
-  assert.doesNotMatch(edge, /from\("applicants"\)\.delete\(\)/);
+test('restore: a public function, one click, lifts the block first and puts it back if the database part fails', () => {
+  const edge = read('supabase/functions/account-restore/index.ts');
+  const config = read('supabase/config.toml');
+  assert.match(config, /\[functions\.account-restore\]\s*\nverify_jwt = false/);
+  const unban = edge.indexOf('updateUserById(row.user_id, { ban_duration: "none" })');
+  const restore = edge.indexOf('admin.rpc("account_deletion_restore", { p_user_id: row.user_id })');
+  const reban = edge.indexOf('updateUserById(row.user_id, { ban_duration: "876000h" })');
+  assert.ok(unban >= 0 && restore > unban && reban > restore);
+  assert.ok(edge.includes('.eq("restore_token_hash", await restoreTokenHash(token))'), 'only the hash of the link is looked up');
+  assert.ok(edge.includes('return response(req, 200, { sent: true });'), 'the link request answers the same for any address');
+  assert.ok(edge.includes('LINK_RESEND_SECONDS * 1000'));
+  const auth = read('auth.js');
+  assert.ok(auth.includes("window.location.hash.match(/^#restore-account=([0-9a-f]{64})$/i)") && auth.includes('id="restore-confirm"'));
+  assert.ok(auth.includes('if (state.mode === \'signin\' && isScheduledAccountError(error))') && auth.includes('renderScheduledAccount(tokenEmail)'));
+  const migration = read('supabase/migrations/20261211150000_account_deletion_schedule.sql');
+  assert.ok(migration.includes('revoke all on table public.account_deletion_schedules from public, anon, authenticated;') && migration.includes("s.reason = 'account'"));
+});
+
+test('the daily job reminds 3 days before and deletes every owned workspace before the account', () => {
+  const edge = read('supabase/functions/billing-reconcile/index.ts');
+  const start = edge.indexOf('async function deleteScheduledAccount(');
+  const workspaces = edge.indexOf('deleteWorkspaceNow({ admin, stripe, projectUrl, serviceKey }, workspace.id, userId)', start);
+  const invitations = edge.indexOf('.delete().eq("accepted_user_id", userId)', start);
+  const account = edge.indexOf('admin!.auth.admin.deleteUser(userId, false)', start);
+  assert.ok(start >= 0 && workspaces > start && invitations > workspaces && account > invitations);
+  assert.ok(edge.includes('sendAccountEmail(admin, "reminder"') && edge.includes('admin!.rpc("account_deletions_due")'));
+  assert.ok(edge.includes('if (item.reason !== "workspace") continue;'), 'workspaces frozen with an account go with the account');
+  for (const copy of ['account-restore', 'billing-reconcile']) {
+    assert.equal(read(`supabase/functions/${copy}/account-deletion-email.ts`), read('supabase/functions/delete-account/account-deletion-email.ts'), `${copy} has the same account e-mail file`);
+  }
+});
+
+test('the account e-mails are written in three languages and escape what they show', async () => {
+  const { buildAccountEmail, restoreUrl } = await import('../supabase/functions/delete-account/account-deletion-email.ts');
+  const pt = buildAccountEmail({ kind: 'scheduled', language: 'pt-BR', deleteAfter: '2027-01-10T12:00:00Z', actionUrl: 'https://nellio.app/index.html#restore-account=ab' });
+  assert.equal(pt.subject, 'Sua conta Nellio está agendada para exclusão');
+  assert.ok(pt.text.includes('10 de janeiro de 2027') && pt.text.includes('Restaurar minha conta'));
+  assert.equal(buildAccountEmail({ kind: 'reminder', language: 'es', deleteAfter: '2027-01-10T12:00:00Z', actionUrl: 'x' }).subject, 'Su cuenta de Nellio se eliminará el 10 de enero de 2027');
+  assert.equal(buildAccountEmail({ kind: 'restored', deleteAfter: '', actionUrl: 'x' }).subject, 'Your Nellio account was restored');
+  assert.ok(buildAccountEmail({ kind: 'link', deleteAfter: '', actionUrl: 'https://a/?"<b>' }).html.includes('&quot;&lt;b&gt;'));
+  assert.equal(restoreUrl('https://nellio.app/', 'ab'), 'https://nellio.app/index.html#restore-account=ab');
 });
 
 test('forward migration preserves flow and publication rows by clearing creator references and blocks deleted JWT session reuse', () => {
@@ -115,8 +155,8 @@ test('delete-account Edge Function is explicitly JWT-protected and frontend asse
   const config = read('supabase/config.toml');
   const html = read('index.html');
   assert.match(config, /\[functions\.delete-account\]\s*\nverify_jwt = true/);
-  assert.match(html, /styles\.css\?v=mw3-20261211d/);
-  assert.match(html, /backend\.js\?v=mw3-20261211d/);
-  assert.match(html, /auth\.js\?v=mw3-20261211d/);
-  assert.match(html, /builder\.js\?v=mw3-20261211d/);
+  assert.match(html, /styles\.css\?v=mw3-20261211e/);
+  assert.match(html, /backend\.js\?v=mw3-20261211e/);
+  assert.match(html, /auth\.js\?v=mw3-20261211e/);
+  assert.match(html, /builder\.js\?v=mw3-20261211e/);
 });

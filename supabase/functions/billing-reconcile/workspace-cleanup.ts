@@ -1,6 +1,5 @@
-// Deletes ONE workspace for good: what the old "Delete workspace" did at once, now also run by the daily job when a scheduled deletion is due
-// (plano-exclusao-agendada.md). Used by `billing` (account deletion still deletes at once until stage 3) and `billing-reconcile` (the final
-// deletion 30 days after the request). The same file lives in both functions and must stay identical (a test checks it).
+// Deletes ONE workspace for good: what the old "Delete workspace" did at once, now run only by the daily job (billing-reconcile) when a scheduled
+// deletion is due (plano-exclusao-agendada.md): a workspace deleted on its own, or every workspace of an account, 30 days after the request.
 // Order matters and the first failure stops everything, so the workspace is never deleted while a subscription, a resume or an unpaid extra
 // AI charge is left behind: extra AI usage is charged first, then the job pages go offline, Stripe is cancelled at once (no refund), then
 // invitations, members and private resumes go, and last the workspace row (the database deletes the rest with it).

@@ -4923,8 +4923,8 @@
     const memberOnly = myWorkspaces.filter(item => !item.isOwner);
     const atLimit = ownedNames.length >= MAX_OWNED_WORKSPACES;
     const deleteAccountNote = ownedNames.length
-      ? tn('This also deletes your workspace and all its data, and immediately cancels its subscription.', 'This also deletes all {count} workspaces you own and all their data, and immediately cancels their subscriptions.', ownedNames.length)
-      : t('The workspaces you belong to, their flows, candidates and subscriptions will remain for their owners and teams.');
+      ? tn('Your workspace is deleted with it, 30 days after the request. Until then you can restore both.', 'Your {count} workspaces are deleted with it, 30 days after the request. Until then you can restore everything.', ownedNames.length)
+      : t('It is deleted 30 days after the request; until then you can restore it. Workspaces where you are only a member stay with their owners and teams.');
     const workspacesSummary = memberOnly.length
       ? t('{owned} of {max} owned · member of {count}. Switch between them from the header.', { owned: ownedNames.length, max: MAX_OWNED_WORKSPACES, count: memberOnly.length })
       : t('{owned} of {max} owned. Switch between them from the header.', { owned: ownedNames.length, max: MAX_OWNED_WORKSPACES });

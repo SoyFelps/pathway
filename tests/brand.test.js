@@ -23,7 +23,8 @@ test('every screen shows the new logo instead of the old arrow mark with the wor
   }
   assert.ok(read('builder.js').split('src="brand/nellio-logo.svg"').length - 1 >= 14, 'every app header uses the logo');
   // o painel verde escuro das telas de entrada usa o logo branco
-  assert.equal(read('auth.js').split('<section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg"').length - 1, 5);
+  assert.equal(read('auth.js').split('<section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg"').length - 1, 6);
+  assert.ok(read('auth.js').includes('<section class="auth-story"><a class="brand" href="#"><img class="brand-logo" src="brand/nellio-logo-white.svg" alt="Nellio"></a><div class="auth-story-main"><div class="eyebrow">${t(\'Account recovery\')}</div><h1>${t(\'Get back on your path.\')}</h1><p>${t(\'An account scheduled for deletion'), 'the restore screens share one panel (restoreStoryHtml)');
   assert.ok(read('styles.css').includes('.auth-story{background:var(--panel);color:var(--on-panel)}'));
   assert.ok(read('company-brand.js').includes('src="brand/nellio-logo.svg"'));
   assert.ok(read('legal.html').includes('src="brand/nellio-logo.svg"'));
@@ -39,7 +40,7 @@ test('the favicon is the Nellio icon on every page, and the logo CSS is versione
   const css = read('styles.css');
   assert.match(css, /\.brand-logo\{display:block;height:36px;width:auto\}/);
   assert.ok(!css.includes('.brand-symbol'));
-  assert.ok(read('legal.html').includes('styles.css?v=mw3-20261211d'));
+  assert.ok(read('legal.html').includes('styles.css?v=mw3-20261211e'));
 });
 
 // ---- E-mails (2026-11-17): the header is a PNG hosted on the Nellio site (dark green, curved bottom edge, white logo), because e-mail clients do not show SVG ----

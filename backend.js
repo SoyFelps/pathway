@@ -26,6 +26,7 @@
   const AI_QUESTIONS_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/ai-questions`;
   const RESUME_MATCH_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/resume-match`;
   const DELETE_ACCOUNT_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/delete-account`;
+  const ACCOUNT_RESTORE_FUNCTION = `${config.url.replace(/\/$/, '')}/functions/v1/account-restore`;
   const APPLICANT_STATUSES = new Set(['failed', 'new', 'screening', 'team_fit', 'behavioral', 'skill_fit', 'ai_interview', 'interview', 'promising', 'offer', 'withdrawn', 'hired']);
   const CUSTOM_STATUS_PATTERN = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const isApplicantStatus = status => APPLICANT_STATUSES.has(status) || CUSTOM_STATUS_PATTERN.test(String(status));
@@ -660,25 +661,6 @@
     return payload;
   }
 
-  async function deleteWorkspace(workspaceId = '') {
-    const session = await requireSession();
-    let result;
-    try {
-      result = await fetch(BILLING_FUNCTION, {
-        method: 'POST',
-        headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'deleteWorkspace', workspaceId: workspaceId || currentWorkspaceId })
-      });
-    } catch (_) {
-      throw new Error(t('Could not reach the workspace service. Check your connection and try again.'));
-    }
-    let payload = {};
-    try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
-    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('The workspace could not be deleted.'));
-    if (!payload.deleted) throw new Error(t('The workspace deletion was not confirmed. Refresh the page before retrying.'));
-    return payload;
-  }
-
   // Account deletion is confirmed by a code sent to the account's e-mail (owner decision, 2026-12-11), for every account.
   async function callDeleteAccount(body) {
     const session = await requireSession();
@@ -705,10 +687,33 @@
     const clean = String(code || '').replace(/\D/g, '');
     if (clean.length !== 6) throw new Error(t('Enter the 6-digit code from the e-mail.'));
     const { result, payload } = await callDeleteAccount({ code: clean });
-    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('Your account could not be deleted.'));
-    if (!payload.deleted) throw new Error(t('The account deletion was not confirmed. Refresh the page before retrying.'));
-    try { await client.auth.signOut({ scope: 'local' }); } catch (_) { /* the Auth user and refresh sessions were already deleted server-side */ }
-    return payload;
+    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('The account deletion could not be scheduled. Nothing was changed; try again.'));
+    if (!payload.scheduled) throw new Error(t('The account deletion could not be scheduled. Nothing was changed; try again.'));
+    // The server already blocked the account and ended its sessions (plano-exclusao-agendada.md, stage 3): this device forgets its own.
+    try { await client.auth.signOut({ scope: 'local' }); } catch (_) { /* nothing left to end */ }
+    return { scheduled: true, deletionAt: payload.deletion_at || '' };
+  }
+  // The account is blocked while it is scheduled for deletion, so restoring needs no session (function account-restore, JWT off).
+  async function callAccountRestore(body) {
+    let result;
+    try {
+      result = await fetch(ACCOUNT_RESTORE_FUNCTION, { method: 'POST', headers: { apikey: config.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (_) {
+      throw new Error(t('Could not reach the account service. Check your connection and try again.'));
+    }
+    let payload = {};
+    try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
+    return { result, payload };
+  }
+  async function requestAccountRestoreLink(email) {
+    const { result, payload } = await callAccountRestore({ action: 'requestLink', email: String(email || '').trim() });
+    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('The link could not be sent. Try again in a few minutes.'));
+    return true;
+  }
+  async function restoreAccount(token) {
+    const { result, payload } = await callAccountRestore({ action: 'restore', token: String(token || '') });
+    if (!result.ok || !payload.restored) throw new Error(payload.error ? t(payload.error) : t('The account could not be restored. Try again.'));
+    return { email: payload.email || '', renewalFailed: payload.renewal === 'failed' };
   }
 
   async function createWorkspace(name) {
@@ -1748,10 +1753,11 @@
     revokeTeamInvitation,
     removeTeamMember,
     leaveTeam,
-    deleteWorkspace,
     scheduleWorkspaceDeletion,
     restoreWorkspace,
     deleteAccount,
+    requestAccountRestoreLink,
+    restoreAccount,
     sendAccountDeletionCode,
     createCheckoutSession,
     changePlan,

@@ -45,26 +45,13 @@ test('owner must type the exact workspace name and sees the 30 days to restore, 
   assert.doesNotMatch(modal, /PathwayBackend\.deleteWorkspace\(/);
 });
 
-test('workspace deletion names the workspace (the server still checks the person owns it) and requires an authenticated session', () => {
-  const backend = read('backend.js');
-  assert.match(backend, /async function deleteWorkspace\(workspaceId = ''\)/);
-  assert.match(backend, /const session = await requireSession\(\)/);
-  assert.match(backend, /JSON\.stringify\(\{ action: 'deleteWorkspace', workspaceId: workspaceId \|\| currentWorkspaceId \}\)/);
-  assert.match(backend, /if \(!payload\.deleted\)/);
-  assert.match(backend, /deleteWorkspace,/);
-});
-
-test('server deletion is owner-verified, cancels immediately, revokes access, cleans storage, then deletes the workspace', () => {
+test('the shared cleanup runs only in the daily job, in a safe order, and never deletes the Auth account', () => {
   const billing = read('supabase/functions/billing/index.ts');
-  assert.match(billing, /from\("workspaces"\)\.select\("id,name"\)\.eq\("owner_id", auth\.user\.id\)/);
-  assert.match(billing, /action !== "deleteWorkspace"/);
-  assert.match(billing, /deleteWorkspaceNow\(\{ admin, stripe, projectUrl, serviceKey \}, workspace\.id, auth\.user\.id\)/);
-  // the cleanup itself lives in workspace-cleanup.ts, shared with the daily job (billing-reconcile) that runs the scheduled deletions
-  const edge = read('supabase/functions/billing/workspace-cleanup.ts');
+  assert.ok(!billing.includes('deleteWorkspaceNow') && !fs.existsSync(path.join(root, 'supabase/functions/billing/workspace-cleanup.ts')), 'billing no longer deletes at once');
+  const edge = read('supabase/functions/billing-reconcile/workspace-cleanup.ts');
   const start = edge.indexOf('export async function deleteWorkspaceNow');
   const deletion = edge.slice(start);
-  const end = edge.length;
-  assert.ok(start >= 0 && end > start);
+  assert.ok(start >= 0);
   const unpublish = deletion.indexOf('from("application_flows")');
   const cancel = deletion.indexOf('stripe.subscriptions.cancel(existing.stripe_subscription_id, { invoice_now: false, prorate: false })');
   const invitations = deletion.indexOf('from("workspace_invitations").delete()');
@@ -75,7 +62,6 @@ test('server deletion is owner-verified, cancels immediately, revokes access, cl
   assert.ok(cancel < invitations && invitations < members && members < storage && storage < workspaceDelete);
   assert.match(edge, /status: "canceled", current_period_end: new Date\(\)\.toISOString\(\), cancel_at_period_end: false/);
   assert.match(edge, /admin\.storage\.from\(RESUME_BUCKET\)\.list/);
-  assert.equal(edge, read('supabase/functions/billing-reconcile/workspace-cleanup.ts'), 'the two workspace-cleanup.ts copies must stay identical');
   assert.equal(read('supabase/functions/billing/workspace-deletion-email.ts'), read('supabase/functions/billing-reconcile/workspace-deletion-email.ts'), 'the two workspace-deletion-email.ts copies must stay identical');
   assert.match(edge, /admin\.storage\.from\(RESUME_BUCKET\)\.remove/);
   assert.doesNotMatch(deletion, /auth\.admin\.deleteUser/);
@@ -90,10 +76,10 @@ test('late signed Stripe events cannot recreate a deleted workspace subscription
 
 test('Settings uses a fresh cache version for frontend assets', () => {
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=mw3-20261211d/);
-  assert.match(html, /backend\.js\?v=mw3-20261211d/);
-  assert.match(html, /auth\.js\?v=mw3-20261211d/);
-  assert.match(html, /builder\.js\?v=mw3-20261211d/);
+  assert.match(html, /styles\.css\?v=mw3-20261211e/);
+  assert.match(html, /backend\.js\?v=mw3-20261211e/);
+  assert.match(html, /auth\.js\?v=mw3-20261211e/);
+  assert.match(html, /builder\.js\?v=mw3-20261211e/);
 });
 
 test('Sign-in and security: shows whether a password is set and Google is connected, and opens change or create password', () => {

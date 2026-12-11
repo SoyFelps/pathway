@@ -58,7 +58,7 @@ test('every app header carries both logos and the theme shows one; the light / d
   assert.ok(builder.split(both).length - 1 >= 14);
   assert.ok(!builder.includes('<img class="brand-logo" src="brand/nellio-logo.svg"'));
   assert.ok(builder.split('${themeToggleHtml()}</aside>').length - 1 >= 2, 'the button ends both versions of the side menu');
-  assert.equal(read('auth.js').split('<section class="auth-card-wrap">${themeButtonHtml()}').length - 1, 5, 'the button is in the corner of all five sign-in screens');
+  assert.equal(read('auth.js').split('<section class="auth-card-wrap">${themeButtonHtml()}').length - 1, 7, 'the button is in the corner of all seven sign-in screens');
   assert.ok(!builder.includes('settings-theme'), 'no theme choice in Settings');
   assert.ok(builder.includes("theme: darkTheme ? 'night' : 'stripe'"), 'the card form follows the theme');
   const css = read('styles.css');

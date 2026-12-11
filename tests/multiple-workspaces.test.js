@@ -51,10 +51,11 @@ test('billing works on the workspace the app names and refuses to guess when a p
   assert.match(billing, /\.eq\("owner_id", auth\.user\.id\)/);
 });
 
-test('account deletion removes every owned workspace before the account', () => {
+test('account deletion freezes every owned workspace, and the daily job deletes them all before the account', () => {
   const edge = read('supabase/functions/delete-account/index.ts');
-  assert.match(edge, /for \(const ownedWorkspace of ownedWorkspaces \|\| \[\]\)/);
-  assert.ok(edge.indexOf('for (const ownedWorkspace') < edge.indexOf('admin.auth.admin.deleteUser'));
+  assert.match(edge, /for \(const owned of ownedWorkspaces \|\| \[\]\)/);
+  const job = read('supabase/functions/billing-reconcile/index.ts');
+  assert.ok(job.indexOf('for (const workspace of owned || [])') < job.indexOf('admin!.auth.admin.deleteUser(userId, false)'));
 });
 
 const builder = read('builder.js');

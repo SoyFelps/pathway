@@ -5,6 +5,7 @@ import { deleteCompaniesExcept } from "./plan-cleanup.ts";
 import { type NoticeKind, sendDowngradeNotice } from "./downgrade-email.ts";
 import { deleteWorkspaceNow } from "./workspace-cleanup.ts";
 import { sendDeletionEmail } from "./workspace-deletion-email.ts";
+import { newRestoreToken, restoreUrl, sendAccountEmail } from "./account-deletion-email.ts";
 import { compareSubscriptions, type DatabaseSubscription, type Finding, hasAccess, planOfPrice, reportText, type StripeSubscription } from "./compare.ts";
 
 // Daily check that the subscriptions in the database say what Stripe says. A database job wakes this function once a day (07:00 UTC).
@@ -147,7 +148,7 @@ async function runDowngradeReminders(): Promise<void> {
  * Scheduled workspace deletions (plano-exclusao-agendada.md): the reminder to the owner 3 days before, then the final deletion once the 30 days
  * are over, with the same cleanup an immediate deletion used (workspace-cleanup.ts). A failure leaves the workspace frozen and is tried again the
  * next day; it is counted on the schedule row and reported by e-mail. A reminder is claimed before it is sent and given back if the e-mail fails.
- * Account deletions (reason 'account') are stage 3 of the plan and are left alone here.
+ * Workspaces frozen with an account (reason 'account') are left alone here: runAccountDeletions deletes them with the account.
  */
 async function runWorkspaceDeletions(): Promise<{ reminded: number; deleted: number; failed: number }> {
   const summary = { reminded: 0, deleted: 0, failed: 0 };
@@ -178,6 +179,63 @@ async function runWorkspaceDeletions(): Promise<{ reminded: number; deleted: num
   }
   if (problems.length) await sendReport("Pathway: scheduled workspace deletions did not finish", `These workspaces were due for deletion but are still there (they stay frozen and are tried again tomorrow):\n\n${problems.join("\n")}`);
   return summary;
+}
+
+/**
+ * Scheduled ACCOUNT deletions (plano-exclusao-agendada.md, stage 3): the reminder 3 days before (with a new restore link, which replaces the
+ * old one), then the final deletion once the 30 days are over: every workspace the person owns (also one deleted on its own with a later
+ * date) with the workspace cleanup, then the invitations, then the Auth account (its schedule row goes with it). The first failure stops that
+ * account: it stays blocked and frozen, is counted and reported, and is tried again the next day. An account is never deleted while one of
+ * its workspaces (or a subscription) is left behind.
+ */
+async function runAccountDeletions(): Promise<{ reminded: number; deleted: number; failed: number }> {
+  const summary = { reminded: 0, deleted: 0, failed: 0 };
+  const { data: due, error } = await admin!.rpc("account_deletions_due");
+  if (error) throw error;
+  const env = { resendKey: RESEND_API_KEY, emailFrom: EMAIL_FROM_ADDRESS, appUrl: APP_URL };
+  const problems: string[] = [];
+  for (const item of (Array.isArray(due) ? due : []) as Array<{ user_id: string; email: string; delete_after: string; kind: string }>) {
+    if (item.kind === "reminder") {
+      const link = await newRestoreToken();
+      const now = new Date().toISOString();
+      const { data: claimed } = await admin!.from("account_deletion_schedules").update({ reminder_sent_at: now, restore_token_hash: link.hash, restore_sent_at: now })
+        .eq("user_id", item.user_id).is("reminder_sent_at", null).select("user_id").maybeSingle();
+      if (!claimed) continue;
+      if (await sendAccountEmail(admin, "reminder", item.user_id, item.email, item.delete_after, restoreUrl(APP_URL, link.token), `account-deletion/${item.user_id}/${item.delete_after}/reminder`, env)) summary.reminded++;
+      else await admin!.from("account_deletion_schedules").update({ reminder_sent_at: null }).eq("user_id", item.user_id);
+      continue;
+    }
+    // The final deletion. Read the schedule once more: a restore a moment ago wins.
+    const { data: still } = await admin!.from("account_deletion_schedules").select("attempts,delete_after").eq("user_id", item.user_id).maybeSingle();
+    if (!still || Date.parse(still.delete_after) > Date.now()) continue;
+    const problem = await deleteScheduledAccount(item.user_id, item.email);
+    if (!problem) { summary.deleted++; continue; }
+    summary.failed++;
+    await admin!.from("account_deletion_schedules").update({ attempts: (still.attempts || 0) + 1, last_error: problem.slice(0, 500) }).eq("user_id", item.user_id);
+    problems.push(`account ${item.user_id}: ${problem}`);
+  }
+  if (problems.length) await sendReport("Pathway: scheduled account deletions did not finish", `These accounts were due for deletion but are still there (they stay blocked and are tried again tomorrow):\n\n${problems.join("\n")}`);
+  return summary;
+}
+
+/** Deletes one scheduled account for good. Null when everything is gone, else what stopped it. */
+async function deleteScheduledAccount(userId: string, email: string): Promise<string | null> {
+  const { data: owned, error: ownedError } = await admin!.from("workspaces").select("id").eq("owner_id", userId).order("created_at").order("id");
+  if (ownedError) return "its workspaces could not be listed";
+  for (const workspace of owned || []) {
+    const outcome = await deleteWorkspaceNow({ admin, stripe, projectUrl, serviceKey }, workspace.id, userId);
+    if (!outcome.ok) return `workspace ${workspace.id}: ${outcome.error}`;
+  }
+  // Pending links this person sent stop working; invitation history tied to the account and invitations addressed to it go.
+  const { error: sentError } = await admin!.from("workspace_invitations").update({ status: "revoked" }).eq("invited_by", userId).eq("status", "pending");
+  if (sentError) return "pending invitations could not be revoked";
+  const { error: acceptedError } = await admin!.from("workspace_invitations").delete().eq("accepted_user_id", userId);
+  if (acceptedError) return "invitation records could not be removed";
+  const { error: receivedError } = await admin!.from("workspace_invitations").delete().eq("invited_email", email.toLowerCase()).eq("status", "pending");
+  if (receivedError) return "pending invitations addressed to the account could not be removed";
+  const { error: deleteError } = await admin!.auth.admin.deleteUser(userId, false);
+  if (deleteError) return "the Auth account could not be deleted";
+  return null;
 }
 
 async function takeJobPagesOffline(workspaceId: string) {
@@ -324,6 +382,7 @@ Deno.serve(async (req: Request) => {
     try { const extra = await checkExtraCharges(); if (extra.checked) console.log("Extra AI charges checked:", JSON.stringify(extra)); } catch (extraError) { console.error("Extra AI charge check failed:", extraError instanceof Error ? extraError.message : "unknown error"); }
     try { await runDowngradeReminders(); } catch (reminderError) { console.error("Downgrade reminders failed:", reminderError instanceof Error ? reminderError.message : "unknown error"); }
     try { const deletions = await runWorkspaceDeletions(); if (deletions.reminded || deletions.deleted || deletions.failed) console.log("Scheduled workspace deletions:", JSON.stringify(deletions)); } catch (deletionError) { console.error("Scheduled workspace deletions failed:", deletionError instanceof Error ? deletionError.message : "unknown error"); }
+    try { const accounts = await runAccountDeletions(); if (accounts.reminded || accounts.deleted || accounts.failed) console.log("Scheduled account deletions:", JSON.stringify(accounts)); } catch (accountError) { console.error("Scheduled account deletions failed:", accountError instanceof Error ? accountError.message : "unknown error"); }
     try { await runDueDowngrades(); } catch (downgradeError) { console.error("Scheduled downgrades failed:", downgradeError instanceof Error ? downgradeError.message : "unknown error"); }
     // its own step: a failure here never stops the Stripe check
     try { const removed = await removeLeftoverLogos(); if (removed) console.log("Leftover company logos removed:", removed); } catch (logoError) { console.error("Leftover logo cleanup failed:", logoError instanceof Error ? logoError.message : "unknown error"); }

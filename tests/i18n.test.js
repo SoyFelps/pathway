@@ -24,7 +24,7 @@ function loadI18n({ languages = ['en-US'], stored = null } = {}) {
 const TRANSLATED_FILES = ['builder.js', 'candidate.js', 'geo.js', 'auth.js', 'backend.js', 'pathway.js', 'interview.js', 'meeting.js', 'culture.js', 'culture-funnel.js', 'behavior.js', 'behavior-profile.js'];
 // Where a dictionary key may come from: t() calls, but also English texts passed to t() as values (field labels, list options,
 // server messages shown through t(error.message)). A key that appears in none of these files is an old, unused translation.
-const SERVER_FILES = ['applications/index.ts', 'billing/index.ts', 'billing/workspace-cleanup.ts', 'team/index.ts', 'delete-account/index.ts', 'ai-interview/index.ts', 'ai-interview/logic.ts', 'ai-questions/index.ts', 'interviews/index.ts', 'interviews/logic.ts', 'meetings/index.ts', 'culture-test/index.ts', 'culture-test/logic.ts', 'behavior-test/index.ts', 'behavior-test/logic.ts'].map(file => 'supabase/functions/' + file);
+const SERVER_FILES = ['applications/index.ts', 'billing/index.ts', 'account-restore/index.ts', 'team/index.ts', 'delete-account/index.ts', 'ai-interview/index.ts', 'ai-interview/logic.ts', 'ai-questions/index.ts', 'interviews/index.ts', 'interviews/logic.ts', 'meetings/index.ts', 'culture-test/index.ts', 'culture-test/logic.ts', 'behavior-test/index.ts', 'behavior-test/logic.ts'].map(file => 'supabase/functions/' + file);
 const MIGRATION_FILES = fs.readdirSync(path.join(root, 'supabase/migrations')).filter(name => name.endsWith('.sql')).map(name => 'supabase/migrations/' + name);
 const SOURCE_FILES = ['builder.js', 'candidate.js', 'geo.js', 'auth.js', 'pathway.js', 'backend.js', 'interview.js', 'culture.js', 'culture-funnel.js', 'culture-statements.js', 'behavior.js', 'behavior-profile.js', 'behavior-statements.js', 'apply.html', ...SERVER_FILES, ...MIGRATION_FILES];
 // The messages the server and the database send (English); the browser translates them by their text (phase 4).
@@ -67,10 +67,10 @@ test('t() translates, fills variables and falls back to English; tn() picks the 
   assert.equal(i18n.t('Settings'), 'Configurações');
   assert.equal(i18n.t('Rename {name}', { name: 'Acme' }), 'Renomear Acme');
   assert.equal(i18n.t('A text nobody translated yet'), 'A text nobody translated yet');
-  const one = 'This also deletes your workspace and all its data, and immediately cancels its subscription.';
-  const other = 'This also deletes all {count} workspaces you own and all their data, and immediately cancels their subscriptions.';
-  assert.match(i18n.tn(one, other, 1), /^Isso também exclui o seu workspace/);
-  assert.match(i18n.tn(one, other, 3), /os 3 workspaces/);
+  const one = 'Your workspace is deleted with it, 30 days after the request. Until then you can restore both.';
+  const other = 'Your {count} workspaces are deleted with it, 30 days after the request. Until then you can restore everything.';
+  assert.match(i18n.tn(one, other, 1), /^O seu workspace é excluído junto/);
+  assert.match(i18n.tn(one, other, 3), /Os seus 3 workspaces/);
   i18n.setPreference('en');
   assert.equal(i18n.tn(one, other, 1), one);
   assert.equal(i18n.tn(one, other, 2), other.replace('{count}', '2'));
@@ -216,7 +216,7 @@ test('the public page and the editor preview follow the job language, never the 
   assert.match(candidate, /G\.enhanceForm\(form, tr\)/);
   assert.ok(read('builder.js').includes("{ preview: true, onFinish: finish, language: flow.interviewLanguage || null, brandColor: companies.find(item => item.id === flow.companyId)?.primaryColor || '' }"), 'the editor preview uses the job language');
   const html = read('apply.html');
-  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261211d"></script>`);
+  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261211e"></script>`);
   for (const file of ['locales/pt-BR.js', 'locales/es.js', 'i18n.js']) assert.ok(at(file) > 0 && at(file) < at('candidate.js'), `${file} loads before candidate.js`);
 });
 
@@ -243,7 +243,7 @@ test('the confirmation e-mail is written in the job language; English stays exac
 
 test('the hiring app loads the dictionaries and i18n.js before the app code, and Settings saves the language in the profile', () => {
   const html = read('index.html');
-  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261211d"></script>`);
+  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261211e"></script>`);
   for (const file of ['locales/pt-BR.js', 'locales/es.js', 'i18n.js']) assert.ok(at(file) > 0, `${file} is loaded`);
   assert.ok(at('i18n.js') < at('backend.js') && at('i18n.js') < at('auth.js') && at('i18n.js') < at('builder.js'));
   const builder = read('builder.js');
