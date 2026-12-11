@@ -713,7 +713,8 @@
   async function restoreAccount(token) {
     const { result, payload } = await callAccountRestore({ action: 'restore', token: String(token || '') });
     if (!result.ok || !payload.restored) throw new Error(payload.error ? t(payload.error) : t('The account could not be restored. Try again.'));
-    return { email: payload.email || '', renewalFailed: payload.renewal === 'failed' };
+    const names = (value) => (Array.isArray(value) ? value : []).map(name => String(name || '').trim()).filter(Boolean);
+    return { email: payload.email || '', renewalFailed: payload.renewal === 'failed', planEnded: names(payload.planEnded), planChangeCancelled: names(payload.planChangeCancelled) };
   }
 
   async function createWorkspace(name) {

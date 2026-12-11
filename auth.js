@@ -458,7 +458,7 @@
     return match[1].toLowerCase();
   }
   function renderRestoreAccount(token, errorMessage = '') {
-    root.innerHTML = `<main class="auth-screen">${restoreStoryHtml()}<section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${t('Restore account')}</div><h2>${t('Restore your Nellio account?')}</h2><p class="auth-card-intro">${t('Your account and the workspaces deleted with it come back as they were, and your team can work in them again. Cancelled interviews stay cancelled.')}</p><div class="auth-error ${errorMessage ? 'show' : ''}" role="alert">${errorMessage ? esc(errorMessage) : ''}</div>${errorMessage ? '' : `<button class="btn btn-primary auth-submit" id="restore-confirm" type="button" ${busy ? 'disabled' : ''}>${busy ? t('Restoring…') : t('Restore my account')}</button>`}<button class="btn btn-quiet auth-submit" id="restore-back" type="button">${t('Back to sign in')}</button></div></section></main>`;
+    root.innerHTML = `<main class="auth-screen">${restoreStoryHtml()}<section class="auth-card-wrap">${themeButtonHtml()}<div class="auth-card"><div class="eyebrow">${t('Restore account')}</div><h2>${t('Restore your Nellio account?')}</h2><p class="auth-card-intro">${t('Your account and the workspaces deleted with it come back as they were. A paid plan that ended in the meantime does not come back by itself. Cancelled interviews stay cancelled.')}</p><div class="auth-error ${errorMessage ? 'show' : ''}" role="alert">${errorMessage ? esc(errorMessage) : ''}</div>${errorMessage ? '' : `<button class="btn btn-primary auth-submit" id="restore-confirm" type="button" ${busy ? 'disabled' : ''}>${busy ? t('Restoring…') : t('Restore my account')}</button>`}<button class="btn btn-quiet auth-submit" id="restore-back" type="button">${t('Back to sign in')}</button></div></section></main>`;
     root.querySelector('#restore-confirm')?.addEventListener('click', async () => {
       if (busy) return;
       busy = true; renderRestoreAccount(token);
@@ -466,7 +466,11 @@
         const result = await window.PathwayBackend.restoreAccount(token);
         busy = false;
         state = { mode: 'signin', workspaceName: '', firstName: '', lastName: '', email: result.email, password: '' };
-        renderAuth('', result.renewalFailed ? t('Account restored. Sign in as usual. A subscription could not start renewing again: turn it on in My Plan.') : t('Account restored. Sign in as usual.'));
+        // renderAuth escapes the message, so the workspace names go in as they are.
+        const notes = [result.renewalFailed ? t('Account restored. Sign in as usual. A subscription could not start renewing again: turn it on in My Plan.') : t('Account restored. Sign in as usual.')];
+        if (result.planEnded.length) notes.push(t('The paid plan ended during the deletion period in: {workspaces}. Without a paid plan your team cannot work there: subscribe again in My Plan.', { workspaces: result.planEnded.join(', ') }));
+        if (result.planChangeCancelled.length) notes.push(t('The change to the Business plan that was scheduled was cancelled with the deletion in: {workspaces}. The renewal stays on the current plan; schedule the change again in My Plan if you still want it.', { workspaces: result.planChangeCancelled.join(', ') }));
+        renderAuth('', notes.join(' '));
       } catch (error) {
         busy = false; renderRestoreAccount(token, friendlyError(error));
       }

@@ -145,6 +145,32 @@ test('the account e-mails are written in three languages and escape what they sh
   assert.equal(buildAccountEmail({ kind: 'restored', deleteAfter: '', actionUrl: 'x' }).subject, 'Your Nellio account was restored');
   assert.ok(buildAccountEmail({ kind: 'link', deleteAfter: '', actionUrl: 'https://a/?"<b>' }).html.includes('&quot;&lt;b&gt;'));
   assert.equal(restoreUrl('https://nellio.app/', 'ab'), 'https://nellio.app/index.html#restore-account=ab');
+  const plain = buildAccountEmail({ kind: 'restored', language: 'pt-BR', deleteAfter: '', actionUrl: 'x' });
+  assert.ok(plain.text.includes('a sua equipe pode trabalhar neles de novo') && !plain.text.includes('plano pago terminou'));
+  const told = buildAccountEmail({ kind: 'restored', language: 'pt-BR', deleteAfter: '', actionUrl: 'x', notices: { planEnded: ['Acme <b>'], planChangeCancelled: ['Beta'] } });
+  assert.ok(!told.text.includes('a sua equipe pode trabalhar neles de novo'), 'a workspace on Free does not let the team work');
+  assert.ok(told.text.includes('O plano pago terminou durante o período de exclusão em: Acme <b>.') && told.html.includes('Acme &lt;b&gt;'));
+  assert.ok(told.text.includes('A mudança agendada para o plano Business foi cancelada com a exclusão em: Beta.'));
+  assert.ok(told.text.includes('As entrevistas que foram canceladas continuam canceladas'));
+  assert.ok(buildAccountEmail({ kind: 'restored', language: 'es', deleteAfter: '', actionUrl: 'x', notices: { planEnded: ['A'] } }).text.includes('El plan de pago terminó'));
+});
+
+test('a restore says when a paid plan ended during the 30 days or a scheduled change to Business was cancelled, and changes no plan', () => {
+  const billing = read('supabase/functions/billing/index.ts');
+  assert.match(billing, /const planEnded = Boolean\(schedule\.restore_renewal\) && !\(existing\?\.status === "active" && periodEnd > Date\.now\(\)\);/);
+  assert.ok(billing.includes('.eq("status", "cancelled").gte("finished_at", since)') && billing.includes('Date.parse(schedule.requested_at) - 10 * 60_000'));
+  assert.ok(billing.includes('return response(req, 200, { restored: true, renewal, planEnded, planChangeCancelled });'));
+  const restore = read('supabase/functions/account-restore/index.ts');
+  assert.ok(restore.includes('if (item.restore_renewal && !running) { planEnded.push(nameOf(item.workspace_id)); continue; }'));
+  assert.ok(restore.includes('Date.parse(row.requested_at) - 10 * 60_000') && restore.includes('planEnded, planChangeCancelled });'));
+  assert.ok(restore.includes('env, notices);'));
+  const backend = read('backend.js');
+  assert.ok(backend.includes('planEnded: names(payload.planEnded), planChangeCancelled: names(payload.planChangeCancelled)'));
+  const auth = read('auth.js');
+  assert.ok(auth.includes("if (result.planEnded.length) notes.push(") && auth.includes("if (result.planChangeCancelled.length) notes.push("));
+  assert.ok(!auth.includes('and your team can work in them again'), 'the restore screen no longer promises the team access');
+  const builder = read('builder.js');
+  assert.ok(builder.includes("if (result.planEnded) notes.push(") && builder.includes("if (result.planChangeCancelled) notes.push("));
 });
 
 test('forward migration preserves flow and publication rows by clearing creator references and blocks deleted JWT session reuse', () => {
@@ -160,8 +186,8 @@ test('delete-account Edge Function is explicitly JWT-protected and frontend asse
   const config = read('supabase/config.toml');
   const html = read('index.html');
   assert.match(config, /\[functions\.delete-account\]\s*\nverify_jwt = true/);
-  assert.match(html, /styles\.css\?v=mw3-20261211e/);
-  assert.match(html, /backend\.js\?v=mw3-20261211e/);
-  assert.match(html, /auth\.js\?v=mw3-20261211e/);
-  assert.match(html, /builder\.js\?v=mw3-20261211e/);
+  assert.match(html, /styles\.css\?v=mw3-20261211f/);
+  assert.match(html, /backend\.js\?v=mw3-20261211f/);
+  assert.match(html, /auth\.js\?v=mw3-20261211f/);
+  assert.match(html, /builder\.js\?v=mw3-20261211f/);
 });

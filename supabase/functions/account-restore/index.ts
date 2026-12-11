@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
   if (body.action === "restore") {
     const token = typeof body.token === "string" ? body.token.trim() : "";
     if (!/^[0-9a-f]{64}$/.test(token)) return fail(req, 400, "This restore link is invalid or expired. Ask for a new one on the sign-in screen.");
-    const { data: row, error: rowError } = await admin.from("account_deletion_schedules").select("user_id,email,delete_after")
+    const { data: row, error: rowError } = await admin.from("account_deletion_schedules").select("user_id,email,delete_after,requested_at")
       .eq("restore_token_hash", await restoreTokenHash(token)).maybeSingle();
     if (rowError) return fail(req, 503, "The account could not be restored. Try again.");
     if (!row || Date.parse(row.delete_after) <= Date.now()) return fail(req, 404, "This restore link is invalid or expired. Ask for a new one on the sign-in screen.");
@@ -106,11 +106,24 @@ Deno.serve(async (req: Request) => {
     }
 
     // The subscriptions that were renewing before go back to renewing, while their paid period is still running (as for one workspace).
+    // The owner is also told (screen and e-mail) about a paid plan that ended during the 30 days (the workspace is on Free now, so the team
+    // cannot work in it until the owner subscribes again) and about a scheduled change to Business that the freeze cancelled. The freeze
+    // cancels that change a few seconds before the schedule rows are written, hence the 10-minute margin.
     let renewalFailed = false;
-    for (const item of (Array.isArray(unfrozen) ? unfrozen : []) as Array<{ workspace_id: string; restore_renewal: boolean }>) {
-      if (!item.restore_renewal) continue;
+    const items = (Array.isArray(unfrozen) ? unfrozen : []) as Array<{ workspace_id: string; restore_renewal: boolean }>;
+    const { data: names } = items.length ? await admin.from("workspaces").select("id,name").in("id", items.map((item) => item.workspace_id)) : { data: [] };
+    const nameOf = (id: string) => String((names || []).find((item: { id: string; name: string }) => item.id === id)?.name || "");
+    const changesSince = new Date(Date.parse(row.requested_at) - 10 * 60_000).toISOString();
+    const planEnded: string[] = [];
+    const planChangeCancelled: string[] = [];
+    for (const item of items) {
       const { data: subscription } = await admin.from("workspace_subscriptions").select("status,current_period_end,stripe_subscription_id").eq("workspace_id", item.workspace_id).maybeSingle();
-      if (!subscription?.stripe_subscription_id || subscription.status !== "active" || !(Date.parse(subscription.current_period_end || "") > Date.now())) continue;
+      const running = subscription?.status === "active" && Date.parse(subscription.current_period_end || "") > Date.now();
+      if (item.restore_renewal && !running) { planEnded.push(nameOf(item.workspace_id)); continue; }
+      const { data: cancelledChanges } = await admin.from("workspace_plan_changes").select("id").eq("workspace_id", item.workspace_id)
+        .eq("status", "cancelled").gte("finished_at", changesSince).limit(1);
+      if (cancelledChanges?.length) planChangeCancelled.push(nameOf(item.workspace_id));
+      if (!item.restore_renewal || !subscription?.stripe_subscription_id || !running) continue;
       try {
         if (!stripe) throw new Error("Stripe is not configured.");
         const updated = await stripe.subscriptions.update(subscription.stripe_subscription_id, { cancel_at_period_end: false });
@@ -122,8 +135,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const signIn = new URL("index.html", APP_URL).href;
-    await sendAccountEmail(admin, "restored", row.user_id, row.email, row.delete_after, signIn, `account-deletion/${row.user_id}/${row.delete_after}/restored`, env);
-    return response(req, 200, { restored: true, email: row.email, renewal: renewalFailed ? "failed" : "ok" });
+    const notices = { planEnded, planChangeCancelled };
+    await sendAccountEmail(admin, "restored", row.user_id, row.email, row.delete_after, signIn, `account-deletion/${row.user_id}/${row.delete_after}/restored`, env, notices);
+    return response(req, 200, { restored: true, email: row.email, renewal: renewalFailed ? "failed" : "ok", planEnded, planChangeCancelled });
   }
 
   return fail(req, 400, "This action is not supported.");

@@ -12,6 +12,12 @@ export interface AccountEmailInput {
   language?: unknown; // profiles.ui_language ('en', 'pt-BR', 'es'); anything else = English
   deleteAfter: string; // ISO date of the final deletion
   actionUrl: string; // the restore link (scheduled, link, reminder) or the sign-in page (restored)
+  notices?: AccountEmailNotices; // restored only
+}
+/** Workspace names the owner must be told about when the account is restored. */
+export interface AccountEmailNotices {
+  planEnded?: string[]; // its paid plan ended during the 30 days: it is on Free now, so the team cannot work in it until a new subscription
+  planChangeCancelled?: string[]; // its scheduled change to Business was cancelled by the deletion: it renews on the current plan
 }
 export interface AccountEmail { subject: string; text: string; html: string }
 
@@ -27,6 +33,9 @@ const COPY: Record<Language, {
   subject: (kind: AccountEmailKind, date: string) => string;
   eyebrow: (kind: AccountEmailKind) => string;
   lines: (kind: AccountEmailKind, date: string) => string[];
+  restoredFirst: (teamCanWork: boolean) => string;
+  planEnded: (list: string) => string;
+  planChangeCancelled: (list: string) => string;
   button: (kind: AccountEmailKind) => string;
   footer: string;
 }> = {
@@ -35,7 +44,7 @@ const COPY: Record<Language, {
     subject: (kind, date) => kind === "restored" ? "Your Nellio account was restored" : kind === "reminder" ? `Your Nellio account will be deleted on ${date}` : "Your Nellio account is scheduled for deletion",
     eyebrow: (kind) => kind === "restored" ? "Account restored" : kind === "reminder" ? "Last reminder" : "Account deletion",
     lines: (kind, date) => kind === "restored" ? [
-      "Your Nellio account was restored. Your workspaces, jobs and candidates are back as they were, and your team can work in them again.",
+      "",
       "Interviews that were cancelled stay cancelled: schedule them again if you need them. If a subscription had stopped renewing, check it in My Plan.",
       "If it was not you, change your password now.",
     ] : [
@@ -45,6 +54,11 @@ const COPY: Record<Language, {
       "Until then you cannot sign in, your workspaces are frozen (their jobs no longer take applications and their interviews were cancelled) and their subscriptions will not renew.",
       "Changed your mind, or it was not you? Restore the account with the button below before that date. The link works once.",
     ],
+    restoredFirst: (teamCanWork) => teamCanWork
+      ? "Your Nellio account was restored. Your workspaces, jobs and candidates are back as they were, and your team can work in them again."
+      : "Your Nellio account was restored. Your workspaces, jobs and candidates are back as they were.",
+    planEnded: (list) => `The paid plan ended during the deletion period in: ${list}. Without a paid plan your team cannot work there: subscribe again in My Plan.`,
+    planChangeCancelled: (list) => `The change to the Business plan that was scheduled was cancelled with the deletion in: ${list}. The renewal stays on the current plan; schedule the change again in My Plan if you still want it.`,
     button: (kind) => kind === "restored" ? "Sign in" : "Restore my account",
     footer: "Automated message sent by Nellio about your account. Please do not reply to this e-mail.",
   },
@@ -53,7 +67,7 @@ const COPY: Record<Language, {
     subject: (kind, date) => kind === "restored" ? "Sua conta Nellio foi restaurada" : kind === "reminder" ? `Sua conta Nellio será excluída em ${date}` : "Sua conta Nellio está agendada para exclusão",
     eyebrow: (kind) => kind === "restored" ? "Conta restaurada" : kind === "reminder" ? "Último lembrete" : "Exclusão de conta",
     lines: (kind, date) => kind === "restored" ? [
-      "Sua conta Nellio foi restaurada. Seus workspaces, vagas e candidatos voltaram como estavam, e a sua equipe pode trabalhar neles de novo.",
+      "",
       "As entrevistas que foram canceladas continuam canceladas: agende de novo se precisar. Se alguma assinatura tinha parado de renovar, confira em Meu plano.",
       "Se não foi você, troque a sua senha agora.",
     ] : [
@@ -63,6 +77,11 @@ const COPY: Record<Language, {
       "Até lá você não consegue entrar, seus workspaces ficam congelados (as vagas não recebem mais candidaturas e as entrevistas foram canceladas) e as assinaturas não serão renovadas.",
       "Mudou de ideia, ou não foi você? Restaure a conta pelo botão abaixo antes dessa data. O link funciona uma vez.",
     ],
+    restoredFirst: (teamCanWork) => teamCanWork
+      ? "Sua conta Nellio foi restaurada. Seus workspaces, vagas e candidatos voltaram como estavam, e a sua equipe pode trabalhar neles de novo."
+      : "Sua conta Nellio foi restaurada. Seus workspaces, vagas e candidatos voltaram como estavam.",
+    planEnded: (list) => `O plano pago terminou durante o período de exclusão em: ${list}. Sem plano pago a sua equipe não consegue trabalhar ali: assine de novo em Meu plano.`,
+    planChangeCancelled: (list) => `A mudança agendada para o plano Business foi cancelada com a exclusão em: ${list}. A renovação continua no plano atual; agende a mudança de novo em Meu plano se ainda quiser.`,
     button: (kind) => kind === "restored" ? "Entrar" : "Restaurar minha conta",
     footer: "Mensagem automática enviada pela Nellio sobre a sua conta. Não responda a este e-mail.",
   },
@@ -71,7 +90,7 @@ const COPY: Record<Language, {
     subject: (kind, date) => kind === "restored" ? "Su cuenta de Nellio fue restaurada" : kind === "reminder" ? `Su cuenta de Nellio se eliminará el ${date}` : "Su cuenta de Nellio está programada para eliminarse",
     eyebrow: (kind) => kind === "restored" ? "Cuenta restaurada" : kind === "reminder" ? "Último recordatorio" : "Eliminación de la cuenta",
     lines: (kind, date) => kind === "restored" ? [
-      "Su cuenta de Nellio fue restaurada. Sus espacios de trabajo, vacantes y candidatos volvieron como estaban, y su equipo puede trabajar en ellos de nuevo.",
+      "",
       "Las entrevistas que se cancelaron siguen canceladas: prográmelas de nuevo si las necesita. Si alguna suscripción había dejado de renovarse, revísela en Mi plan.",
       "Si no fue usted, cambie su contraseña ahora.",
     ] : [
@@ -81,6 +100,11 @@ const COPY: Record<Language, {
       "Hasta entonces no puede iniciar sesión, sus espacios de trabajo quedan congelados (sus vacantes ya no reciben postulaciones y sus entrevistas fueron canceladas) y sus suscripciones no se renovarán.",
       "¿Cambió de opinión, o no fue usted? Restaure la cuenta con el botón de abajo antes de esa fecha. El enlace funciona una vez.",
     ],
+    restoredFirst: (teamCanWork) => teamCanWork
+      ? "Su cuenta de Nellio fue restaurada. Sus espacios de trabajo, vacantes y candidatos volvieron como estaban, y su equipo puede trabajar en ellos de nuevo."
+      : "Su cuenta de Nellio fue restaurada. Sus espacios de trabajo, vacantes y candidatos volvieron como estaban.",
+    planEnded: (list) => `El plan de pago terminó durante el período de eliminación en: ${list}. Sin un plan de pago su equipo no puede trabajar allí: vuelva a suscribirse en Mi plan.`,
+    planChangeCancelled: (list) => `El cambio programado al plan Business se canceló con la eliminación en: ${list}. La renovación sigue en el plan actual; vuelva a programar el cambio en Mi plan si todavía lo quiere.`,
     button: (kind) => kind === "restored" ? "Iniciar sesión" : "Restaurar mi cuenta",
     footer: "Mensaje automático enviado por Nellio sobre su cuenta. No responda a este correo.",
   },
@@ -95,7 +119,13 @@ export function buildAccountEmail(input: AccountEmailInput): AccountEmail {
   const when = new Date(input.deleteAfter);
   const date = Number.isNaN(when.getTime()) ? "" : new Intl.DateTimeFormat(LOCALE[language], { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(when);
   const subject = clean(copy.subject(input.kind, date), 200);
-  const lines = copy.lines(input.kind, date);
+  let lines = copy.lines(input.kind, date);
+  if (input.kind === "restored") {
+    const names = (list: unknown) => (Array.isArray(list) ? list : []).map((name) => clean(name, 120)).filter(Boolean);
+    const ended = names(input.notices?.planEnded);
+    const changed = names(input.notices?.planChangeCancelled);
+    lines = [copy.restoredFirst(!ended.length), ...(ended.length ? [copy.planEnded(ended.join(", "))] : []), ...(changed.length ? [copy.planChangeCancelled(changed.join(", "))] : []), ...lines.slice(1)];
+  }
   const button = copy.button(input.kind);
   const text = [...lines.flatMap((line) => [line, ""]), `${button}: ${input.actionUrl}`, "", copy.footer].join("\n");
   const html = `<!doctype html>
@@ -155,12 +185,12 @@ export async function restoreTokenHash(token: string): Promise<string> {
 type Admin = any;
 
 /** Sends one account e-mail (the language is read from the profile). True only when Resend accepted it; never throws. */
-export async function sendAccountEmail(admin: Admin, kind: AccountEmailKind, userId: string, to: string, deleteAfter: string, actionUrl: string, idempotencyKey: string, env: AccountEmailEnvironment): Promise<boolean> {
+export async function sendAccountEmail(admin: Admin, kind: AccountEmailKind, userId: string, to: string, deleteAfter: string, actionUrl: string, idempotencyKey: string, env: AccountEmailEnvironment, notices?: AccountEmailNotices): Promise<boolean> {
   try {
     if (!env.resendKey) { console.log("Account deletion e-mail skipped: RESEND_API_KEY is not configured."); return false; }
     if (!to) return false;
     const { data: profile } = await admin.from("profiles").select("ui_language").eq("user_id", userId).maybeSingle();
-    const mail = buildAccountEmail({ kind, language: profile?.ui_language, deleteAfter, actionUrl });
+    const mail = buildAccountEmail({ kind, language: profile?.ui_language, deleteAfter, actionUrl, notices });
     const from = env.emailFrom.includes("<") ? env.emailFrom : `Nellio <${env.emailFrom}>`;
     const result = await fetch("https://api.resend.com/emails", {
       method: "POST",

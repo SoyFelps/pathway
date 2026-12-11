@@ -184,7 +184,7 @@ Deno.serve(async (req: Request) => {
 
   // A workspace scheduled for deletion (plano-exclusao-agendada.md) is frozen: only restoring it and reading its payment history still work. Nothing else may change its plan, card or charges.
   const { data: schedule, error: scheduleError } = await admin.from("workspace_deletion_schedules")
-    .select("delete_after,reason,restore_renewal").eq("workspace_id", workspace.id).maybeSingle();
+    .select("delete_after,reason,restore_renewal,requested_at").eq("workspace_id", workspace.id).maybeSingle();
   if (scheduleError) return fail(req, 503, "Your subscription status could not be checked.");
   if (schedule && action !== "restoreWorkspace" && action !== "listPaymentHistory" && action !== "getPaymentMethodSummary") {
     return fail(req, 409, "This workspace is scheduled for deletion.");
@@ -285,6 +285,18 @@ Deno.serve(async (req: Request) => {
       if (outcome === "limit") return fail(req, 409, "You already have 5 workspaces. Delete one to restore this one.");
       if (outcome !== "restored") return fail(req, 404, "This workspace is not scheduled for deletion.");
     }
+    // What the owner must be told (the restore itself never changes a plan): a paid plan that was renewing but ended during the 30 days
+    // (the workspace is on Free now, so the team cannot work in it until the owner subscribes again), and a scheduled change to Business
+    // that the freeze cancelled (the renewal stays on the current plan until the owner schedules it again).
+    const planEnded = Boolean(schedule.restore_renewal) && !(existing?.status === "active" && periodEnd > Date.now());
+    let planChangeCancelled = false;
+    // The freeze cancels the change a few seconds BEFORE it writes the schedule (Stripe is called in between), hence the 10-minute margin.
+    if (!planEnded && schedule.requested_at) {
+      const since = new Date(Date.parse(schedule.requested_at) - 10 * 60_000).toISOString();
+      const { data: cancelledChanges } = await admin.from("workspace_plan_changes").select("id").eq("workspace_id", workspace.id)
+        .eq("status", "cancelled").gte("finished_at", since).limit(1);
+      planChangeCancelled = Boolean(cancelledChanges?.length);
+    }
     let renewal = "unchanged";
     if (schedule.restore_renewal && existing?.stripe_subscription_id && existing.status === "active" && periodEnd > Date.now()) {
       try {
@@ -293,10 +305,10 @@ Deno.serve(async (req: Request) => {
         renewal = "resumed";
       } catch (error) {
         console.error("Stripe renewal could not be turned back on after a restore", error);
-        return response(req, 200, { restored: true, renewal: "failed", warning: "The workspace was restored, but its subscription renewal could not be turned back on. Turn it on in My Plan." });
+        return response(req, 200, { restored: true, renewal: "failed", planEnded, planChangeCancelled, warning: "The workspace was restored, but its subscription renewal could not be turned back on. Turn it on in My Plan." });
       }
     }
-    return response(req, 200, { restored: true, renewal });
+    return response(req, 200, { restored: true, renewal, planEnded, planChangeCancelled });
   }
 
   if (action === "listPaymentHistory") {

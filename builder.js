@@ -4906,7 +4906,12 @@
     if (button) { button.disabled = true; button.textContent = t('Restoring…'); }
     try {
       const result = await window.PathwayBackend.restoreWorkspace(item.id);
-      showToast(result.warning ? t(result.warning) : t('{workspace} was restored.', { workspace: item.name }), result.warning ? 6000 : 3000);
+      // The toast shows plain text, so the name goes in as it is. A paid plan that ended during the 30 days, or a scheduled change to Business
+      // that the deletion cancelled, is said in words (the restore never changes a plan by itself).
+      const notes = [result.warning ? t(result.warning) : t('{workspace} was restored.', { workspace: item.name })];
+      if (result.planEnded) notes.push(t('Its paid plan ended during the deletion period: your team cannot work there until you subscribe again in My Plan.'));
+      if (result.planChangeCancelled) notes.push(t('Its scheduled change to the Business plan was cancelled with the deletion: the renewal stays on the current plan; schedule it again in My Plan if you still want it.'));
+      showToast(notes.join(' '), notes.length > 1 || result.warning ? 9000 : 3000);
     } catch (error) {
       showToast(error.message || t('The workspace could not be changed. Try again.'), 6000);
     }
