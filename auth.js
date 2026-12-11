@@ -230,8 +230,6 @@
       state: pending.state,
       prompt: 'select_account'
     });
-    // Deleting an account (owner, 2026-12-10): the provider must ask for its password again, even with a session open in this browser.
-    if (pending.reauth) { query.set('max_age', '0'); if (pending.provider === 'microsoft') query.set('prompt', 'login'); }
     const hint = pending.loginHint || (inviteToken && invitePreview ? invitePreview.invitedEmail : '');
     if (hint) query.set('login_hint', hint);
     return provider.authUrl(query);
@@ -283,7 +281,6 @@
     const pending = oauthPending;
     if (!pending || !result.state || result.state !== pending.state || !pending.provider) return;
     oauthPending = null;
-    if (pending.onResult) { pending.onResult(result, pending.nonce, pending.provider); return; }
     if (result.error || !result.idToken) {
       if (result.error && result.error !== 'access_denied') renderAuth(t('{provider} sign-in did not finish. Please try again.', { provider: providerName(pending.provider) }));
       else renderAuth();
@@ -552,7 +549,9 @@
       : workspaceName
         ? t('This permanently deletes your Nellio account and removes your access and membership from {workspace}. The workspace, job flows, candidate applications, private resumes, and subscription remain for the owner and team. Any pending invitations you sent will be revoked. This action is irreversible.', { workspace: name })
         : t('This permanently deletes your Nellio account. There is no workspace attached to this account right now. Any pending invitations you sent will be revoked. This action is irreversible.');
-    modalRoot.innerHTML = `<div class="modal-backdrop account-delete-backdrop" role="presentation"><section class="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete account')}</div><h2 id="account-delete-title">${title}</h2><p>${explanation}</p>${email ? `<p class="account-delete-email">${t('Account: {email}', { email: `<strong>${esc(email)}</strong>` })}</p>` : ''}</div><button class="modal-x" data-account-delete-close type="button" aria-label="${t('Close')}">×</button></div><div class="account-delete-warning"><strong id="account-delete-how">${t('Confirm with your current password.')}</strong></div><form id="account-delete-form"><div class="field-group" id="account-delete-password-group"><label for="account-delete-password">${t('Current password')}</label><input class="text-input" id="account-delete-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div><div class="auth-captcha" id="account-delete-captcha"></div><p class="account-delete-error" id="account-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-account-delete-close type="button">${t('Keep my account')}</button><button class="btn btn-danger" id="confirm-delete-account" type="submit" disabled>${t('Delete account permanently')}</button><button class="btn btn-danger" id="confirm-delete-account-alt" type="button" hidden></button></div></form></section></div>`;
+    // Confirmed by a code sent to the account's e-mail (owner decision, 2026-12-11): the same way for every account, with a password,
+    // with Google or with Microsoft. The server keeps the code (10 minutes, 5 tries, one use); the window only asks for it and sends it.
+    modalRoot.innerHTML = `<div class="modal-backdrop account-delete-backdrop" role="presentation"><section class="modal account-delete-modal" role="dialog" aria-modal="true" aria-labelledby="account-delete-title"><div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete account')}</div><h2 id="account-delete-title">${title}</h2><p>${explanation}</p>${email ? `<p class="account-delete-email">${t('Account: {email}', { email: `<strong>${esc(email)}</strong>` })}</p>` : ''}</div><button class="modal-x" data-account-delete-close type="button" aria-label="${t('Close')}">×</button></div><div class="account-delete-warning"><strong>${t('To confirm, we will send a code to the e-mail of this account.')}</strong></div><form id="account-delete-form" novalidate><div class="password-send-row"><button class="btn" id="account-delete-send" type="button">${t('Send code')}</button><p class="password-code-note" id="account-delete-note" role="status" aria-live="polite"></p></div><div class="field-group"><label for="account-delete-code">${t('Code from the email')}</label><input class="text-input" id="account-delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required disabled></div><p class="account-delete-error" id="account-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-account-delete-close type="button">${t('Keep my account')}</button><button class="btn btn-danger" id="confirm-delete-account" type="submit" disabled>${t('Delete account permanently')}</button></div></form></section></div>`;
     let submitting = false;
     let escapeHandler = null;
     const previousFocus = document.activeElement;
@@ -568,18 +567,13 @@
     backdrop.addEventListener('click', event => { if (event.target === backdrop) close(); });
     modalRoot.querySelectorAll('[data-account-delete-close]').forEach(button => button.addEventListener('click', close));
     const form = modalRoot.querySelector('#account-delete-form');
-    const passwordInput = modalRoot.querySelector('#account-delete-password');
+    const codeInput = modalRoot.querySelector('#account-delete-code');
+    const sendButton = modalRoot.querySelector('#account-delete-send');
+    const note = modalRoot.querySelector('#account-delete-note');
     const confirmButton = modalRoot.querySelector('#confirm-delete-account');
     const errorBox = modalRoot.querySelector('#account-delete-error');
-    const how = modalRoot.querySelector('#account-delete-how');
-    const passwordGroup = modalRoot.querySelector('#account-delete-password-group');
-    const captchaBox = modalRoot.querySelector('#account-delete-captcha');
-    // An account with no password (created with Google or Microsoft) confirms with a new sign-in of that provider instead
-    // (plano-login-google.md D7, plano-login-microsoft.md 4.5). The server accepts that only when the account really has no
-    // password, is connected to that provider and the sign-in is at most 5 minutes old. With both connected, two buttons.
-    let viaProviders = [];
-    const altButton = modalRoot.querySelector('#confirm-delete-account-alt');
     const showError = message => { errorBox.textContent = message; errorBox.hidden = false; };
+    const cleanCode = () => codeInput.value.replace(/\D/g, '').slice(0, 6);
     const finishDeleted = () => {
       cleanupEscapeHandler(); modalRoot.innerHTML = '';
       state = { mode: 'signup', workspaceName: '', firstName: '', lastName: '', email: '', password: '' }; inviteToken = ''; invitePreview = null;
@@ -587,91 +581,43 @@
       // The Settings page was scrolled down to the Delete account card: the sign-in screen starts at the top.
       window.scrollTo(0, 0);
     };
-    const providerLabel = provider => t('Confirm with {provider} and delete', { provider: providerName(provider) });
-    const resetButton = () => {
-      submitting = false; passwordInput.disabled = false;
-      confirmButton.textContent = viaProviders.length ? providerLabel(viaProviders[0]) : t('Delete account permanently');
-      confirmButton.disabled = viaProviders.length ? !oauthPending : passwordInput.value.length === 0;
-      altButton.disabled = !oauthPending;
-    };
-    const prepareConfirmation = async () => {
-      confirmButton.disabled = true; altButton.disabled = true;
-      oauthPending = await newOAuthPending({ loginHint: email, reauth: true, onResult: onProviderConfirmation });
-      if (confirmButton.isConnected && !submitting) { confirmButton.disabled = false; altButton.disabled = false; }
-    };
-    async function onProviderConfirmation(result, nonce, provider) {
-      if (!confirmButton.isConnected) return;
-      if (result.error || !result.idToken) {
-        if (result.error && result.error !== 'access_denied') showError(t('{provider} sign-in did not finish. Please try again.', { provider: providerName(provider) }));
-        void prepareConfirmation(); return;
-      }
-      // Checked BEFORE signing in: another account of the provider would sign this browser into a different Nellio account.
-      if (email && emailInIdToken(result.idToken) !== email.trim().toLowerCase()) {
-        showError(t('Choose the {provider} account of {email}.', { provider: providerName(provider), email }));
-        void prepareConfirmation(); return;
-      }
-      submitting = true; confirmButton.disabled = true; altButton.disabled = true; confirmButton.textContent = t('Deleting account…'); errorBox.hidden = true;
+    sendButton.addEventListener('click', async () => {
+      if (sendButton.disabled || submitting) return;
+      sendButton.disabled = true; sendButton.textContent = t('Sending…'); errorBox.hidden = true;
       try {
-        lastOAuthProvider = provider;
-        const captchaToken = await window.PathwayCaptcha.requestToken(captchaBox);
-        const { error } = await window.PathwayBackend.signInWithProvider(provider, result.idToken, nonce, captchaToken);
-        if (error) throw new Error(friendlyError(error));
-        const deletion = await window.PathwayBackend.deleteAccount('', '', provider, result.idToken);
-        if (!deletion.deleted) throw new Error(t('The account deletion was not confirmed.'));
-        finishDeleted();
+        await window.PathwayBackend.sendAccountDeletionCode();
+        note.textContent = t('Code sent to {email}. It is valid for 10 minutes.', { email });
+        codeInput.disabled = false; codeInput.focus();
+        sendButton.textContent = t('Send a new code');
+        setTimeout(() => { if (sendButton.isConnected) sendButton.disabled = false; }, 60000);
       } catch (error) {
-        resetButton();
-        showError(t(String(error && error.message || 'Your account could not be deleted.')));
-        void prepareConfirmation();
+        sendButton.disabled = false; sendButton.textContent = t('Send code');
+        showError(t(String(error && error.message || 'The code e-mail could not be sent. Try again in a few minutes.')));
       }
-    }
-    // Opened inside the click, with nothing awaited before it, so the browser does not block the window.
-    const openProviderConfirmation = provider => {
-      const pending = oauthPending;
-      if (submitting || !pending || !pending.onResult) return;
-      errorBox.hidden = true;
-      pending.provider = provider;
-      listenForOAuthResult();
-      let popup = null;
-      try { popup = window.open(oauthAuthUrl(pending), 'nellio-google', 'popup=yes,width=480,height=640'); } catch (_) { popup = null; }
-      if (!popup) showError(t('Your browser blocked the {provider} window. Allow pop-ups for this site and try again.', { provider: providerName(provider) }));
-    };
-    altButton.addEventListener('click', () => { if (viaProviders[1]) openProviderConfirmation(viaProviders[1]); });
-    passwordInput.addEventListener('input', () => { confirmButton.disabled = passwordInput.value.length === 0 || submitting; errorBox.hidden = true; errorBox.textContent = ''; });
+    });
+    codeInput.addEventListener('input', () => {
+      const code = cleanCode();
+      if (codeInput.value !== code) codeInput.value = code;
+      confirmButton.disabled = code.length !== 6 || submitting;
+      errorBox.hidden = true; errorBox.textContent = '';
+    });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (viaProviders.length) { openProviderConfirmation(viaProviders[0]); return; }
-      if (submitting || !passwordInput.value) return;
-      submitting = true; passwordInput.disabled = true; confirmButton.disabled = true; confirmButton.textContent = t('Deleting account…'); errorBox.hidden = true;
+      const code = cleanCode();
+      if (submitting || code.length !== 6) return;
+      submitting = true; codeInput.disabled = true; sendButton.disabled = true; confirmButton.disabled = true; confirmButton.textContent = t('Deleting account…'); errorBox.hidden = true;
       try {
-        const captchaToken = await window.PathwayCaptcha.requestToken(captchaBox);
-        const result = await window.PathwayBackend.deleteAccount(passwordInput.value, captchaToken);
+        const result = await window.PathwayBackend.deleteAccount(code);
         if (!result.deleted) throw new Error(t('The account deletion was not confirmed.'));
         finishDeleted();
       } catch (error) {
-        resetButton();
+        submitting = false; codeInput.disabled = false; sendButton.disabled = false;
+        confirmButton.textContent = t('Delete account permanently'); confirmButton.disabled = cleanCode().length !== 6;
         showError(t(String(error && error.message || 'Your account could not be deleted.')));
-        passwordInput.focus();
+        codeInput.focus();
       }
     });
-    passwordInput.focus();
-    if (oauthProvidersOn().length) {
-      void window.PathwayBackend.getMySignInMethods().then(methods => {
-        if (!form.isConnected || submitting || !methods || methods.hasPassword) return;
-        viaProviders = [];
-        if (methods.hasGoogle && googleClientId()) viaProviders.push('google');
-        if (methods.hasMicrosoft && microsoftClientId()) viaProviders.push('microsoft');
-        if (!viaProviders.length) return;
-        passwordGroup.hidden = true; passwordInput.required = false;
-        how.textContent = viaProviders.length > 1
-          ? t('Your account has no password. Confirm with the Google or Microsoft account you use to sign in.')
-          : t('Your account has no password. Confirm with the {provider} account you use to sign in.', { provider: providerName(viaProviders[0]) });
-        how.textContent += ' ' + t('For your safety, you will be asked for the password of that account again.');
-        confirmButton.textContent = providerLabel(viaProviders[0]);
-        if (viaProviders[1]) { altButton.textContent = providerLabel(viaProviders[1]); altButton.hidden = false; }
-        void prepareConfirmation();
-      }).catch(() => { /* keeps the password way */ });
-    }
+    sendButton.focus();
   }
   // Settings → "Sign-in and security" (plano-login-google.md, 5.4). With a password: current + new + confirm (CAPTCHA), and the other
   // devices are signed out. Without one (account created with Google): "Send code" first, a code goes to the e-mail (its length is a

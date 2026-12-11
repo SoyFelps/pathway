@@ -15,36 +15,29 @@ test('the account screens load the shared CAPTCHA helper after the language file
   assert.ok(helper.includes('if (!siteKey || !container) return \'\''), 'no site key: no token, no failure');
 });
 
-test('sign up, sign in, Google sign-in, forgot password, change password and delete account each ask for a token at submission and pass it on', () => {
+test('sign up, sign in, Google sign-in, forgot password and change password each ask for a token at submission and pass it on', () => {
   const auth = read('auth.js'), backend = read('backend.js');
-  assert.equal((auth.match(/window\.PathwayCaptcha\.requestToken\(/g) || []).length, 6);
-  assert.ok(auth.includes('id="auth-captcha"') && auth.includes('id="account-delete-captcha"'));
+  assert.equal((auth.match(/window\.PathwayCaptcha\.requestToken\(/g) || []).length, 4);
+  assert.ok(auth.includes('id="auth-captcha"') && !auth.includes('id="account-delete-captcha"'), 'account deletion is confirmed by an e-mail code instead');
   assert.ok(auth.includes('state.firstName, state.lastName, captchaToken)'));
   assert.ok(auth.includes('signIn(state.email, state.password, captchaToken)'));
   assert.ok(auth.includes('sendPasswordReset(state.email, captchaToken)'));
-  assert.ok(auth.includes('deleteAccount(passwordInput.value, captchaToken)'));
   // the token goes to Supabase only when there is one
   assert.ok(backend.includes('...(captchaToken ? { captchaToken } : {})'));
   assert.ok(backend.includes('signInWithPassword({ email, password, ...(captchaToken ? { options: { captchaToken } } : {}) })'));
-  assert.ok(backend.includes("JSON.stringify(viaProvider ? { method, idToken: String(idToken || '') } : { password, ...(captchaToken ? { captchaToken } : {}) })"));
 });
 
-test('delete-account forwards the token to Supabase Auth, because its password check is refused without it once the CAPTCHA protection is on', () => {
-  const edge = read('supabase/functions/delete-account/index.ts');
-  assert.ok(edge.includes('const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken.slice(0, 2048) : "";'));
-  assert.ok(edge.includes('signInWithPassword({ email: auth.user.email, password, ...(captchaToken ? { options: { captchaToken } } : {}) })'));
-});
 
 test('the widget container takes no room while it is empty', () => {
   const css = read('styles.css');
   assert.ok(css.includes('.auth-captcha:empty { display: none; }'));
 });
 
-test('the delete-account confirmation never names the technical service behind the password check', () => {
+test('the delete-account confirmation never names the technical services behind it', () => {
   const auth = read('auth.js');
   const modal = auth.slice(auth.indexOf('account-delete-warning'), auth.indexOf('account-delete-warning') + 300);
-  assert.ok(modal.includes("t('Confirm with your current password.')"));
-  assert.ok(!modal.includes('Supabase'));
+  assert.ok(modal.includes("t('To confirm, we will send a code to the e-mail of this account.')"));
+  assert.ok(!modal.includes('Supabase') && !modal.includes('Resend'));
   for (const file of ['locales/pt-BR.js', 'locales/es.js']) assert.ok(!read(file).includes('Supabase Auth'));
 });
 

@@ -6,40 +6,41 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
-test('Settings and workspace setup expose the shared password-confirmed account deletion flow', () => {
+test('Settings and workspace setup expose the shared code-confirmed account deletion flow', () => {
   const builder = read('builder.js');
   const auth = read('auth.js');
   assert.match(builder, /id="settings-delete-account"/);
   assert.match(builder, /showAccountDeletionConfirmation\(\{\s*ownedWorkspaceNames: ownedNames,/);
   assert.match(auth, /function showAccountDeletionConfirmation\(options = \{\}\)/);
   assert.match(auth, /every workspace you own/);
-  assert.match(auth, /autocomplete="current-password"/);
+  assert.match(auth, /id="account-delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"/);
   assert.match(auth, /Delete account permanently/);
 });
 
-test('confirmation explains the distinct owner/member outcomes and never submits without a password', () => {
+test('confirmation explains the distinct owner/member outcomes and never submits without a 6-digit code', () => {
   const auth = read('auth.js');
   assert.match(auth, /deletes your Nellio account and workspace[\s\S]*candidate applications, private resumes/i);
   assert.match(auth, /Any subscription attached to the workspace will be canceled immediately/i);
   assert.match(auth, /workspace, job flows, candidate applications, private resumes, and subscription remain/i);
-  assert.match(auth, /if \(submitting \|\| !passwordInput\.value\) return/);
-  assert.match(auth, /showAccountDeletionConfirmation/);
+  assert.ok(auth.includes('if (submitting || code.length !== 6) return;'));
+  assert.ok(auth.indexOf('id="account-delete-send"') < auth.indexOf('id="account-delete-code"'), '"Send code" comes before the code field');
+  assert.ok(auth.includes('await window.PathwayBackend.sendAccountDeletionCode();') && auth.includes('await window.PathwayBackend.deleteAccount(code);'));
+  assert.ok(!auth.includes('account-delete-password'), 'no password field any more');
 });
 
-test('browser sends the password only to the authenticated delete-account function, then clears local session', () => {
+test('browser asks the authenticated delete-account function for a code, sends only the code, then clears local session', () => {
   const backend = read('backend.js');
   assert.match(backend, /const DELETE_ACCOUNT_FUNCTION = .*functions\/v1\/delete-account/);
-  assert.match(backend, /async function deleteAccount\(password, captchaToken = '', method = 'password', idToken = ''\)/);
+  assert.ok(backend.includes("callDeleteAccount({ action: 'sendCode' })") && backend.includes('callDeleteAccount({ code: clean })'));
   assert.match(backend, /Authorization: `Bearer \$\{session\.access_token\}`/);
-  assert.match(backend, /JSON\.stringify\(viaProvider \? \{ method, idToken: String\(idToken \|\| ''\) \} : \{ password, \.\.\.\(captchaToken \? \{ captchaToken \} : \{\}\) \}\)/);
   assert.match(backend, /signOut\(\{ scope: 'local' \}\)/);
-  assert.match(backend, /deleteAccount,/);
+  assert.match(backend, /deleteAccount,\n\s+sendAccountDeletionCode,/);
 });
 
 test('account deletion request uses only headers allowed by the Edge Function CORS preflight', () => {
   const backend = read('backend.js');
   const edge = read('supabase/functions/delete-account/index.ts');
-  const start = backend.indexOf('async function deleteAccount(password');
+  const start = backend.indexOf('async function callDeleteAccount(body)');
   const end = backend.indexOf('async function createWorkspace', start);
   const request = backend.slice(start, end);
   assert.ok(start >= 0 && end > start);
@@ -47,16 +48,31 @@ test('account deletion request uses only headers allowed by the Edge Function CO
   assert.match(edge, /Access-Control-Allow-Headers", "authorization, apikey, x-client-info, content-type/);
 });
 
-test('server requires a valid bearer user and matching password before any destructive operation', () => {
+test('server requires a valid bearer user and the right e-mail code before any destructive operation', () => {
   const edge = read('supabase/functions/delete-account/index.ts');
   const userAuth = edge.indexOf('admin.auth.getUser(bearer)');
-  const passwordAuth = edge.indexOf('verifier.auth.signInWithPassword');
+  const codeCheck = edge.indexOf('sameHex(await deletionCodeHash(userId, code), pending.code_hash)');
+  const codeUse = edge.indexOf('.delete().eq("user_id", userId).eq("code_hash", pending.code_hash)');
   const ownerLookup = edge.indexOf('from("workspaces").select("id,name")');
   const hardDelete = edge.indexOf('admin.auth.admin.deleteUser(auth.user.id, false)');
-  assert.ok(userAuth >= 0 && passwordAuth > userAuth && ownerLookup > passwordAuth && hardDelete > ownerLookup);
-  assert.match(edge, /verifiedUserId !== auth\.user\.id/);
+  assert.ok(userAuth >= 0 && codeCheck > userAuth && codeUse > codeCheck && ownerLookup > codeUse && hardDelete > ownerLookup);
+  assert.ok(edge.includes('const CODE_MINUTES = 10;') && edge.includes('const CODE_MAX_ATTEMPTS = 5;') && edge.includes('const CODE_RESEND_SECONDS = 60;'));
+  assert.ok(edge.includes('if (pending.attempts >= CODE_MAX_ATTEMPTS)') && edge.includes('Date.parse(pending.expires_at) <= Date.now()'));
+  assert.ok(edge.includes('crypto.subtle.importKey("raw", new TextEncoder().encode(serviceKey), { name: "HMAC", hash: "SHA-256" }'), 'only an HMAC of the code is stored');
   assert.ok(edge.includes('"Cache-Control": "no-store"'));
-  assert.doesNotMatch(edge, /console\.(log|error)\([^\n]*password/i);
+  assert.doesNotMatch(edge, /console\.(log|error)\([^\n]*(\$\{code\}|, code\b|code_hash)/, 'the code is never logged');
+  assert.ok(!edge.includes('signInWithPassword') && !edge.includes('jose'), 'no password or provider way left');
+  const migration = read('supabase/migrations/20261211110000_account_deletion_codes.sql');
+  assert.ok(migration.includes('enable row level security') && migration.includes('revoke all on table public.account_deletion_codes from public, anon, authenticated;') && migration.includes('grant all on table public.account_deletion_codes to service_role;'));
+});
+
+test('the deletion code e-mail is written in three languages and escapes what it shows', async () => {
+  const { buildDeleteCodeEmail, deleteCodeLanguage } = await import('../supabase/functions/delete-account/delete-code-email.ts');
+  assert.equal(deleteCodeLanguage('pt-BR'), 'pt'); assert.equal(deleteCodeLanguage('es'), 'es'); assert.equal(deleteCodeLanguage(''), 'en');
+  const pt = buildDeleteCodeEmail({ language: 'pt-BR', code: '012345', minutes: 10 });
+  assert.equal(pt.subject, 'Código para excluir sua conta Nellio');
+  assert.ok(pt.text.includes('012345') && pt.html.includes('012345') && pt.text.includes('10 minutos'));
+  assert.ok(buildDeleteCodeEmail({ code: '<b>1', minutes: 10 }).html.includes('>1</p>'), 'only digits reach the e-mail');
 });
 
 test('owners must complete existing workspace and subscription cleanup before hard account deletion', () => {
@@ -99,8 +115,8 @@ test('delete-account Edge Function is explicitly JWT-protected and frontend asse
   const config = read('supabase/config.toml');
   const html = read('index.html');
   assert.match(config, /\[functions\.delete-account\]\s*\nverify_jwt = true/);
-  assert.match(html, /styles\.css\?v=mw3-20261210l/);
-  assert.match(html, /backend\.js\?v=mw3-20261210l/);
-  assert.match(html, /auth\.js\?v=mw3-20261210l/);
-  assert.match(html, /builder\.js\?v=mw3-20261210l/);
+  assert.match(html, /styles\.css\?v=mw3-20261211a/);
+  assert.match(html, /backend\.js\?v=mw3-20261211a/);
+  assert.match(html, /auth\.js\?v=mw3-20261211a/);
+  assert.match(html, /builder\.js\?v=mw3-20261211a/);
 });

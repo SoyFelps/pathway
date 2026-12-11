@@ -126,7 +126,7 @@ test('the legal page explains answer-based auto-fail and keeps human responsibil
   assert.ok(html.includes('Nellio does not send automatic rejection messages'));
   assert.ok(html.includes('automatically place an application in a “Failed” list'));
   assert.ok(html.includes('LGPD art. 20 and GDPR art. 22'));
-  assert.ok(html.includes('Version 2026-12-10-v12'));
+  assert.ok(html.includes('Version 2026-12-11-v13'));
 });
 
 test('an older job whose "Not a match this time" ending hung on an answer keeps rejecting: the rejection moves to Auto-fail on that answer', () => {

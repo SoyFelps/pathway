@@ -650,24 +650,32 @@
     return payload;
   }
 
-  // method 'google' or 'microsoft': an account with no password, confirmed by a sign-in of that provider made just before, in which the
-  // provider asked for its password again; idToken is the provider's token of that sign-in (the server checks it and its auth_time).
-  async function deleteAccount(password, captchaToken = '', method = 'password', idToken = '') {
-    const viaProvider = method === 'google' || method === 'microsoft';
-    if (!viaProvider && (typeof password !== 'string' || !password.length)) throw new Error(t('Enter your password to confirm account deletion.'));
+  // Account deletion is confirmed by a code sent to the account's e-mail (owner decision, 2026-12-11), for every account.
+  async function callDeleteAccount(body) {
     const session = await requireSession();
     let result;
     try {
       result = await fetch(DELETE_ACCOUNT_FUNCTION, {
         method: 'POST',
         headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(viaProvider ? { method, idToken: String(idToken || '') } : { password, ...(captchaToken ? { captchaToken } : {}) })
+        body: JSON.stringify(body)
       });
     } catch (_) {
       throw new Error(t('Could not reach the account service. Check your connection and try again.'));
     }
     let payload = {};
     try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
+    return { result, payload };
+  }
+  async function sendAccountDeletionCode() {
+    const { result, payload } = await callDeleteAccount({ action: 'sendCode' });
+    if (!result.ok || !payload.sent) throw new Error(payload.error ? t(payload.error) : t('The code e-mail could not be sent. Try again in a few minutes.'));
+    return payload;
+  }
+  async function deleteAccount(code) {
+    const clean = String(code || '').replace(/\D/g, '');
+    if (clean.length !== 6) throw new Error(t('Enter the 6-digit code from the e-mail.'));
+    const { result, payload } = await callDeleteAccount({ code: clean });
     if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('Your account could not be deleted.'));
     if (!payload.deleted) throw new Error(t('The account deletion was not confirmed. Refresh the page before retrying.'));
     try { await client.auth.signOut({ scope: 'local' }); } catch (_) { /* the Auth user and refresh sessions were already deleted server-side */ }
@@ -1701,6 +1709,7 @@
     leaveTeam,
     deleteWorkspace,
     deleteAccount,
+    sendAccountDeletionCode,
     createCheckoutSession,
     changePlan,
     scheduleDowngrade,

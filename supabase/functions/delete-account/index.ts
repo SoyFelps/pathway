@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+import { buildDeleteCodeEmail } from "./delete-code-email.ts";
 
 const APP_ORIGINS = new Set([
   "https://soyfelps.github.io",
@@ -64,79 +64,54 @@ async function revokeAccountInvitations(userId: string, email: string): Promise<
   return null;
 }
 
-// The access token was already checked by Supabase Auth (getUser in the handler below), so its claims can be read here. "amr" lists how this session
-// signed in, with the time; a Google or Microsoft sign-in through signInWithIdToken is recorded as "oauth".
-function tokenClaims(jwt: string): Record<string, unknown> {
-  try {
-    const part = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4)));
-  } catch {
-    return {};
-  }
+// Every account deletion is confirmed by a code sent to the account's e-mail (owner decision, 2026-12-11): the same way for an account
+// with a password, with Google or with Microsoft. One pending code per account (table account_deletion_codes, service role only); only an
+// HMAC of the code is stored, it is valid for 10 minutes, 5 wrong tries end it, a new one can be asked for after 60 seconds, and it is
+// used once. The code is never logged nor returned to the browser.
+const CODE_MINUTES = 10;
+const CODE_MAX_ATTEMPTS = 5;
+const CODE_RESEND_SECONDS = 60;
+const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") || "";
+const EMAIL_FROM_ADDRESS = Deno.env.get("EMAIL_FROM") || "onboarding@resend.dev";
+
+function newDeletionCode(): string {
+  const random = new Uint32Array(1);
+  // Rejection sampling keeps every 6-digit code equally likely.
+  do { crypto.getRandomValues(random); } while (random[0] >= 4_294_000_000);
+  return String(random[0] % 1_000_000).padStart(6, "0");
 }
 
-const CONFIRMATION_SECONDS = 5 * 60;
-// Microsoft is the provider "azure" in Supabase (plano-login-microsoft.md, 4.5). The browser also sends the provider's ID token of the
-// confirmation (owner, 2026-12-10): it is checked here against the provider's public keys, must belong to the identity connected to this
-// account and must say the person TYPED their provider password (auth_time) in the last 5 minutes. The confirmation window asks the
-// provider to sign in again (Microsoft prompt=login, max_age=0), so somebody at an open computer cannot delete the account with one click.
-// The audiences are the PUBLIC client IDs of production and staging (google-auth-config.js, microsoft-auth-config.js), not secrets.
-type ProviderRule = { identity: string; notConnected: string; again: string; retype: string; unchecked: string; audiences: string[]; keys: ReturnType<typeof createRemoteJWKSet>; issuerOk: (issuer: string) => boolean };
-const CONFIRM_PROVIDERS: Record<string, ProviderRule> = {
-  google: {
-    identity: "google",
-    notConnected: "This account is not connected to Google. Confirm with your password.",
-    again: "Confirm with Google again: the confirmation is valid for 5 minutes.",
-    retype: "Google did not ask for your password again, so the deletion was not confirmed. Try again and type your Google password.",
-    unchecked: "The Google confirmation could not be checked. Try again.",
-    audiences: ["1021964914855-2td5aheraqvujukcvm9aedavphv0q14b.apps.googleusercontent.com", "1021964914855-u143r23krr6lrh9si38bj6hrodhm2him.apps.googleusercontent.com"],
-    keys: createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs")),
-    issuerOk: (issuer) => issuer === "https://accounts.google.com" || issuer === "accounts.google.com",
-  },
-  microsoft: {
-    identity: "azure",
-    notConnected: "This account is not connected to Microsoft. Confirm with your password.",
-    again: "Confirm with Microsoft again: the confirmation is valid for 5 minutes.",
-    retype: "Microsoft did not ask for your password again, so the deletion was not confirmed. Try again and type your Microsoft password.",
-    unchecked: "The Microsoft confirmation could not be checked. Try again.",
-    audiences: ["babf7631-3772-4d6a-a1e4-125b01a678d8", "c5a63d7a-9fd3-491f-8de3-5d91597580dc"],
-    keys: createRemoteJWKSet(new URL("https://login.microsoftonline.com/common/discovery/v2.0/keys")),
-    issuerOk: (issuer) => /^https:\/\/login\.microsoftonline\.com\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/v2\.0$/.test(issuer),
-  },
-};
+async function deletionCodeHash(userId: string, code: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(serviceKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`account-deletion:${userId}:${code}`));
+  return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
-type ConfirmIdentity = { provider?: string; id?: string; identity_data?: Record<string, unknown> };
-async function providerConfirmationProblem(provider: string, bearer: string, user: { id: string; identities?: ConfirmIdentity[] }, idToken: string): Promise<string | null> {
-  const rule = CONFIRM_PROVIDERS[provider];
-  if (!rule) return "Enter your password to confirm account deletion.";
-  const connected = (user.identities || []).filter((identity) => identity.provider === rule.identity);
-  if (!connected.length) return rule.notConnected;
-  // Only an account WITHOUT a password may use this way (the answer comes from the database, for this signed-in person only).
-  const asUser = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } });
-  const { data, error } = await asUser.rpc("my_sign_in_methods");
-  if (error) return "Your sign-in methods could not be checked. Try again.";
-  const row = Array.isArray(data) ? data[0] : data;
-  if (!row || row.has_password !== false) return "This account has a password. Confirm with your password.";
-  const amr = Array.isArray(tokenClaims(bearer).amr) ? tokenClaims(bearer).amr as { method?: string; timestamp?: number }[] : [];
-  const now = Math.floor(Date.now() / 1000);
-  const recent = amr.some((entry) => entry && entry.method === "oauth" && typeof entry.timestamp === "number" && now - entry.timestamp <= CONFIRMATION_SECONDS && entry.timestamp <= now + 60);
-  if (!recent) return rule.again;
-  // The provider's own token: signed by the provider, for one of our apps, of THIS account's identity, with a password typed just now.
-  if (!idToken || idToken.length > 8192) return rule.unchecked;
-  let claims: Record<string, unknown>;
+function sameHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
+  return difference === 0;
+}
+
+async function sendDeletionCode(userId: string, to: string, code: string): Promise<boolean> {
   try {
-    claims = (await jwtVerify(idToken, rule.keys, { audience: rule.audiences, clockTolerance: 60 })).payload as Record<string, unknown>;
+    if (!RESEND_API_KEY || !admin) { console.log("delete-account: code e-mail skipped, RESEND_API_KEY is not configured."); return false; }
+    const { data: profile } = await admin.from("profiles").select("ui_language").eq("user_id", userId).maybeSingle();
+    const mail = buildDeleteCodeEmail({ language: profile?.ui_language, code, minutes: CODE_MINUTES });
+    const from = EMAIL_FROM_ADDRESS.includes("<") ? EMAIL_FROM_ADDRESS : `Nellio <${EMAIL_FROM_ADDRESS}>`;
+    const result = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject: mail.subject, text: mail.text, html: mail.html }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!result.ok) { console.error(`delete-account: code e-mail rejected (HTTP ${result.status}).`); return false; }
+    return true;
   } catch (error) {
-    console.log(JSON.stringify({ deleteConfirm: provider, tokenError: (error as { code?: string })?.code || "invalid" }));
-    return rule.unchecked;
+    console.error("delete-account: code e-mail failed:", error instanceof Error ? error.name : "unknown error");
+    return false;
   }
-  const subjects = new Set(connected.map((identity) => String(identity.identity_data?.sub || identity.id || "")).filter(Boolean));
-  if (!rule.issuerOk(String(claims.iss || "")) || !subjects.has(String(claims.sub || ""))) return rule.unchecked;
-  const authTime = typeof claims.auth_time === "number" ? claims.auth_time : NaN;
-  // Diagnosis only: whether the provider sent auth_time and how old it is, never who.
-  console.log(JSON.stringify({ deleteConfirm: provider, hasAuthTime: Number.isFinite(authTime), ageSeconds: Number.isFinite(authTime) ? now - authTime : null }));
-  if (!Number.isFinite(authTime) || now - authTime > CONFIRMATION_SECONDS || authTime > now + 60) return rule.retype;
-  return null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -147,55 +122,58 @@ Deno.serve(async (req: Request) => {
   if (!admin || !projectUrl || !publicKey) return fail(req, 503, "Account deletion is not configured yet.");
 
   const contentLength = Number(req.headers.get("content-length") || 0);
-  if (contentLength > 16384) return fail(req, 413, "The request is too large.");
+  if (contentLength > 4096) return fail(req, 413, "The request is too large.");
   let body: Record<string, unknown>;
   try {
     const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 16384) return fail(req, 413, "The request is too large.");
+    if (new TextEncoder().encode(rawBody).byteLength > 4096) return fail(req, 413, "The request is too large.");
     const parsed = JSON.parse(rawBody);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fail(req, 400, "The request body must be an object.");
     body = parsed as Record<string, unknown>;
   } catch {
     return fail(req, 400, "The request body must be valid JSON.");
   }
-  // Two ways to confirm (plano-login-google.md, D7; plano-login-microsoft.md, 4.5): the current password, or, ONLY for an account that has
-  // no password (created with Google or Microsoft), a sign-in of a provider connected to it made in the last 5 minutes. An account with a
-  // password always needs the password.
-  const viaProvider = body.method === "google" || body.method === "microsoft";
-  const password = typeof body.password === "string" ? body.password : "";
-  if (!viaProvider && (!password || password.length > 1024)) return fail(req, 400, "Enter your password to confirm account deletion.");
-  // The security check (Cloudflare Turnstile) token of the browser, forwarded to Supabase Auth: when its CAPTCHA protection is on, the password check below is refused without it.
-  const captchaToken = typeof body.captchaToken === "string" ? body.captchaToken.slice(0, 2048) : "";
-
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] || "";
   if (!bearer) return fail(req, 401, "Sign in again before deleting your account.");
   const { data: auth, error: authError } = await admin.auth.getUser(bearer);
   if (authError || !auth.user) return fail(req, 401, "Your session expired. Sign in again.");
   if (!auth.user.email) return fail(req, 400, "This account has no email address to verify.");
+  const userId = auth.user.id;
 
-  if (viaProvider) {
-    const problem = await providerConfirmationProblem(String(body.method), bearer, auth.user, typeof body.idToken === "string" ? body.idToken : "");
-    if (problem) return fail(req, 401, problem);
-  }
-
-  // Validate the password through Supabase Auth using only the public key; never log or persist it.
-  const verifier = createClient(projectUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-  let verifiedUserId = viaProvider ? auth.user.id : "";
-  if (!viaProvider) try {
-    const { data, error } = await verifier.auth.signInWithPassword({ email: auth.user.email, password, ...(captchaToken ? { options: { captchaToken } } : {}) });
-    if (error) {
-      const status = Number((error as { status?: number }).status || 0);
-      if (status === 429) return fail(req, 429, "Too many password attempts. Wait a moment and try again.");
-      if (status >= 500) return fail(req, 503, "Password verification is temporarily unavailable. Try again.");
-      return fail(req, 401, "Password verification failed. Check your password and try again.");
+  // Step 1: e-mail a new code to the account's own address.
+  if (body.action === "sendCode") {
+    const { data: previous, error: previousError } = await admin.from("account_deletion_codes").select("sent_at").eq("user_id", userId).maybeSingle();
+    if (previousError) return fail(req, 503, "The code could not be prepared. Try again.");
+    if (previous && Date.now() - Date.parse(previous.sent_at) < CODE_RESEND_SECONDS * 1000) return fail(req, 429, "Wait a minute before asking for a new code.");
+    const code = newDeletionCode();
+    const now = new Date();
+    const { error: saveError } = await admin.from("account_deletion_codes").upsert({
+      user_id: userId, code_hash: await deletionCodeHash(userId, code), attempts: 0,
+      sent_at: now.toISOString(), expires_at: new Date(now.getTime() + CODE_MINUTES * 60_000).toISOString(),
+    });
+    if (saveError) return fail(req, 503, "The code could not be prepared. Try again.");
+    if (!(await sendDeletionCode(userId, auth.user.email, code))) {
+      await admin.from("account_deletion_codes").delete().eq("user_id", userId);
+      return fail(req, 503, "The code e-mail could not be sent. Try again in a few minutes.");
     }
-    verifiedUserId = data.user?.id || "";
-  } catch {
-    return fail(req, 503, "Password verification is temporarily unavailable. Try again.");
-  } finally {
-    try { await verifier.auth.signOut({ scope: "local" }); } catch { /* The temporary verification session is never returned to the browser. */ }
+    return response(req, 200, { sent: true, minutes: CODE_MINUTES });
   }
-  if (verifiedUserId !== auth.user.id) return fail(req, 401, "Password verification failed. Check your password and try again.");
+
+  // Step 2: the code from the e-mail confirms the deletion.
+  const code = typeof body.code === "string" ? body.code.replace(/\s/g, "") : "";
+  if (!/^\d{6}$/.test(code)) return fail(req, 400, "Enter the 6-digit code from the e-mail.");
+  const { data: pending, error: pendingError } = await admin.from("account_deletion_codes").select("code_hash,expires_at,attempts").eq("user_id", userId).maybeSingle();
+  if (pendingError) return fail(req, 503, "The code could not be checked. Try again.");
+  if (!pending || Date.parse(pending.expires_at) <= Date.now()) return fail(req, 401, "This code expired. Ask for a new code.");
+  if (pending.attempts >= CODE_MAX_ATTEMPTS) return fail(req, 401, "Too many wrong codes. Ask for a new code.");
+  if (!sameHex(await deletionCodeHash(userId, code), pending.code_hash)) {
+    const attempts = pending.attempts + 1;
+    await admin.from("account_deletion_codes").update({ attempts }).eq("user_id", userId).eq("code_hash", pending.code_hash);
+    return fail(req, 401, attempts >= CODE_MAX_ATTEMPTS ? "Too many wrong codes. Ask for a new code." : "This code is not right. Check the e-mail and try again.");
+  }
+  // Used once: only the request that removes the row goes on.
+  const { data: used, error: useError } = await admin.from("account_deletion_codes").delete().eq("user_id", userId).eq("code_hash", pending.code_hash).select("user_id").maybeSingle();
+  if (useError || !used) return fail(req, 401, "This code expired. Ask for a new code.");
 
   // Memberships in other people's workspaces disappear with the account; every workspace the person OWNS is deleted first.
   const { data: ownedWorkspaces, error: ownerError } = await admin
