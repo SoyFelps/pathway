@@ -136,6 +136,7 @@ test('delete account dialog: provider way only for accounts with no password, an
   const body = auth.slice(start, auth.indexOf('const openProviderConfirmation', start));
   assert.ok(body.indexOf('emailInIdToken(result.idToken)') < body.indexOf('signInWithProvider('), 'another account never signs in');
   assert.ok(body.includes("deleteAccount('', '', provider, result.idToken)"));
+  assert.ok(/permanently deleted\.'\)\);\n\s+\/\/[^\n]*\n\s+window\.scrollTo\(0, 0\);/.test(auth), 'after deleting, the sign-in screen opens at the top');
   assert.ok(auth.includes("if (pending.reauth) { query.set('max_age', '0'); if (pending.provider === 'microsoft') query.set('prompt', 'login'); }"), 'the provider asks for its password again');
   assert.ok(auth.includes('if (pending.onResult) { pending.onResult(result, pending.nonce, pending.provider); return; }'));
 });

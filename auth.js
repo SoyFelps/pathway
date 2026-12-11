@@ -584,6 +584,8 @@
       cleanupEscapeHandler(); modalRoot.innerHTML = '';
       state = { mode: 'signup', workspaceName: '', firstName: '', lastName: '', email: '', password: '' }; inviteToken = ''; invitePreview = null;
       renderAuth('', t('Your Nellio account has been permanently deleted.'));
+      // The Settings page was scrolled down to the Delete account card: the sign-in screen starts at the top.
+      window.scrollTo(0, 0);
     };
     const providerLabel = provider => t('Confirm with {provider} and delete', { provider: providerName(provider) });
     const resetButton = () => {
