@@ -631,6 +631,35 @@
   async function removeTeamMember(memberId) { return callTeam({ action: 'removeMember', memberId }); }
   async function leaveTeam(workspaceId = '') { return callTeam({ action: 'leaveTeam', ...(workspaceId ? { workspaceId } : {}) }); }
 
+  // Scheduled deletion (plano-exclusao-agendada.md): deleting a workspace freezes it for 30 days; it can be restored from Settings until then.
+  async function callBillingWorkspace(action, workspaceId, extra = {}) {
+    const session = await requireSession();
+    let result;
+    try {
+      result = await fetch(BILLING_FUNCTION, {
+        method: 'POST',
+        headers: { apikey: config.publishableKey, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, workspaceId, ...extra })
+      });
+    } catch (_) {
+      throw new Error(t('Could not reach the workspace service. Check your connection and try again.'));
+    }
+    let payload = {};
+    try { payload = await result.json(); } catch (_) { /* stable fallback below */ }
+    if (!result.ok) throw new Error(payload.error ? t(payload.error) : t('The workspace could not be changed. Try again.'));
+    return payload;
+  }
+  async function scheduleWorkspaceDeletion(workspaceId) {
+    const payload = await callBillingWorkspace('scheduleWorkspaceDeletion', workspaceId, { confirmed: true });
+    if (!payload.scheduled) throw new Error(t('The workspace deletion was not confirmed. Refresh the page before retrying.'));
+    return payload;
+  }
+  async function restoreWorkspace(workspaceId) {
+    const payload = await callBillingWorkspace('restoreWorkspace', workspaceId);
+    if (!payload.restored) throw new Error(t('The workspace could not be changed. Try again.'));
+    return payload;
+  }
+
   async function deleteWorkspace(workspaceId = '') {
     const session = await requireSession();
     let result;
@@ -1128,7 +1157,9 @@
     const { data, error } = await client.rpc('list_my_workspaces');
     if (error) throw new Error(error.message || t('Your workspaces could not be loaded.'));
     return (data || []).map(row => ({
-      id: row.workspace_id, name: row.name, createdAt: row.created_at, isOwner: Boolean(row.is_owner), isLast: Boolean(row.is_last), premiumActive: Boolean(row.premium_active), plan: ['business', 'agency'].includes(row.plan) ? row.plan : (row.premium_active ? 'agency' : 'free')
+      id: row.workspace_id, name: row.name, createdAt: row.created_at, isOwner: Boolean(row.is_owner), isLast: Boolean(row.is_last), premiumActive: Boolean(row.premium_active), plan: ['business', 'agency'].includes(row.plan) ? row.plan : (row.premium_active ? 'agency' : 'free'),
+      // the date of the final deletion when the workspace is scheduled for deletion (plano-exclusao-agendada.md), else null
+      deletionAt: row.deletion_at || null
     }));
   }
   // Remembers the choice on the server (the next sign-in opens it). The page reloads afterwards, so nothing of the old workspace stays in memory.
@@ -1147,7 +1178,17 @@
     if (!authData.session) return { session: null, workspace: null, workspaces: [], flows: [], companies: [], teamMember: null, canCreateWorkspace: false };
     const user = authData.session.user;
     const [profile, workspaces] = await Promise.all([getMyProfile().catch(() => null), listMyWorkspaces()]);
-    const chosen = workspaces.find(row => row.id === preferredWorkspaceId) || workspaces.find(row => row.isLast) || workspaces.find(row => row.isOwner) || workspaces[0];
+    // A workspace the person OWNS that is scheduled for deletion cannot be opened (it is restored from Settings). One they are a MEMBER of opens
+    // on the "scheduled for deletion" screen, unless another workspace can be opened instead.
+    const usable = workspaces.filter(row => !(row.isOwner && row.deletionAt));
+    const open = usable.filter(row => !row.deletionAt);
+    const chosen = open.find(row => row.id === preferredWorkspaceId) || usable.find(row => row.id === preferredWorkspaceId)
+      || open.find(row => row.isLast) || open.find(row => row.isOwner) || open[0] || usable.find(row => row.isLast) || usable[0];
+    if (chosen && chosen.deletionAt) {
+      currentWorkspaceId = chosen.id;
+      const workspace = { id: chosen.id, name: chosen.name, created_at: chosen.createdAt };
+      return { session: authData.session, user, profile, workspace, workspaces, subscription: null, flows: [], companies: [], isOwner: false, teamMember: {}, canCreateWorkspace: false, frozenAt: chosen.deletionAt };
+    }
     if (chosen) {
       currentWorkspaceId = chosen.id;
       if (chosen.isOwner) {
@@ -1708,6 +1749,8 @@
     removeTeamMember,
     leaveTeam,
     deleteWorkspace,
+    scheduleWorkspaceDeletion,
+    restoreWorkspace,
     deleteAccount,
     sendAccountDeletionCode,
     createCheckoutSession,

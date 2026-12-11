@@ -3,6 +3,8 @@ import Stripe from "npm:stripe@^22";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { deleteCompaniesExcept } from "./plan-cleanup.ts";
 import { type NoticeKind, sendDowngradeNotice } from "./downgrade-email.ts";
+import { deleteWorkspaceNow } from "./workspace-cleanup.ts";
+import { sendDeletionEmail } from "./workspace-deletion-email.ts";
 import { compareSubscriptions, type DatabaseSubscription, type Finding, hasAccess, planOfPrice, reportText, type StripeSubscription } from "./compare.ts";
 
 // Daily check that the subscriptions in the database say what Stripe says. A database job wakes this function once a day (07:00 UTC).
@@ -139,6 +141,43 @@ async function runDowngradeReminders(): Promise<void> {
       }
     }
   }
+}
+
+/**
+ * Scheduled workspace deletions (plano-exclusao-agendada.md): the reminder to the owner 3 days before, then the final deletion once the 30 days
+ * are over, with the same cleanup an immediate deletion used (workspace-cleanup.ts). A failure leaves the workspace frozen and is tried again the
+ * next day; it is counted on the schedule row and reported by e-mail. A reminder is claimed before it is sent and given back if the e-mail fails.
+ * Account deletions (reason 'account') are stage 3 of the plan and are left alone here.
+ */
+async function runWorkspaceDeletions(): Promise<{ reminded: number; deleted: number; failed: number }> {
+  const summary = { reminded: 0, deleted: 0, failed: 0 };
+  const { data: due, error } = await admin!.rpc("workspace_deletions_due");
+  if (error) throw error;
+  const env = { resendKey: RESEND_API_KEY, emailFrom: EMAIL_FROM_ADDRESS, appUrl: APP_URL };
+  const problems: string[] = [];
+  for (const item of (Array.isArray(due) ? due : []) as Array<{ workspace_id: string; owner_id: string; reason: string; delete_after: string; kind: string }>) {
+    if (item.reason !== "workspace") continue;
+    const { data: workspace } = await admin!.from("workspaces").select("name").eq("id", item.workspace_id).maybeSingle();
+    if (!workspace) continue;
+    if (item.kind === "reminder") {
+      const { data: claimed } = await admin!.from("workspace_deletion_schedules").update({ reminder_sent_at: new Date().toISOString() })
+        .eq("workspace_id", item.workspace_id).is("reminder_sent_at", null).select("workspace_id").maybeSingle();
+      if (!claimed) continue;
+      if (await sendDeletionEmail(admin, "reminder_owner", item.owner_id, workspace.name, item.delete_after, `workspace-deletion/${item.workspace_id}/${item.delete_after}/reminder`, env)) summary.reminded++;
+      else await admin!.from("workspace_deletion_schedules").update({ reminder_sent_at: null }).eq("workspace_id", item.workspace_id);
+      continue;
+    }
+    // The final deletion. Read the schedule once more: a restore a moment ago wins.
+    const { data: still } = await admin!.from("workspace_deletion_schedules").select("attempts,delete_after").eq("workspace_id", item.workspace_id).maybeSingle();
+    if (!still || Date.parse(still.delete_after) > Date.now()) continue;
+    const outcome = await deleteWorkspaceNow({ admin, stripe, projectUrl, serviceKey }, item.workspace_id, item.owner_id);
+    if (outcome.ok) { summary.deleted++; continue; }
+    summary.failed++;
+    await admin!.from("workspace_deletion_schedules").update({ attempts: (still.attempts || 0) + 1, last_error: outcome.error.slice(0, 500) }).eq("workspace_id", item.workspace_id);
+    problems.push(`workspace ${item.workspace_id}: ${outcome.error}`);
+  }
+  if (problems.length) await sendReport("Pathway: scheduled workspace deletions did not finish", `These workspaces were due for deletion but are still there (they stay frozen and are tried again tomorrow):\n\n${problems.join("\n")}`);
+  return summary;
 }
 
 async function takeJobPagesOffline(workspaceId: string) {
@@ -284,6 +323,7 @@ Deno.serve(async (req: Request) => {
   try {
     try { const extra = await checkExtraCharges(); if (extra.checked) console.log("Extra AI charges checked:", JSON.stringify(extra)); } catch (extraError) { console.error("Extra AI charge check failed:", extraError instanceof Error ? extraError.message : "unknown error"); }
     try { await runDowngradeReminders(); } catch (reminderError) { console.error("Downgrade reminders failed:", reminderError instanceof Error ? reminderError.message : "unknown error"); }
+    try { const deletions = await runWorkspaceDeletions(); if (deletions.reminded || deletions.deleted || deletions.failed) console.log("Scheduled workspace deletions:", JSON.stringify(deletions)); } catch (deletionError) { console.error("Scheduled workspace deletions failed:", deletionError instanceof Error ? deletionError.message : "unknown error"); }
     try { await runDueDowngrades(); } catch (downgradeError) { console.error("Scheduled downgrades failed:", downgradeError instanceof Error ? downgradeError.message : "unknown error"); }
     // its own step: a failure here never stops the Stripe check
     try { const removed = await removeLeftoverLogos(); if (removed) console.log("Leftover company logos removed:", removed); } catch (logoError) { console.error("Leftover logo cleanup failed:", logoError instanceof Error ? logoError.message : "unknown error"); }

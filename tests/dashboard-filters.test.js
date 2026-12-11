@@ -35,7 +35,7 @@ test('typing in the search box repaints only the grid, and an empty result offer
   assert.ok(builder.includes("flowFilters.search = event.target.value; paintFlowGrid();"));
   assert.ok(builder.includes("grid.innerHTML = flowCardsHtml();\n    bindFlowCards();"), 'cards are re-bound after the grid is repainted');
   assert.ok(builder.includes('No flows match these filters.') && builder.includes('id="flow-clear-filters"'));
-  assert.ok(builder.includes("flowFilters = { search: '', company: '', responsible: '' };\n    startNotifications();"), 'filters reset on sign-in');
+  assert.ok(builder.includes("flowFilters = { search: '', company: '', responsible: '' };\n    if (!frozenAt) startNotifications();"), 'filters reset on sign-in');
 });
 
 test('the clear (x) button of search fields is drawn in the app red, not the browser default blue', () => {

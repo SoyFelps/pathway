@@ -123,6 +123,10 @@ async function loadActiveFlow(publishedId: string) {
   if (!flow || flow.publication_status !== "published" || flow.active_published_flow_id !== publication.id) {
     throw new Error("This job is no longer accepting applications.");
   }
+  // A workspace scheduled for deletion (plano-exclusao-agendada.md) takes no applications; its jobs stay published for a restore.
+  const { data: frozen, error: frozenError } = await admin.rpc("workspace_is_frozen", { p_workspace_id: flow.workspace_id });
+  if (frozenError) { console.error("Workspace deletion check unavailable:", frozenError.message); throw new Error("This job is no longer accepting applications."); }
+  if (frozen === true) throw new Error("This job is no longer accepting applications.");
   // A damaged job (it fails the minimum structure) must not keep collecting candidate data: turn it off right here.
   const { data: intact, error: intactError } = await admin.rpc("application_flow_is_intact", { p_flow_id: flow.id });
   if (intactError) {

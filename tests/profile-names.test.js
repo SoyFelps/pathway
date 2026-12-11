@@ -50,7 +50,7 @@ test('the backend reads and saves the profile and passes names through', () => {
   assert.ok(backend.includes("from('profiles').select('first_name,last_name,ui_language')"));
   assert.ok(backend.includes("from('profiles').update({ first_name: first, last_name: last })"));
   assert.ok(backend.includes('getMyProfile,') && backend.includes('updateMyProfile,'));
-  assert.equal((backend.match(/user, profile,/g) || []).length, 3, 'all three signed-in session shapes carry the profile');
+  assert.equal((backend.match(/user, profile,/g) || []).length, 4, 'all four signed-in session shapes (owner, member, a workspace scheduled for deletion, none) carry the profile');
   assert.ok(backend.includes("firstName: person.first_name || ''") && backend.includes("firstName: row.first_name || ''"));
   assert.ok(backend.includes("firstName: String(person.firstName || '')"));
 });
@@ -102,7 +102,7 @@ test('the header shows the person\'s name, with the e-mail as tooltip, on every 
   assert.ok(builder.includes('function headerUserHtml()'));
   assert.ok(builder.includes("esc(name || user.email || '—')") && builder.includes('title="${esc(user.email || \'\')}"'));
   const headers = (builder.match(/\$\{headerUserHtml\(\)\}/g) || []).length;
-  assert.equal(headers, 15, 'every header with a workspace uses it (one shared account menu); the notifications page and the Interviews page are among them');
+  assert.equal(headers, 16, 'every header with a workspace uses it (one shared account menu); the notifications page and the Interviews page are among them');
   assert.equal((builder.match(/\$\{workspaceSwitcherHtml\(\)\}/g) || []).length, headers + 0, 'and the same headers show the workspace selector');
   assert.equal(/class="workspace-name"/.test(builder), false, 'the old plain workspace name is gone from every header');
   assert.equal(/<span class="auth-user"[^>]*>\$\{esc\(user\.email/.test(builder), false, 'no header prints the e-mail directly');

@@ -202,12 +202,20 @@ async function sendPending(test: Row): Promise<"sent" | "blocked" | "retry"> {
   return "sent";
 }
 
+/** Workspaces scheduled for deletion (plano-exclusao-agendada.md): nothing new goes out from them; what waits is sent after a restore. */
+async function frozenWorkspaces(): Promise<Set<string>> {
+  const { data, error } = await admin!.from("workspace_deletion_schedules").select("workspace_id");
+  if (error) throw error;
+  return new Set((data || []).map((row: { workspace_id: string }) => row.workspace_id));
+}
+
 async function actionTick(req: Request) {
   let sent = 0, reminders = 0;
   const now = new Date().toISOString();
+  const frozen = await frozenWorkspaces();
   // 1. Tests to send. Claimed with a short lease so two ticks never send the same one.
   const { data: due } = await admin!.from("culture_tests").select("*").eq("state", "pending").lte("next_at", now).or(`lease_until.is.null,lease_until.lt.${now}`).limit(25);
-  for (const test of due || []) {
+  for (const test of (due || []).filter((row) => !frozen.has(row.workspace_id))) {
     const { data: claimed } = await admin!.from("culture_tests").update({ lease_until: new Date(Date.now() + 60_000).toISOString(), attempts: (test.attempts || 0) + 1 })
       .eq("id", test.id).eq("state", "pending").or(`lease_until.is.null,lease_until.lt.${now}`).select("*").maybeSingle();
     if (!claimed) continue;
@@ -220,14 +228,14 @@ async function actionTick(req: Request) {
   }
   // 2. Candidate reminders: day 4 of 7, only to people who have not started.
   const { data: late } = await admin!.from("culture_tests").select("*").eq("state", "invited").is("reminder_at", null).lte("invited_at", new Date(Date.now() - 3 * DAY).toISOString()).gt("expires_at", now).limit(25);
-  for (const test of late || []) {
+  for (const test of (late || []).filter((row) => !frozen.has(row.workspace_id))) {
     const { data: claimed } = await admin!.from("culture_tests").update({ reminder_at: new Date().toISOString() }).eq("id", test.id).eq("state", "invited").is("reminder_at", null).select("*").maybeSingle();
     if (!claimed) continue;
     if (await mailCandidate(claimed, "reminder", "1")) { reminders++; await addEvent(claimed, "reminder", "system"); }
   }
   // 3. Reminders to people describing a culture: day 7 of 14, only if they have not started.
   const { data: raters } = await admin!.from("culture_raters").select("*").eq("state", "invited").is("reminder_at", null).lte("invited_at", new Date(Date.now() - 7 * DAY).toISOString()).gt("expires_at", now).limit(25);
-  for (const rater of raters || []) {
+  for (const rater of (raters || []).filter((row) => !frozen.has(row.workspace_id))) {
     const { data: claimed } = await admin!.from("culture_raters").update({ reminder_at: new Date().toISOString() }).eq("id", rater.id).eq("state", "invited").is("reminder_at", null).select("*").maybeSingle();
     if (claimed && await mailRater(claimed, "reminder", "1")) reminders++;
   }

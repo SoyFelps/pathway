@@ -13,7 +13,7 @@ test('Settings opens from the user menu in the header (not from the sidebar) and
   const sidebar = builder.slice(builder.indexOf('function renderSidebar(active)'), builder.indexOf('function bindSidebar()'));
   const withWorkspace = sidebar.slice(sidebar.indexOf('\n    return `<aside class="app-sidebar" aria-label="Workspace navigation"'));
   assert.doesNotMatch(withWorkspace, /data-route="settings"/, 'with a workspace, Settings is only in the user menu');
-  assert.match(sidebar, /if \(!workspace\) return `<aside[\s\S]*data-route="settings"/, 'without a workspace the sidebar offers only Settings');
+  assert.match(sidebar, /if \(!workspace \|\| frozenAt\) return `<aside[\s\S]*data-route="settings"/, 'without a workspace (or in one scheduled for deletion) the sidebar offers only Settings');
   assert.match(builder, /Email address/);
   assert.match(builder, /<h2 id="settings-account-heading">\$\{t\('Sign-in and security'\)\}<\/h2>/);
   assert.match(builder, /id="settings-signout"[\s\S]*?doSignOut/);
@@ -31,17 +31,18 @@ test('Settings exposes leave only to members, workspace deletion only to owners,
   assert.match(builder, /immediately lose access to this workspace and its data/);
 });
 
-test('owner must type the exact workspace name and sees immediate cancellation and irreversible deletion consequences', () => {
+test('owner must type the exact workspace name and sees the 30 days to restore, the cancelled interviews and the no-refund rule', () => {
   const builder = read('builder.js');
   const start = builder.indexOf('function showDeleteWorkspaceConfirmation(item = workspace)');
   const end = builder.indexOf('function formatInvoiceAmount(', start);
   const modal = builder.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(modal, /action is irreversible/i);
-  assert.match(modal, /canceled immediately/i);
-  assert.match(modal, /not automatically refunded/i);
+  assert.match(modal, /For 30 days you can restore it from Settings/);
+  assert.match(modal, /scheduled interviews are cancelled/);
+  assert.match(modal, /not refunded/);
   assert.match(modal, /input\.value\.trim\(\) !== name/);
-  assert.match(modal, /await window\.PathwayBackend\.deleteWorkspace\(item\.id\)/);
+  assert.match(modal, /await window\.PathwayBackend\.scheduleWorkspaceDeletion\(item\.id\)/);
+  assert.doesNotMatch(modal, /PathwayBackend\.deleteWorkspace\(/);
 });
 
 test('workspace deletion names the workspace (the server still checks the person owns it) and requires an authenticated session', () => {
@@ -54,23 +55,28 @@ test('workspace deletion names the workspace (the server still checks the person
 });
 
 test('server deletion is owner-verified, cancels immediately, revokes access, cleans storage, then deletes the workspace', () => {
-  const edge = read('supabase/functions/billing/index.ts');
-  assert.match(edge, /from\("workspaces"\)\.select\("id,name"\)\.eq\("owner_id", auth\.user\.id\)/);
-  assert.match(edge, /action !== "deleteWorkspace"/);
-  const start = edge.indexOf('if (action === "deleteWorkspace")');
-  const end = edge.indexOf('if (action === "listPaymentHistory")', start);
-  const deletion = edge.slice(start, end);
+  const billing = read('supabase/functions/billing/index.ts');
+  assert.match(billing, /from\("workspaces"\)\.select\("id,name"\)\.eq\("owner_id", auth\.user\.id\)/);
+  assert.match(billing, /action !== "deleteWorkspace"/);
+  assert.match(billing, /deleteWorkspaceNow\(\{ admin, stripe, projectUrl, serviceKey \}, workspace\.id, auth\.user\.id\)/);
+  // the cleanup itself lives in workspace-cleanup.ts, shared with the daily job (billing-reconcile) that runs the scheduled deletions
+  const edge = read('supabase/functions/billing/workspace-cleanup.ts');
+  const start = edge.indexOf('export async function deleteWorkspaceNow');
+  const deletion = edge.slice(start);
+  const end = edge.length;
   assert.ok(start >= 0 && end > start);
   const unpublish = deletion.indexOf('from("application_flows")');
   const cancel = deletion.indexOf('stripe.subscriptions.cancel(existing.stripe_subscription_id, { invoice_now: false, prorate: false })');
   const invitations = deletion.indexOf('from("workspace_invitations").delete()');
   const members = deletion.indexOf('from("workspace_members").delete()');
-  const storage = deletion.indexOf('removeWorkspaceResumeFiles(workspace.id)');
+  const storage = deletion.indexOf('removeResumeFiles(admin, workspaceId)');
   const workspaceDelete = deletion.indexOf('from("workspaces").delete()');
   assert.ok(unpublish >= 0 && unpublish < cancel);
   assert.ok(cancel < invitations && invitations < members && members < storage && storage < workspaceDelete);
   assert.match(edge, /status: "canceled", current_period_end: new Date\(\)\.toISOString\(\), cancel_at_period_end: false/);
   assert.match(edge, /admin\.storage\.from\(RESUME_BUCKET\)\.list/);
+  assert.equal(edge, read('supabase/functions/billing-reconcile/workspace-cleanup.ts'), 'the two workspace-cleanup.ts copies must stay identical');
+  assert.equal(read('supabase/functions/billing/workspace-deletion-email.ts'), read('supabase/functions/billing-reconcile/workspace-deletion-email.ts'), 'the two workspace-deletion-email.ts copies must stay identical');
   assert.match(edge, /admin\.storage\.from\(RESUME_BUCKET\)\.remove/);
   assert.doesNotMatch(deletion, /auth\.admin\.deleteUser/);
 });
@@ -84,10 +90,10 @@ test('late signed Stripe events cannot recreate a deleted workspace subscription
 
 test('Settings uses a fresh cache version for frontend assets', () => {
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=mw3-20261211a/);
-  assert.match(html, /backend\.js\?v=mw3-20261211a/);
-  assert.match(html, /auth\.js\?v=mw3-20261211a/);
-  assert.match(html, /builder\.js\?v=mw3-20261211a/);
+  assert.match(html, /styles\.css\?v=mw3-20261211b/);
+  assert.match(html, /backend\.js\?v=mw3-20261211b/);
+  assert.match(html, /auth\.js\?v=mw3-20261211b/);
+  assert.match(html, /builder\.js\?v=mw3-20261211b/);
 });
 
 test('Sign-in and security: shows whether a password is set and Google is connected, and opens change or create password', () => {

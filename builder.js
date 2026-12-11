@@ -43,6 +43,15 @@
   let isOwner = false;
   let teamMember = null;
   let myWorkspaces = [];
+  // Scheduled deletion (plano-exclusao-agendada.md): the owner's workspaces scheduled for deletion are kept apart (Settings, "Deleted workspaces")
+  // and do not count in the limit; a member's one stays in the list with a tag. frozenAt = the open workspace is scheduled for deletion (member view).
+  let deletedWorkspaces = [];
+  let frozenAt = null;
+  function setWorkspaceList(list) {
+    const all = Array.isArray(list) ? list : [];
+    deletedWorkspaces = all.filter(row => row.isOwner && row.deletionAt);
+    myWorkspaces = all.filter(row => !(row.isOwner && row.deletionAt));
+  }
   let pendingCloudSave = null;
   let subscription = { status: 'free', active: false, currentPeriodEnd: null, cancelAtPeriodEnd: false };
   let subscriptionReturnPage = 'dashboard';
@@ -2179,7 +2188,7 @@
     const labels = workspaceLabels();
     const options = myWorkspaces.map(item => {
       const current = item.id === workspace.id;
-      return `<button type="button" class="ws-option${current ? ' is-current' : ''}" role="menuitemradio" aria-checked="${current}" data-ws-id="${esc(item.id)}"><span class="ws-switch-mark" aria-hidden="true">${esc(workspaceMark(item.name))}</span><span class="ws-option-name">${esc(labels.get(item.id) || item.name)}</span><span class="ws-badge">${item.isOwner ? t('Owner') : t('Member')}</span>${item.premiumActive ? `<span class="ws-badge ws-badge-premium">${esc(planName(item.plan))}</span>` : ''}${current ? CHECK_MARK : ''}</button>`;
+      return `<button type="button" class="ws-option${current ? ' is-current' : ''}" role="menuitemradio" aria-checked="${current}" data-ws-id="${esc(item.id)}"><span class="ws-switch-mark" aria-hidden="true">${esc(workspaceMark(item.name))}</span><span class="ws-option-name">${esc(labels.get(item.id) || item.name)}</span><span class="ws-badge">${item.isOwner ? t('Owner') : t('Member')}</span>${item.deletionAt ? `<span class="ws-badge ws-badge-deleting">${t('Scheduled for deletion')}</span>` : item.premiumActive ? `<span class="ws-badge ws-badge-premium">${esc(planName(item.plan))}</span>` : ''}${current ? CHECK_MARK : ''}</button>`;
     }).join('');
     const label = labels.get(workspace.id) || workspace.name;
     return `<div class="ws-switch" id="ws-switch"><button type="button" class="ws-switch-btn" id="ws-switch-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-switch-panel" title="${esc(label)}"><span class="ws-switch-mark" aria-hidden="true">${esc(workspaceMark(workspace.name))}</span><span class="ws-switch-name">${esc(label)}</span>${CHEVRON}</button><div class="ws-switch-panel" id="ws-switch-panel" role="menu" aria-label="${t('Your workspaces')}" hidden><div class="ws-switch-caption">${t('Your workspaces')}</div>${options}<div class="ws-switch-sep" role="separator"></div><button type="button" class="ws-new" id="ws-new" role="menuitem"><span class="ws-new-plus" aria-hidden="true">+</span>${t('New workspace')}</button></div></div>`;
@@ -2232,6 +2241,8 @@
       if (rename) { const item = myWorkspaces.find(row => row.id === rename.dataset.wsRename); if (item) showRenameWorkspace(item); return; }
       const leave = target.closest('[data-ws-leave]');
       if (leave) { const item = myWorkspaces.find(row => row.id === leave.dataset.wsLeave); if (item) showLeaveTeamConfirmation(item); return; }
+      const restore = target.closest('[data-ws-restore]');
+      if (restore) { const item = deletedWorkspaces.find(row => row.id === restore.dataset.wsRestore); if (item) void restoreDeletedWorkspace(item, restore); return; }
       const remove = target.closest('[data-ws-delete]');
       if (remove) { const item = myWorkspaces.find(row => row.id === remove.dataset.wsDelete); if (item) showDeleteWorkspaceConfirmation(item); return; }
     });
@@ -2282,7 +2293,7 @@
       await openWorkspaceDashboard(workspaceId);
     } catch (error) {
       showToast(error.message || t('Could not switch workspace. Please try again.'));
-      try { myWorkspaces = await window.PathwayBackend.listMyWorkspaces(); refreshHeaderSwitcher(); } catch (_) { /* the next page load refreshes the list */ }
+      try { setWorkspaceList(await window.PathwayBackend.listMyWorkspaces()); refreshHeaderSwitcher(); } catch (_) { /* the next page load refreshes the list */ }
     }
   }
   function refreshHeaderSwitcher() {
@@ -2374,13 +2385,25 @@
     root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); renderNoWorkspace(); });
   }
 
+  // A workspace the person is a MEMBER of, scheduled for deletion by its owner (plano-exclusao-agendada.md): nobody works in it until it is
+  // restored or deleted. The person can leave it now, or switch to another workspace from the header.
+  function renderFrozenWorkspace() {
+    currentId = null; selectedId = null;
+    setRoute('dashboard');
+    const date = window.PathwayI18n.formatDate(frozenAt, { year: 'numeric', month: 'long', day: 'numeric' });
+    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('')}<main class="my-team-page"><section class="team-empty-state no-workspace-state"><h1>${t('This workspace is scheduled for deletion')}</h1><p>${t('The owner of {workspace} asked to delete it. It will be permanently deleted on {date}. Until then nobody can work in it; if the owner restores it before that date, your access comes back as it was.', { workspace: '<strong>' + esc(workspaceLabel(workspace)) + '</strong>', date: esc(date) })}</p><button class="btn btn-danger" id="frozen-leave" type="button">${t('Leave workspace')}</button></section></main></div></div>`;
+    bindSidebar();
+    root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); renderFrozenWorkspace(); });
+    root.querySelector('#frozen-leave')?.addEventListener('click', () => { const item = myWorkspaces.find(row => row.id === workspace.id) || workspace; showLeaveTeamConfirmation(item); });
+  }
+
   // Light / dark button at the bottom of the side menu; theme.js draws it and handles the click (it keeps the choice in this browser).
   function themeToggleHtml() {
     return window.NellioTheme ? window.NellioTheme.buttonHtml(t('Switch to light mode'), t('Switch to dark mode')) : '';
   }
 
   function renderSidebar(active) {
-    if (!workspace) return `<aside class="app-sidebar" aria-label="${t('Account navigation')}"><div class="sidebar-caption">${t('Account')}</div><button class="sidebar-link ${active === 'settings' ? 'active' : ''}" data-route="settings"><span class="sidebar-icon" aria-hidden="true">${ICONS.settings}</span>${t('Settings')}</button>${themeToggleHtml()}</aside>`;
+    if (!workspace || frozenAt) return `<aside class="app-sidebar" aria-label="${t('Account navigation')}"><div class="sidebar-caption">${t('Account')}</div><button class="sidebar-link ${active === 'settings' ? 'active' : ''}" data-route="settings"><span class="sidebar-icon" aria-hidden="true">${ICONS.settings}</span>${t('Settings')}</button>${themeToggleHtml()}</aside>`;
     return `<aside class="app-sidebar" aria-label="${t('Workspace navigation')}"><div class="sidebar-caption">${t('Workspace')}</div><button class="sidebar-link ${active === 'dashboard' ? 'active' : ''}" data-route="dashboard"><span class="sidebar-icon" aria-hidden="true">${ICONS.dashboard}</span>${t('Dashboard')}</button><button class="sidebar-link ${active === 'applicants' ? 'active' : ''}" data-route="applicants"><span class="sidebar-icon" aria-hidden="true">${ICONS.applicants}</span>${t('Applicants')}</button>${hasPermission('applicants') ? `<button class="sidebar-link ${active === 'interviews' ? 'active' : ''}" data-route="interviews"><span class="sidebar-icon" aria-hidden="true">${ICONS.interviews}</span>${t('Interviews')}</button>` : ''}${hasPermission('view_reports') ? `<button class="sidebar-link ${active === 'reports' ? 'active' : ''}" data-route="reports"><span class="sidebar-icon" aria-hidden="true">${ICONS.reports}</span>${t('Reports')}</button>` : ''}${hasPermission('diversity') ? `<button class="sidebar-link ${active === 'diversity' ? 'active' : ''}" data-route="diversity"><span class="sidebar-icon" aria-hidden="true">${ICONS.diversity}</span>${t('Diversity')}</button>` : ''}${isOwner || teamMember ? `<button class="sidebar-link ${active === 'my-team' ? 'active' : ''}" data-route="my-team"><span class="sidebar-icon" aria-hidden="true">${ICONS.workspace}</span>${t('Workspace')}</button>` : ''}${hasPermission('manage_companies') ? `<button class="sidebar-link ${active === 'my-companies' ? 'active' : ''}" data-route="my-companies"><span class="sidebar-icon" aria-hidden="true">${ICONS.companies}</span>${t('Companies')}</button>` : ''}${isOwner ? `<button class="sidebar-link ${active === 'my-plan' ? 'active' : ''}" data-route="my-plan"><span class="sidebar-icon" aria-hidden="true">${ICONS.plan}</span>${t('My Plan')}</button>` : ''}${themeToggleHtml()}</aside>`;
   }
 
@@ -2791,7 +2814,7 @@
         subscription = await window.PathwayBackend.getSubscriptionState(workspace.id);
         if (subscription.active) {
           // The plan shown in the header, the company limit and the free-plan locks come from the list of workspaces, so it is read again too.
-          try { myWorkspaces = await window.PathwayBackend.listMyWorkspaces(); } catch (_) { /* the next screen load reads it again */ }
+          try { setWorkspaceList(await window.PathwayBackend.listMyWorkspaces()); } catch (_) { /* the next screen load reads it again */ }
           if (subscriptionReturnPage === 'my-plan') renderMyPlan();
           else renderDashboard();
           showToast(t('Your plan is active. You can now publish job flows.'));
@@ -2937,6 +2960,7 @@
     }
   }
   function renderDashboard() {
+    if (frozenAt) return renderFrozenWorkspace();
     if (!hasPermission('flows')) return renderAccessMessage('flows');
     setRoute('dashboard');
     currentId = null; selectedId = null;
@@ -4867,7 +4891,29 @@
     const actions = item.isOwner
       ? `<button class="btn btn-sm" type="button" data-ws-rename="${esc(item.id)}">${t('Rename')}</button><button class="btn btn-sm btn-danger" type="button" data-ws-delete="${esc(item.id)}">${t('Delete')}</button>`
       : `<button class="btn btn-sm btn-danger" type="button" data-ws-leave="${esc(item.id)}">${t('Leave')}</button>`;
-    return `<li class="settings-workspace-row"><span class="ws-switch-mark" aria-hidden="true">${esc(workspaceMark(item.name))}</span><div class="settings-workspace-main"><strong>${esc(label)}</strong>${label !== item.name ? `<small>${t('Real name: {name}', { name: esc(item.name) })}</small>` : ''}<span class="settings-workspace-tags"><span class="ws-badge">${item.isOwner ? t('Owner') : t('Member')}</span><span class="ws-badge${item.premiumActive ? ' ws-badge-premium' : ''}">${esc(planName(item.plan))}</span>${current ? `<span class="ws-badge ws-badge-current">${t('Current')}</span>` : ''}</span></div><div class="settings-workspace-actions">${actions}</div></li>`;
+    return `<li class="settings-workspace-row"><span class="ws-switch-mark" aria-hidden="true">${esc(workspaceMark(item.name))}</span><div class="settings-workspace-main"><strong>${esc(label)}</strong>${label !== item.name ? `<small>${t('Real name: {name}', { name: esc(item.name) })}</small>` : ''}<span class="settings-workspace-tags"><span class="ws-badge">${item.isOwner ? t('Owner') : t('Member')}</span><span class="ws-badge${item.premiumActive ? ' ws-badge-premium' : ''}">${esc(planName(item.plan))}</span>${current ? `<span class="ws-badge ws-badge-current">${t('Current')}</span>` : ''}${item.deletionAt ? `<span class="ws-badge ws-badge-deleting">${t('Deleted on {date}', { date: esc(window.PathwayI18n.formatDate(item.deletionAt, { year: 'numeric', month: 'short', day: 'numeric' })) })}</span>` : ''}</span></div><div class="settings-workspace-actions">${actions}</div></li>`;
+  }
+  // The owner's workspaces scheduled for deletion, with the date and "Restore" (like a deleted GitHub repository).
+  function settingsDeletedWorkspacesHtml() {
+    if (!deletedWorkspaces.length) return '';
+    const rows = deletedWorkspaces.map(item => {
+      const date = window.PathwayI18n.formatDate(item.deletionAt, { year: 'numeric', month: 'long', day: 'numeric' });
+      return `<li class="settings-workspace-row"><span class="ws-switch-mark" aria-hidden="true">${esc(workspaceMark(item.name))}</span><div class="settings-workspace-main"><strong>${esc(item.name)}</strong><small>${t('Permanently deleted on {date}.', { date: esc(date) })}</small></div><div class="settings-workspace-actions"><button class="btn btn-sm" type="button" data-ws-restore="${esc(item.id)}">${t('Restore')}</button></div></li>`;
+    }).join('');
+    return `<section class="settings-card settings-deleted-workspaces-card" aria-labelledby="settings-deleted-heading"><div class="settings-card-heading"><div><h2 id="settings-deleted-heading">${t('Deleted workspaces')}</h2><p>${t('Each one is kept for 30 days and can be restored until its date. A restored workspace counts again in your limit of {max}.', { max: MAX_OWNED_WORKSPACES })}</p></div></div><ul class="settings-workspace-list">${rows}</ul></section>`;
+  }
+  async function restoreDeletedWorkspace(item, button) {
+    if (button) { button.disabled = true; button.textContent = t('Restoring…'); }
+    try {
+      const result = await window.PathwayBackend.restoreWorkspace(item.id);
+      showToast(result.warning ? t(result.warning) : t('{workspace} was restored.', { workspace: item.name }), result.warning ? 6000 : 3000);
+    } catch (error) {
+      showToast(error.message || t('The workspace could not be changed. Try again.'), 6000);
+    }
+    try { setWorkspaceList(await window.PathwayBackend.listMyWorkspaces()); } catch (_) { /* the next page load reads it again */ }
+    if (!workspace) { window.location.reload(); return; }
+    refreshHeaderSwitcher();
+    renderSettings();
   }
   function renderSettings() {
     currentId = null; selectedId = null;
@@ -4888,7 +4934,7 @@
       terms: `<a href="legal.html#terms" target="_blank" rel="noopener">${t('Terms of Use')}</a>`,
       privacy: `<a href="legal.html#privacy" target="_blank" rel="noopener">${t('Privacy Policy')}</a>`
     });
-    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('settings')}<main class="settings-page"><div class="settings-heading"><div><h1>${t('Settings')}</h1><p>${t('Your details and every workspace you belong to.')}</p></div></div><section class="settings-card" aria-labelledby="settings-profile-heading"><div class="settings-card-heading"><div><h2 id="settings-profile-heading">${t('Name')}</h2></div><button class="btn" id="settings-profile-edit" type="button">${t('Edit')}</button></div><div id="settings-profile-body"></div></section><section class="settings-card settings-language-card" aria-labelledby="settings-language-heading"><div class="settings-card-heading"><div><h2 id="settings-language-heading">${t('Language')}</h2><p>${t('The language Nellio uses for you. Candidates see each job in the job’s own language.')}</p></div><select class="select-input settings-language-select" id="settings-language" aria-labelledby="settings-language-heading">${languageOptions}</select></div><p class="settings-profile-status" id="settings-language-status" role="status" aria-live="polite"></p></section><section class="settings-card settings-security-card" aria-labelledby="settings-account-heading"><div class="settings-card-heading"><div><h2 id="settings-account-heading">${t('Sign-in and security')}</h2><p>${t('How you sign in to Nellio.')}</p></div><button class="btn" id="settings-password" type="button" hidden></button></div><div class="settings-info-grid"><div class="settings-info-item"><span>${t('Email address')}</span><strong>${esc(user.email || '—')}</strong></div><div class="settings-info-item"><span>${t('Password')}</span><strong id="settings-has-password">${t('Checking…')}</strong></div><div class="settings-info-item"><span>Google</span><strong id="settings-has-google">${t('Checking…')}</strong></div>${window.PATHWAY_MICROSOFT_AUTH && window.PATHWAY_MICROSOFT_AUTH.clientId ? `<div class="settings-info-item"><span>Microsoft</span><strong id="settings-has-microsoft">${t('Checking…')}</strong></div>` : ''}</div><p class="settings-profile-status" id="settings-security-status" role="status" aria-live="polite"></p></section><section class="settings-card settings-workspaces-card" aria-labelledby="settings-workspaces-heading"><div class="settings-card-heading"><div><h2 id="settings-workspaces-heading">${t('Workspaces')}</h2><p>${workspacesSummary}</p></div><button class="btn" type="button" data-new-workspace ${atLimit ? `disabled title="${t('You can own up to {max} workspaces.', { max: MAX_OWNED_WORKSPACES })}"` : ''}>+ ${t('New workspace')}</button></div>${myWorkspaces.length ? `<ul class="settings-workspace-list">${myWorkspaces.map(item => settingsWorkspaceRowHtml(item, labels)).join('')}</ul>` : `<p class="settings-workspace-empty">${t('You are not in any workspace yet.')}</p>`}</section><section class="settings-card settings-session-card"><div class="settings-card-heading"><div><h2>${t('Sign out')}</h2><p>${t('End your current Nellio session on this device.')}</p></div><button class="btn" id="settings-signout" type="button">${t('Sign out')}</button></div></section><section class="settings-card settings-account-delete-card"><div class="settings-card-heading"><div><h2>${t('Delete account')}</h2><p>${esc(deleteAccountNote)}</p></div><button class="btn btn-danger" id="settings-delete-account" type="button">${t('Delete account')}</button></div></section><div class="settings-footer-row"><p class="settings-legal-note">${legalNote}</p><button type="button" class="settings-link-button" id="settings-download-data">${t('Download my data')}</button></div></main></div></div>`;
+    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('settings')}<main class="settings-page"><div class="settings-heading"><div><h1>${t('Settings')}</h1><p>${t('Your details and every workspace you belong to.')}</p></div></div><section class="settings-card" aria-labelledby="settings-profile-heading"><div class="settings-card-heading"><div><h2 id="settings-profile-heading">${t('Name')}</h2></div><button class="btn" id="settings-profile-edit" type="button">${t('Edit')}</button></div><div id="settings-profile-body"></div></section><section class="settings-card settings-language-card" aria-labelledby="settings-language-heading"><div class="settings-card-heading"><div><h2 id="settings-language-heading">${t('Language')}</h2><p>${t('The language Nellio uses for you. Candidates see each job in the job’s own language.')}</p></div><select class="select-input settings-language-select" id="settings-language" aria-labelledby="settings-language-heading">${languageOptions}</select></div><p class="settings-profile-status" id="settings-language-status" role="status" aria-live="polite"></p></section><section class="settings-card settings-security-card" aria-labelledby="settings-account-heading"><div class="settings-card-heading"><div><h2 id="settings-account-heading">${t('Sign-in and security')}</h2><p>${t('How you sign in to Nellio.')}</p></div><button class="btn" id="settings-password" type="button" hidden></button></div><div class="settings-info-grid"><div class="settings-info-item"><span>${t('Email address')}</span><strong>${esc(user.email || '—')}</strong></div><div class="settings-info-item"><span>${t('Password')}</span><strong id="settings-has-password">${t('Checking…')}</strong></div><div class="settings-info-item"><span>Google</span><strong id="settings-has-google">${t('Checking…')}</strong></div>${window.PATHWAY_MICROSOFT_AUTH && window.PATHWAY_MICROSOFT_AUTH.clientId ? `<div class="settings-info-item"><span>Microsoft</span><strong id="settings-has-microsoft">${t('Checking…')}</strong></div>` : ''}</div><p class="settings-profile-status" id="settings-security-status" role="status" aria-live="polite"></p></section><section class="settings-card settings-workspaces-card" aria-labelledby="settings-workspaces-heading"><div class="settings-card-heading"><div><h2 id="settings-workspaces-heading">${t('Workspaces')}</h2><p>${workspacesSummary}</p></div><button class="btn" type="button" data-new-workspace ${atLimit ? `disabled title="${t('You can own up to {max} workspaces.', { max: MAX_OWNED_WORKSPACES })}"` : ''}>+ ${t('New workspace')}</button></div>${myWorkspaces.length ? `<ul class="settings-workspace-list">${myWorkspaces.map(item => settingsWorkspaceRowHtml(item, labels)).join('')}</ul>` : `<p class="settings-workspace-empty">${t('You are not in any workspace yet.')}</p>`}</section>${settingsDeletedWorkspacesHtml()}<section class="settings-card settings-session-card"><div class="settings-card-heading"><div><h2>${t('Sign out')}</h2><p>${t('End your current Nellio session on this device.')}</p></div><button class="btn" id="settings-signout" type="button">${t('Sign out')}</button></div></section><section class="settings-card settings-account-delete-card"><div class="settings-card-heading"><div><h2>${t('Delete account')}</h2><p>${esc(deleteAccountNote)}</p></div><button class="btn btn-danger" id="settings-delete-account" type="button">${t('Delete account')}</button></div></section><div class="settings-footer-row"><p class="settings-legal-note">${legalNote}</p><button type="button" class="settings-link-button" id="settings-download-data">${t('Download my data')}</button></div></main></div></div>`;
     bindSidebar(); bindPlanControl();
     root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); if (!workspace) renderNoWorkspace(); else hasPermission('flows') ? renderDashboard() : renderAccessMessage('flows'); });
     root.querySelector('#settings-signout')?.addEventListener('click', doSignOut);
@@ -4988,7 +5034,7 @@
   // After leaving or deleting a workspace: if it was the one open, start over on another (or the empty screen); otherwise just refresh the list.
   async function afterWorkspaceRemoved(item) {
     if (workspace && item.id === workspace.id) { await openWorkspaceDashboard(); return; }
-    try { myWorkspaces = await window.PathwayBackend.listMyWorkspaces(); } catch (_) { myWorkspaces = myWorkspaces.filter(row => row.id !== item.id); }
+    try { setWorkspaceList(await window.PathwayBackend.listMyWorkspaces()); } catch (_) { myWorkspaces = myWorkspaces.filter(row => row.id !== item.id); }
     refreshHeaderSwitcher();
     renderSettings();
   }
@@ -4997,7 +5043,7 @@
     const name = String(item?.name || '');
     const label = item && item.id ? workspaceLabel(item) : name;
     const shown = label !== name ? t('{label} (real name: {name})', { label, name }) : name;
-    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete workspace')}</div><h2>${t('Permanently delete {workspace}?', { workspace: esc(shown) })}</h2><p>${t('This removes the workspace, job flows and public pages, candidate applications and private resumes, pending invitations, and all member access. Other members’ Nellio accounts will remain active.')}</p><p>${t('Any Stripe subscription will be canceled immediately. This stops future renewals; unused paid time is not automatically refunded. Your own Nellio account will remain, and you can create another workspace.')}</p><p><strong>${t('This action is irreversible.')}</strong></p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="field-group settings-delete-confirmation"><label for="delete-workspace-name">${t('Type {name} to enable deletion.', { name: '<strong>' + esc(name) + '</strong>' })}</label><input class="text-input" id="delete-workspace-name" autocomplete="off" autocapitalize="off" spellcheck="false"></div><p class="settings-delete-error" id="delete-workspace-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-close>${t('Keep workspace')}</button><button class="btn btn-danger" id="confirm-delete-workspace" type="button" disabled>${t('Delete workspace permanently')}</button></div>`);
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Delete workspace')}</div><h2>${t('Delete {workspace}?', { workspace: esc(shown) })}</h2><p>${t('The workspace stops at once: nobody can work in it, its job pages stop taking applications, scheduled interviews are cancelled (candidates get an e-mail) and the members lose access. Its subscription will not renew.')}</p><p>${t('For 30 days you can restore it from Settings and everything comes back as it was. After that it is permanently deleted with its jobs, candidates, resumes and interviews, and any paid time left is not refunded.')}</p><p>${t('It stops counting in your limit of workspaces right away. Your own Nellio account stays.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="field-group settings-delete-confirmation"><label for="delete-workspace-name">${t('Type {name} to enable deletion.', { name: '<strong>' + esc(name) + '</strong>' })}</label><input class="text-input" id="delete-workspace-name" autocomplete="off" autocapitalize="off" spellcheck="false"></div><p class="settings-delete-error" id="delete-workspace-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-close>${t('Keep workspace')}</button><button class="btn btn-danger" id="confirm-delete-workspace" type="button" disabled>${t('Delete workspace')}</button></div>`);
     const input = modalRoot.querySelector('#delete-workspace-name');
     const button = modalRoot.querySelector('#confirm-delete-workspace');
     const errorBox = modalRoot.querySelector('#delete-workspace-error');
@@ -5006,12 +5052,13 @@
       if (input.value.trim() !== name || button.disabled) return;
       input.disabled = true; button.disabled = true; button.textContent = t('Deleting workspace…'); errorBox.hidden = true;
       try {
-        await window.PathwayBackend.deleteWorkspace(item.id);
+        const result = await window.PathwayBackend.scheduleWorkspaceDeletion(item.id);
         closeModal();
+        showToast(t('{workspace} will be deleted on {date}. You can restore it in Settings until then.', { workspace: item.name, date: window.PathwayI18n.formatDate(result.deletion_at, { year: 'numeric', month: 'long', day: 'numeric' }) }), 6000);
         await afterWorkspaceRemoved(item);
       } catch (error) {
         errorBox.textContent = error.message || t('Workspace deletion could not be completed. Refresh the page or retry.');
-        errorBox.hidden = false; input.disabled = false; button.disabled = input.value.trim() !== name; button.textContent = t('Delete workspace permanently');
+        errorBox.hidden = false; input.disabled = false; button.disabled = input.value.trim() !== name; button.textContent = t('Delete workspace');
       }
     });
     input.focus();
@@ -5114,7 +5161,7 @@
       try {
         await window.PathwayBackend.changePlan(plan);
         subscription = await window.PathwayBackend.getSubscriptionState(workspace.id);
-        myWorkspaces = await window.PathwayBackend.listMyWorkspaces();
+        setWorkspaceList(await window.PathwayBackend.listMyWorkspaces());
         closeModal();
         renderMyPlan();
         showToast(t('Plan changed to {plan}.', { plan: target.name }));
@@ -7359,7 +7406,8 @@
   new MutationObserver(() => { if (!root.querySelector('.plan-change-banner')) paintPlanChangeBanner(); }).observe(root, { childList: true });
   window.PathwayAuth.start(context => {
     workspace = context.workspace;
-    myWorkspaces = context.workspaces || [];
+    setWorkspaceList(context.workspaces || []);
+    frozenAt = context.frozenAt || null;
     user = context.user;
     myProfile = context.profile || null;
     // The language saved in the profile wins (empty = browser language); it is applied before the first screen is drawn.
@@ -7379,7 +7427,7 @@
     companies = context.companies || [];
     applicants = []; applicantFilter = ''; applicantSearch = ''; applicantResponsible = ''; applicantAdvanced = [];
     flowFilters = { search: '', company: '', responsible: '' };
-    startNotifications();
+    if (!frozenAt) startNotifications();
     startSessionTimeout();
     planChange = null;
     if (isOwner && workspace) void refreshPlanChange();
@@ -7391,6 +7439,7 @@
       window.history.replaceState({}, '', window.location.pathname + window.location.hash);
     }
     if (!workspace) { if (requestedPage === 'settings') renderSettings(); else renderNoWorkspace(); }
+    else if (frozenAt) { if (requestedPage === 'settings') renderSettings(); else renderFrozenWorkspace(); }
     else if (requestedPage === 'my-companies') renderMyCompanies();
     else if (requestedPage === 'applicants') void renderApplicants();
     else if (requestedPage === 'interviews') void renderInterviews();

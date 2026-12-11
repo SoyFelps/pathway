@@ -141,7 +141,7 @@ test('team Edge Function separates public invite preview from authenticated memb
   assert.match(edge, /action === "leaveTeam"/);
   assert.match(edge, /admin\.auth\.getUser\(token\)/);
   assert.match(edge, /if \(!user\.email_confirmed_at\)/);
-  assert.match(edge, /const canManage = isOwner \|\| \(context\.premiumActive && Boolean\(context\.member\?\.can_manage_team\)\)/);
+  assert.match(edge, /const canManage = frozen !== true && \(isOwner \|\| \(context\.premiumActive && Boolean\(context\.member\?\.can_manage_team\)\)\)/);
   assert.match(edge, /inviteUrl\.hash = `team-invite=\$\{token\}`/);
   assert.match(edge, /workspace_invitations.*select\("workspace_id,invited_email,expires_at,status"\)/s);
 });
@@ -170,10 +170,10 @@ test('My Team shows the seats of the plan, defaults permissions on, and supports
 test('My Team stylesheet and static page load are versioned for immediate deployment', () => {
   const html = read('index.html');
   const css = read('styles.css');
-  assert.match(html, /auth\.js\?v=mw3-20261211a/);
-  assert.match(html, /backend\.js\?v=mw3-20261211a/);
-  assert.match(html, /builder\.js\?v=mw3-20261211a/);
-  assert.match(html, /styles\.css\?v=mw3-20261211a/);
+  assert.match(html, /auth\.js\?v=mw3-20261211b/);
+  assert.match(html, /backend\.js\?v=mw3-20261211b/);
+  assert.match(html, /builder\.js\?v=mw3-20261211b/);
+  assert.match(html, /styles\.css\?v=mw3-20261211b/);
   assert.match(css, /\/\* My Team \*\//);
   assert.match(css, /\.my-team-page/);
 });

@@ -305,7 +305,7 @@ test('no link yet: the 24 h reminder warns the team (event, notice and e-mail), 
   }
   assert.ok(index.includes('async function alertNoLink(ctx: Context)') && index.includes('notice_reason: "link_missing"') && index.includes('addEvent(ctx.iv, "link_missing", "system")') && index.includes('notifyRecruiters(ctx, "no_link"'));
   assert.ok(index.includes('item.reminder === "24h" && ctx.iv.kind === "online" && !ctx.iv.meeting_link) await alertNoLink(ctx)'), 'only at the 24 h reminder, only online without a link');
-  assert.equal((index.match(/notice_reason: null/g) || []).length, 3, 'a new schedule, a cancel and the candidate answer reset the notice reason');
+  assert.equal((index.match(/notice_reason: null/g) || []).length, 4, 'a new schedule, a cancel, a cancel for a workspace deletion and the candidate answer reset the notice reason');
   const sql = read('supabase/migrations/20261121100000_interview_no_link.sql');
   assert.ok(sql.includes("(kind = 'online' or (kind = 'in_person' and address is not null))") && sql.includes("'link_missing'") && sql.includes('add column notice_reason'));
   assert.equal((sql.match(/case when i\.notice_reason = 'link_missing' then 'link_missing' else i\.state end/g) || []).length, 2, 'the bell and the notifications page');

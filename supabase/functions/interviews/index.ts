@@ -575,13 +575,33 @@ async function alertStartingSoon(ctx: Context) {
   await notifyRecruiters(ctx, "reminder10", `reminder10-${ctx.iv.sequence}`, { joinUrl: join });
 }
 
+/** The workspace of this interview is scheduled for deletion: the interview is cancelled by the system (history line "cancelled" with reason
+    workspace_deletion) and a candidate who has a date gets the usual cancellation e-mail. A restore does not bring it back. */
+async function cancelForDeletion(interviewId: string): Promise<boolean> {
+  const { data: before } = await admin!.from("candidate_interviews").select("state").eq("id", interviewId).maybeSingle();
+  if (!before) return false;
+  const { data: updated, error } = await admin!.from("candidate_interviews").update({ state: "cancelled", notice_at: null, notice_reason: null })
+    .eq("id", interviewId).eq("state", before.state).is("room_opened_at", null).select("*").maybeSingle();
+  if (error || !updated) return false;
+  await addEvent(updated, "cancelled", "system", null, { reason: "workspace_deletion" });
+  if (!updated.starts_at || before.state === "declined") return true;
+  const ctx = await loadContext(updated.id);
+  if (!ctx || !(await sendToCandidate(ctx, "cancel", String(updated.sequence)))) console.error("interviews: cancellation e-mail not sent (workspace deletion)");
+  return true;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Reminders: woken every 5 minutes by the database, only when one is due. Harmless to call by hand: each reminder is claimed once.
 async function actionTick(req: Request) {
   const { data: due, error } = await admin!.rpc("candidate_interview_reminders_due");
   if (error) { console.error("interviews: tick failed", error.message); return fail(req, 500, "Something went wrong. Please try again."); }
   let sent = 0;
-  for (const item of (due || []).slice(0, 50) as Array<{ interview_id: string; reminder: "24h" | "2h" | "10m" }>) {
+  const items = (due || []) as Array<{ interview_id: string; reminder: "24h" | "2h" | "10m" | "cancel" }>;
+  // A workspace scheduled for deletion (plano-exclusao-agendada.md): its open interviews are cancelled and the candidate is told.
+  for (const item of items.filter((row) => row.reminder === "cancel").slice(0, 50)) {
+    if (await cancelForDeletion(item.interview_id)) sent++;
+  }
+  for (const item of items.filter((row) => row.reminder !== "cancel").slice(0, 50) as Array<{ interview_id: string; reminder: "24h" | "2h" | "10m" }>) {
     const column = `reminder_${item.reminder}_sent_at`;
     const { data: claimed } = await admin!.from("candidate_interviews").update({ [column]: new Date().toISOString() }).eq("id", item.interview_id).eq("state", "confirmed").is(column, null).select("id").maybeSingle();
     if (!claimed) continue;

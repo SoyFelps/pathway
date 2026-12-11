@@ -43,3 +43,58 @@ test('owner-only settings and the workspace row cannot change while frozen', () 
   assert.match(sql, /using \(owner_id = \(select auth\.uid\(\)\) and not public\.workspace_is_frozen\(id\)\)/);
   assert.match(sql, /revoke all on function public\.assert_workspace_not_frozen\(uuid\) from public, anon, authenticated;/);
 });
+
+// Stage 2: deleting ONE workspace gives 30 days to restore it.
+const stage2 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261211130000_workspace_deletion_schedule.sql'), 'utf8');
+const readFn = file => fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', file), 'utf8');
+
+test('the database restores only with a free place and lists what the daily job must do', () => {
+  assert.match(stage2, /function public\.workspace_deletion_restore[\s\S]*?pg_advisory_xact_lock\(pg_catalog\.hashtextextended\('workspace-limit:'/);
+  assert.match(stage2, /return 'limit';/);
+  assert.match(stage2, /revoke all on function public\.workspace_deletion_restore\(uuid, uuid\) from public, anon, authenticated;/);
+  assert.match(stage2, /revoke all on function public\.workspace_deletions_due\(\) from public, anon, authenticated;/);
+  assert.match(stage2, /s\.delete_after - interval '3 days' <= now\(\)/);
+  assert.match(stage2, /perform public\.ai_interview_free_plan_cleanup\(new\.workspace_id\)/);
+  assert.match(stage2, /select i\.id, 'cancel'[\s\S]*?i\.room_opened_at is null/);
+  for (const name of ['culture_test_work_pending', 'behavior_test_work_pending', 'resume_match_work_pending']) assert.match(stage2, new RegExp(`function public\\.${name}[\\s\\S]*?workspace_is_frozen`), name);
+});
+
+test('scheduling charges extra AI usage first, stops the renewal, then freezes and tells owner and members', () => {
+  const billing = readFn('billing/index.ts');
+  const start = billing.indexOf('if (action === "scheduleWorkspaceDeletion")');
+  const block = billing.slice(start, billing.indexOf('if (action === "restoreWorkspace")'));
+  const settle = block.indexOf('ai_extra_needs_settling');
+  const renewal = block.indexOf('cancel_at_period_end: true');
+  const freeze = block.indexOf('from("workspace_deletion_schedules").insert');
+  const mail = block.indexOf('"scheduled_owner"');
+  assert.ok(settle > 0 && settle < renewal && renewal < freeze && freeze < mail);
+  assert.match(block, /30 \* 86_400_000/);
+  assert.match(block, /"scheduled_member"/);
+  assert.match(block, /update\(\{ status: "revoked" \}\)/);
+  assert.match(billing, /if \(schedule && action !== "restoreWorkspace" && action !== "deleteWorkspace"/, 'a frozen workspace refuses every other billing action');
+  assert.match(billing, /rpc\("workspace_deletion_restore"/);
+  assert.match(billing, /You already have 5 workspaces\. Delete one to restore this one\./);
+});
+
+test('the daily job sends the 3-day reminder and runs the final deletion with the shared cleanup', () => {
+  const reconcile = readFn('billing-reconcile/index.ts');
+  assert.match(reconcile, /rpc\("workspace_deletions_due"\)/);
+  assert.match(reconcile, /"reminder_owner"/);
+  assert.match(reconcile, /deleteWorkspaceNow\(\{ admin, stripe, projectUrl, serviceKey \}, item\.workspace_id, item\.owner_id\)/);
+  assert.match(reconcile, /if \(item\.reason !== "workspace"\) continue;/, 'account deletions are stage 3');
+});
+
+test('workers and public pages respect a frozen workspace', () => {
+  assert.match(readFn('interviews/index.ts'), /async function cancelForDeletion[\s\S]*?reason: "workspace_deletion"/);
+  for (const file of ['culture-test/index.ts', 'behavior-test/index.ts', 'resume-match/index.ts']) assert.match(readFn(file), /frozenWorkspaces\(\)/, file);
+  assert.match(readFn('applications/index.ts'), /rpc\("workspace_is_frozen"/);
+  assert.match(readFn('team/index.ts'), /const canManage = frozen !== true/);
+});
+
+test('the deletion e-mails exist in three languages', () => {
+  const mail = readFn('billing/workspace-deletion-email.ts');
+  assert.match(mail, /está agendado para exclusão/);
+  assert.match(mail, /está programado para eliminarse/);
+  assert.match(mail, /is scheduled for deletion/);
+  assert.match(mail, /settingsUrl\.hash = "settings"/);
+});

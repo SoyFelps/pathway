@@ -193,15 +193,24 @@ function storedFields(evaluation: Evaluation, runId: string) {
 
 // ---------------------------------------------------------------------------------------------------------------- the queue
 
+/** Workspaces scheduled for deletion (plano-exclusao-agendada.md): nothing new goes out from them; what waits is sent after a restore. */
+async function frozenWorkspaces(): Promise<Set<string>> {
+  const { data, error } = await admin!.from("workspace_deletion_schedules").select("workspace_id");
+  if (error) throw error;
+  return new Set((data || []).map((row: { workspace_id: string }) => row.workspace_id));
+}
+
 async function leaseDueRows(): Promise<MatchRow[]> {
   const now = new Date().toISOString();
-  const { data: due, error } = await admin!.from("resume_matches").select("id")
+  const { data: due, error } = await admin!.from("resume_matches").select("id,workspace_id")
     .eq("state", "pending").lte("next_at", now).or(`lease_until.is.null,lease_until.lt.${now}`).order("next_at").limit(TICK_BATCH);
   if (error) throw error;
-  if (!due?.length) return [];
+  const frozen = await frozenWorkspaces();
+  const open = (due || []).filter((row: { workspace_id: string }) => !frozen.has(row.workspace_id));
+  if (!open.length) return [];
   const { data: rows, error: leaseError } = await admin!.from("resume_matches")
     .update({ lease_until: inSeconds(LEASE_SECONDS) })
-    .in("id", due.map((row) => row.id)).eq("state", "pending").or(`lease_until.is.null,lease_until.lt.${now}`)
+    .in("id", open.map((row: { id: string }) => row.id)).eq("state", "pending").or(`lease_until.is.null,lease_until.lt.${now}`)
     .select("id,workspace_id,flow_id,applicant_id,attempts");
   if (leaseError) throw leaseError;
   return rows ?? [];
@@ -238,6 +247,9 @@ async function mayReview(userId: string, workspaceId: string): Promise<boolean> 
   const { data: workspace, error } = await admin!.from("workspaces").select("owner_id").eq("id", workspaceId).maybeSingle();
   if (error) throw error;
   if (!workspace) return false;
+  const { data: frozen, error: frozenError } = await admin!.rpc("workspace_is_frozen", { p_workspace_id: workspaceId });
+  if (frozenError) throw frozenError;
+  if (frozen === true) return false; // scheduled for deletion: nobody works in it
   if (workspace.owner_id === userId) return true;
   const { data: member, error: memberError } = await admin!.from("workspace_members").select("can_applicants").eq("workspace_id", workspaceId).eq("user_id", userId).maybeSingle();
   if (memberError) throw memberError;

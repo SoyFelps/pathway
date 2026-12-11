@@ -311,7 +311,10 @@ async function handle(req: Request): Promise<Response> {
     if (!context.workspace) return fail(req, 403, "This account does not belong to a workspace. Accept a team invitation or create your own workspace first.");
     const workspaceId = context.workspace.id;
     const isOwner = context.isOwner;
-    const canManage = isOwner || (context.premiumActive && Boolean(context.member?.can_manage_team));
+    // A workspace scheduled for deletion (plano-exclusao-agendada.md) has no team management: nobody invites, changes or re-sends anything.
+    const { data: frozen, error: frozenError } = await admin.rpc("workspace_is_frozen", { p_workspace_id: workspaceId });
+    if (frozenError) throw frozenError;
+    const canManage = frozen !== true && (isOwner || (context.premiumActive && Boolean(context.member?.can_manage_team)));
     const requireManager = () => canManage || fail(req, 403, "You do not have permission to manage this team.");
 
     if (body.action === "createInvitation") {
