@@ -91,6 +91,15 @@ test('workers and public pages respect a frozen workspace', () => {
   assert.match(readFn('team/index.ts'), /const canManage = frozen !== true/);
 });
 
+test('sent AI interviews of a frozen workspace are cancelled in Witcher even with the plan still active', () => {
+  const worker = readFn('ai-interview-webhook/index.ts');
+  const cancel = worker.slice(worker.indexOf('async function cancelForPlan'), worker.indexOf('async function syncAfterRace'));
+  assert.match(cancel, /const frozen = await workspaceFrozen\(row\.workspace_id\);/);
+  assert.match(cancel, /if \(!frozen && await premiumActive\(row\.workspace_id\)\)/);
+  assert.match(cancel, /cancel_reason: frozen \? null : "plan"/);
+  assert.match(worker, /rpc\("workspace_is_frozen"/);
+});
+
 test('the deletion e-mails exist in three languages', () => {
   const mail = readFn('billing/workspace-deletion-email.ts');
   assert.match(mail, /está agendado para exclusão/);

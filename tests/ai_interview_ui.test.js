@@ -264,8 +264,8 @@ test('free plan, server side: status is not even requested from Witcher, the wor
   assert.ok(lock > 0 && lock < user.indexOf('callWitcher(witcher, "get", { externalId: row.id })', lock - 400), 'the lock comes before the Witcher call');
   assert.ok(user.includes('locked: true') && user.includes('cancelReason: row.cancel_reason ?? null'));
   const worker = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'ai-interview-webhook', 'index.ts'), 'utf8');
-  assert.ok(worker.includes('async function cancelForPlan()') && worker.includes('cancel_reason: "plan"') && worker.includes('CANCEL_RETRY_SECONDS = 60'));
-  assert.ok(worker.includes('if (await premiumActive(row.workspace_id))'), 'a plan that came back stops the cancellation');
+  assert.ok(worker.includes('async function cancelForPlan()') && worker.includes('cancel_reason: frozen ? null : "plan"') && worker.includes('CANCEL_RETRY_SECONDS = 60'));
+  assert.ok(worker.includes('if (!frozen && await premiumActive(row.workspace_id))'), 'a plan that came back stops the cancellation (unless the workspace is scheduled for deletion)');
   assert.ok(!/state: "cancelled"[^)]*in_progress/.test(worker) && worker.includes('.eq("state", "invited")'), 'only sent, not started interviews are cancelled; one in progress is never cut');
   const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261101140000_free_plan_locks.sql'), 'utf8');
   assert.ok(sql.includes('public.workspace_user_has_active_subscription(workspace_id)') && sql.includes('create policy "workspace applicant reviewers can update applicant status"'));

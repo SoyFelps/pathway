@@ -106,6 +106,13 @@ async function premiumActive(workspaceId: string): Promise<boolean> {
   return data?.status === "active" && Date.parse(data.current_period_end || "") > Date.now();
 }
 
+/** Scheduled for deletion (plano-exclusao-agendada.md): the plan may still be active, but its sent interviews are cancelled all the same. */
+async function workspaceFrozen(workspaceId: string): Promise<boolean> {
+  const { data, error } = await admin!.rpc("workspace_is_frozen", { p_workspace_id: workspaceId });
+  if (error) throw error;
+  return data === true;
+}
+
 /** The row left the waiting states while we worked (moved out, deleted): what we created in Witcher must go too. */
 async function eraseOrphan(rowId: string) {
   await callWitcher(witcher, "delete", { externalId: rowId });
@@ -255,8 +262,9 @@ const CANCEL_RETRY_SECONDS = 60;
 
 /**
  * Interviews that were sent but not started when the workspace lost its plan (the database sets cancel_requested_at): cancelled in
- * Witcher, so the link stops working. A failed try is repeated every minute; if the plan came back meanwhile, or the candidate started,
- * nothing is cancelled. An interview already in progress is never cut: the candidate finishes.
+ * Witcher, so the link stops working. The same happens when the workspace is scheduled for deletion, even with its plan still active
+ * (cancel_reason stays empty then). A failed try is repeated every minute; if the plan came back meanwhile (and the workspace is not
+ * scheduled for deletion), or the candidate started, nothing is cancelled. An interview already in progress is never cut: the candidate finishes.
  */
 async function cancelForPlan(): Promise<number> {
   const now = new Date().toISOString();
@@ -267,7 +275,8 @@ async function cancelForPlan(): Promise<number> {
   for (const row of due ?? []) {
     // Push the next try out first, so an overlapping tick leaves this row alone; a failure below simply keeps that delay.
     await admin!.from("ai_interviews").update({ cancel_requested_at: inSeconds(CANCEL_RETRY_SECONDS) }).eq("id", row.id);
-    if (await premiumActive(row.workspace_id)) {
+    const frozen = await workspaceFrozen(row.workspace_id);
+    if (!frozen && await premiumActive(row.workspace_id)) {
       await admin!.from("ai_interviews").update({ cancel_requested_at: null }).eq("id", row.id);
       continue;
     }
@@ -282,7 +291,7 @@ async function cancelForPlan(): Promise<number> {
         if (!result.ok) { await syncAfterRace(row, live.json); continue; }
       }
       const { error: cancelError } = await admin!.from("ai_interviews")
-        .update({ state: "cancelled", cancel_reason: "plan", impression: null, evaluation_ready: false, cancel_requested_at: null })
+        .update({ state: "cancelled", cancel_reason: frozen ? null : "plan", impression: null, evaluation_ready: false, cancel_requested_at: null })
         .eq("id", row.id).eq("state", "invited");
       if (cancelError) throw cancelError;
       cancelled++;
