@@ -2363,6 +2363,13 @@
   // the first time, the "Create a workspace" window opens by itself. An invited person already has the invited workspace.
   function afterGoogleSignIn() {
     try {
+      // The message of a workspace restored from Settings when no workspace was open (the page reloaded into it).
+      const restoreNotice = sessionStorage.getItem('nellio-restore-notice');
+      if (restoreNotice) {
+        sessionStorage.removeItem('nellio-restore-notice');
+        const parsed = JSON.parse(restoreNotice);
+        if (parsed && typeof parsed.text === 'string' && parsed.text) showToast(parsed.text, Math.min(Number(parsed.ms) || 3000, 9000));
+      }
       const linkedProvider = sessionStorage.getItem('nellio-google-linked');
       if (linkedProvider) {
         sessionStorage.removeItem('nellio-google-linked');
@@ -4904,6 +4911,7 @@
   }
   async function restoreDeletedWorkspace(item, button) {
     if (button) { button.disabled = true; button.textContent = t('Restoring…'); }
+    let notice;
     try {
       const result = await window.PathwayBackend.restoreWorkspace(item.id);
       // The toast shows plain text, so the name goes in as it is. A paid plan that ended during the 30 days, or a scheduled change to Business
@@ -4911,12 +4919,18 @@
       const notes = [result.warning ? t(result.warning) : t('{workspace} was restored.', { workspace: item.name })];
       if (result.planEnded) notes.push(t('Its paid plan ended during the deletion period: your team cannot work there until you subscribe again in My Plan.'));
       if (result.planChangeCancelled) notes.push(t('Its scheduled change to the Business plan was cancelled with the deletion: the renewal stays on the current plan; schedule it again in My Plan if you still want it.'));
-      showToast(notes.join(' '), notes.length > 1 || result.warning ? 9000 : 3000);
+      notice = { text: notes.join(' '), ms: notes.length > 1 || result.warning ? 9000 : 3000 };
     } catch (error) {
-      showToast(error.message || t('The workspace could not be changed. Try again.'), 6000);
+      notice = { text: error.message || t('The workspace could not be changed. Try again.'), ms: 6000 };
     }
     try { setWorkspaceList(await window.PathwayBackend.listMyWorkspaces()); } catch (_) { /* the next page load reads it again */ }
-    if (!workspace) { window.location.reload(); return; }
+    if (!workspace) {
+      // With no open workspace the page reloads into the restored one: the message is shown after the reload, or it would be lost (a failed renewal included).
+      try { sessionStorage.setItem('nellio-restore-notice', JSON.stringify(notice)); } catch (_) { /* storage blocked: the message is lost, the restore is not */ }
+      window.location.reload();
+      return;
+    }
+    showToast(notice.text, notice.ms);
     refreshHeaderSwitcher();
     renderSettings();
   }

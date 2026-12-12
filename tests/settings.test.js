@@ -76,10 +76,10 @@ test('late signed Stripe events cannot recreate a deleted workspace subscription
 
 test('Settings uses a fresh cache version for frontend assets', () => {
   const html = read('index.html');
-  assert.match(html, /styles\.css\?v=mw3-20261211f/);
-  assert.match(html, /backend\.js\?v=mw3-20261211f/);
-  assert.match(html, /auth\.js\?v=mw3-20261211f/);
-  assert.match(html, /builder\.js\?v=mw3-20261211f/);
+  assert.match(html, /styles\.css\?v=mw3-20261211g/);
+  assert.match(html, /backend\.js\?v=mw3-20261211g/);
+  assert.match(html, /auth\.js\?v=mw3-20261211g/);
+  assert.match(html, /builder\.js\?v=mw3-20261211g/);
 });
 
 test('Sign-in and security: shows whether a password is set and Google is connected, and opens change or create password', () => {
@@ -109,4 +109,13 @@ test('the sign-in methods function tells only two yes/no values about the signed
   assert.ok(sql.includes("nullif(btrim(meta ->> 'given_name'), '')") && sql.includes("nullif(btrim(meta ->> 'family_name'), '')"));
   assert.match(sql, /if coalesce\(new\.raw_app_meta_data ->> 'provider', 'email'\) <> 'email' then\s+return new;/);
   assert.ok(sql.includes('insert into public.workspaces (owner_id, name) values (new.id, workspace_name);'));
+});
+
+test('a workspace restored with no workspace open keeps its message across the reload (a failed renewal is not lost)', () => {
+  const builder = read('builder.js');
+  const restore = builder.slice(builder.indexOf('async function restoreDeletedWorkspace'), builder.indexOf('function renderSettings()'));
+  assert.match(restore, /sessionStorage\.setItem\('nellio-restore-notice', JSON\.stringify\(notice\)\);[\s\S]*?window\.location\.reload\(\);/);
+  assert.ok(restore.indexOf("sessionStorage.setItem('nellio-restore-notice'") < restore.indexOf('window.location.reload()'), 'saved before the reload');
+  const boot = builder.slice(builder.indexOf('function afterGoogleSignIn()'), builder.indexOf('function renderNoWorkspace()'));
+  assert.match(boot, /sessionStorage\.getItem\('nellio-restore-notice'\)[\s\S]*?sessionStorage\.removeItem\('nellio-restore-notice'\)[\s\S]*?showToast\(parsed\.text/);
 });
