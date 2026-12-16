@@ -2783,6 +2783,7 @@
   'This account is scheduled for deletion': 'Esta conta está agendada para exclusão',
   'To keep it, open the link we sent by e-mail before the deletion date. If you cannot find it, ask for a new one.': 'Para mantê-la, abra o link que enviamos por e-mail antes da data da exclusão. Se não encontrar, peça um novo.',
   'Send restore link': 'Enviar link para restaurar',
+  'Is this account scheduled for deletion?': 'Esta conta está agendada para exclusão?',
   'If this account is scheduled for deletion, we sent a restore link to {email}. It may take a few minutes.': 'Se esta conta estiver agendada para exclusão, enviamos um link para restaurar para {email}. Pode levar alguns minutos.',
   'Restore account': 'Restaurar conta',
   'Restore your Nellio account?': 'Restaurar sua conta Nellio?',

@@ -186,8 +186,17 @@ test('delete-account Edge Function is explicitly JWT-protected and frontend asse
   const config = read('supabase/config.toml');
   const html = read('index.html');
   assert.match(config, /\[functions\.delete-account\]\s*\nverify_jwt = true/);
-  assert.match(html, /styles\.css\?v=mw3-20261211g/);
-  assert.match(html, /backend\.js\?v=mw3-20261211g/);
-  assert.match(html, /auth\.js\?v=mw3-20261211g/);
-  assert.match(html, /builder\.js\?v=mw3-20261211g/);
+  assert.match(html, /styles\.css\?v=mw3-20261216a/);
+  assert.match(html, /backend\.js\?v=mw3-20261216a/);
+  assert.match(html, /auth\.js\?v=mw3-20261216a/);
+  assert.match(html, /builder\.js\?v=mw3-20261216a/);
+});
+
+test('a sign-up refused because the e-mail has an account also offers a restore link (same answer for any address)', () => {
+  const auth = fs.readFileSync(path.join(__dirname, '..', 'auth.js'), 'utf8');
+  assert.match(auth, /existingAccountEmail = state\.mode === 'signup' && \/User already registered\|already been registered\|email_exists\/i\.test/);
+  const block = auth.slice(auth.indexOf("id=\"signup-restore-link\""), auth.indexOf("if (!isInvite && state.mode === 'signin')"));
+  assert.match(block, /requestAccountRestoreLink\(address\)/);
+  assert.match(block, /If this account is scheduled for deletion, we sent a restore link to \{email\}/);
+  assert.match(auth, /t\('Is this account scheduled for deletion\?'\)/);
 });

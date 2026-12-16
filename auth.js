@@ -10,6 +10,9 @@
   const esc = value => window.PathwayCore.esc(value);
   let onAuthenticated = null;
   let busy = false;
+  // The address a sign-up was refused for because an account already has it. Supabase answers the same for an account scheduled for deletion,
+  // so the message offers a restore link too (plano-exclusao-agendada.md); the server answers the same whether or not the address is scheduled.
+  let existingAccountEmail = '';
   let state = { mode: 'signup', workspaceName: '', firstName: '', lastName: '', email: '', password: '' };
   let inviteToken = '';
   let invitePreview = null;
@@ -141,6 +144,24 @@
     });
     root.querySelector('#auth-form').addEventListener('submit', submitAuth);
     mountOAuthButtons();
+    if (errorMessage && state.mode === 'signup' && existingAccountEmail && existingAccountEmail === state.email) {
+      root.querySelector('.auth-error')?.insertAdjacentHTML('beforeend', ` ${t('Is this account scheduled for deletion?')} <button class="auth-forgot-link auth-inline-link" id="signup-restore-link" type="button">${t('Send restore link')}</button>`);
+      root.querySelector('#signup-restore-link')?.addEventListener('click', async () => {
+        if (busy) return;
+        const address = existingAccountEmail;
+        busy = true; captureForm(); state.password = '';
+        const button = root.querySelector('#signup-restore-link');
+        if (button) { button.disabled = true; button.textContent = t('Sending link…'); }
+        try {
+          await window.PathwayBackend.requestAccountRestoreLink(address);
+          busy = false; existingAccountEmail = '';
+          renderAuth('', t('If this account is scheduled for deletion, we sent a restore link to {email}. It may take a few minutes.', { email: address }));
+        } catch (error) {
+          busy = false; existingAccountEmail = '';
+          renderAuth(friendlyError(error));
+        }
+      });
+    }
     if (!isInvite && state.mode === 'signin') {
       const forgotPassword = document.createElement('button');
       forgotPassword.className = 'auth-forgot-link';
@@ -426,6 +447,7 @@
     } catch (error) {
       busy = false;
       if (state.mode === 'signin' && isScheduledAccountError(error)) { state.password = ''; renderScheduledAccount(state.email); return; }
+      existingAccountEmail = state.mode === 'signup' && /User already registered|already been registered|email_exists/i.test(String(error && error.message || '')) ? state.email : '';
       renderAuth(friendlyError(error));
     }
   }
