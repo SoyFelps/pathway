@@ -1750,3 +1750,5 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .team-invite-item{transition:background .4s}.team-invite-item.is-highlighted{background:var(--tint);border-radius:8px}
 .modal #iv-error,.modal #ivf-error{color:var(--red);font-size:13px;font-weight:600;line-height:1.45;margin:10px 0 2px}
 .job-work-tags{order:4;margin:-4px 0 22px}
+.stage-auto{display:inline-flex;align-items:center;justify-content:center;color:var(--green-text,var(--green));flex:none}
+.stage-legend{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:12px;color:var(--muted)}

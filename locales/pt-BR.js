@@ -89,6 +89,11 @@
 
   // Job editor: the job's language
   'Job language': 'Idioma da vaga',
+  'The candidate receives an AI interview invitation by e-mail.': 'O candidato recebe por e-mail o convite para a entrevista com IA.',
+  'An interview is created for the candidate, waiting to be scheduled.': 'É criada uma entrevista para o candidato, aguardando agendamento.',
+  'The candidate receives the culture fit test by e-mail.': 'O candidato recebe por e-mail o teste de fit cultural.',
+  'The candidate receives the behavioral profile test by e-mail.': 'O candidato recebe por e-mail o teste de perfil comportamental.',
+  'Columns with this icon start an action when a candidate is moved to them.': 'As colunas com este ícone iniciam uma ação quando um candidato é movido para elas.',
   'Work model': 'Modelo de trabalho',
   'Not specified': 'Não informado',
   'Remote': 'Remoto',

@@ -92,3 +92,10 @@ test('job work model: editor fields, clean-up and labels on the job page', () =>
   assert.ok(candidate.includes('</h1>${workChipsHtml(flow)}<div class="job-description">'), 'the labels sit right below the job title');
   assert.ok(builder.includes("['input', 'change'].forEach(name => workLocationInput.addEventListener(name"), 'a city picked from the list is saved');
 });
+
+test('customize stages: columns that start an action are marked with an icon and a tooltip', () => {
+  const builder = read('builder.js');
+  for (const key of ['ai_interview', 'interview', 'team_fit', 'behavioral']) assert.ok(new RegExp(key + ": t\\('").test(builder), key + ' has its automation text');
+  assert.ok(builder.includes('${automation ? `<span class="stage-auto"') && builder.includes('<p class="stage-legend">'));
+  assert.ok(read('styles.css').includes('.stage-legend{'));
+});
