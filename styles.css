@@ -1749,3 +1749,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media print{.no-print,.candidate-header,.candidate-footer{display:none!important}.behavior-profile-card{border:0}.candidate-app{background:none}}
 .team-invite-item{transition:background .4s}.team-invite-item.is-highlighted{background:var(--tint);border-radius:8px}
 .modal #iv-error,.modal #ivf-error{color:var(--red);font-size:13px;font-weight:600;line-height:1.45;margin:10px 0 2px}
+.job-work-tags{order:4;margin:-4px 0 22px}
