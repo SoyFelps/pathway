@@ -1748,3 +1748,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media(max-width:560px){.behavior-pair{grid-template-columns:1fr}.behavior-step-label{font-size:10px}.behavior-spectra li{grid-template-columns:minmax(64px,90px) 1fr minmax(64px,90px)}}
 @media print{.no-print,.candidate-header,.candidate-footer{display:none!important}.behavior-profile-card{border:0}.candidate-app{background:none}}
 .team-invite-item{transition:background .4s}.team-invite-item.is-highlighted{background:var(--tint);border-radius:8px}
+.modal #iv-error,.modal #ivf-error{color:var(--red);font-size:13px;font-weight:600;line-height:1.45;margin:10px 0 2px}
