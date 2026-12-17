@@ -22,7 +22,7 @@ test('legal.html holds the Terms of Use, Privacy Policy, Data Processing Terms a
   const html = read('legal.html');
   for (const id of ['terms', 'privacy', 'processing', 'subprocessors']) assert.ok(html.includes(`<article id="${id}"`), `section ${id}`);
   assert.ok(html.includes('<title>Terms of Use and Privacy Policy · Nellio</title>'));
-  assert.ok(html.includes('Version 2026-12-16-v14'));
+  assert.ok(html.includes('Version 2026-12-17-v15'));
 });
 
 test('the legal text covers the points that protect the company and the data subjects', () => {
@@ -41,15 +41,18 @@ test('the published legal pages have no placeholders: the company details are fi
     const html = read(file);
     assert.equal(/legal-todo|[(LAWYER|ADVOGADO|ABOGADO)|[[A-Z ]{6,}]/.test(html), false, `${file}: no placeholder or lawyer note on the page (they live in beforegolive.md)`);
     assert.ok(html.includes('CNPJ 51.492.884/0001-80') && html.includes('Felipe Grossi Parreiras (OAB/MG 199.259)'), `${file}: company`);
-    assert.ok(html.includes('<a href="mailto:nellioapp@gmail.com">nellioapp@gmail.com</a>'), `${file}: contact e-mail`);
+    const [contact, privacy] = file === 'legal-pt.html' ? ['contato', 'privacidade'] : ['contact', 'privacy'];
+    assert.ok(html.includes(`<a href="mailto:${contact}@nellio.app">${contact}@nellio.app</a>`), `${file}: contact e-mail`);
+    assert.ok(html.includes(`<a href="mailto:${privacy}@nellio.app">${privacy}@nellio.app</a>`), `${file}: privacy e-mail`);
+    assert.equal(html.includes('gmail.com'), false, `${file}: no personal Gmail address`);
     assert.equal(/sk_(live|test)_|whsec_|sb_publishable_|service_role|0x4AAAA/.test(html), false, file);
   }
 });
 
 const LEGAL_PAGES = [
-  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-16-v14' },
-  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-16-v14' },
-  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-16-v14' },
+  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-17-v15' },
+  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-17-v15' },
+  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-17-v15' },
 ];
 const count = (html, re) => (html.match(re) || []).length;
 
