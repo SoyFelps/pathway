@@ -68,3 +68,10 @@ test('plan cards: the highlighted card is Business, but an Agency workspace sees
   assert.equal(highlighted(undefined), 'business');
   assert.equal(highlighted('agency'), 'agency');
 });
+
+test('interviews: Join meeting disappears once the room is closed (2 hours after the start)', () => {
+  const builder = read('builder.js');
+  assert.ok(builder.includes('const INTERVIEW_ROOM_CLOSE_MS = 2 * 60 * 60 * 1000;'));
+  assert.ok(builder.includes('INTERVIEW_ON.includes(row.state) && !interviewRoomClosed(row)'));
+  assert.match(read('supabase/functions/meetings/logic.ts'), /CLOSE_AFTER_MINUTES = 120;/);
+});

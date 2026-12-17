@@ -528,7 +528,10 @@
   // A Nellio room has two links (2026-11-25): the CANDIDATE link (meeting_link, in the candidate's e-mails) and the TEAM link, the one the
   // team uses ("Join meeting"): the role in the room comes from the link. Any other link (Meet, Zoom) is the same for everyone.
   const teamJoinLink = row => (row && NELLIO_MEETING_LINK.test(String(row.meetingLink || '')) ? row.teamMeetingLink || null : (row && row.meetingLink) || null);
-  const interviewJoinable = row => Boolean(row && row.kind === 'online' && teamJoinLink(row) && INTERVIEW_ON.includes(row.state));
+  // The Nellio room closes 2 hours after the start (same rule as CLOSE_AFTER_MINUTES in the meetings function): after that there is nothing to join.
+  const INTERVIEW_ROOM_CLOSE_MS = 2 * 60 * 60 * 1000;
+  const interviewRoomClosed = row => Boolean(row && row.startsAt && new Date(row.startsAt).getTime() + INTERVIEW_ROOM_CLOSE_MS <= Date.now());
+  const interviewJoinable = row => Boolean(row && row.kind === 'online' && teamJoinLink(row) && INTERVIEW_ON.includes(row.state) && !interviewRoomClosed(row));
   // On the local app (localhost), a staging room link (nellio.app/lab/room.html) opens the local copy of the room, which shares the sign-in of the app.
   const meetingHref = link => (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^https:\/\/nellio\.app\/lab\/room\.html#/.test(link) ? 'meeting.html' + link.slice(link.indexOf('#')) : link);
   const openInterviewMeeting = row => { if (interviewJoinable(row)) window.open(meetingHref(teamJoinLink(row)), '_blank', 'noopener'); };
