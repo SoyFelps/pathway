@@ -437,6 +437,33 @@
     if (error) throw translatedError(error);
     return Number(data) || 0;
   }
+  // New-candidate e-mails (Notifications page): the signed-in person's choice for one workspace ('daily', 'instant' or 'off').
+  async function getNewCandidateEmailSetting(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.rpc('get_new_candidate_email_setting', { p_workspace_id: workspaceId });
+    if (error) throw translatedError(error);
+    return data || 'daily';
+  }
+  async function setNewCandidateEmailSetting(workspaceId, mode) {
+    await requireSession();
+    const { data, error } = await client.rpc('set_new_candidate_email_setting', { p_workspace_id: workspaceId, p_mode: mode });
+    if (error) throw translatedError(error);
+    return data;
+  }
+  // The browser's time zone, so the daily summary arrives at 8 AM for this person. Sent once per page load; failures are ignored.
+  let timeZoneSent = false;
+  async function sendMyTimeZone() {
+    if (timeZoneSent) return;
+    let zone = '';
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return; }
+    if (!zone || zone.length > 64) return;
+    timeZoneSent = true;
+    try { await client.rpc('set_my_time_zone', { p_time_zone: zone }); } catch (_) { timeZoneSent = false; }
+  }
+  // The new-candidate e-mail links to "#applicants=<job>&workspace=<id>": the workspace in the address is opened first.
+  function workspaceFromAddress() {
+    try { return new URLSearchParams(String(window.location.hash || '').replace(/^#/, '')).get('workspace') || ''; } catch (_) { return ''; }
+  }
   const mapCultureRater = row => ({ id: row.id, companyId: row.company_id || row.companyId, name: row.name, email: row.email, state: row.state, roleTitle: row.role_title || row.roleTitle || '', invitedBy: row.invited_by || row.invitedBy || null, invitedAt: row.invited_at || row.invitedAt, completedAt: row.completed_at || row.completedAt || null, expiresAt: row.expires_at || row.expiresAt });
   // The open invitations (at most one per company). Only people who manage companies can read them.
   async function listCultureRaters(workspaceId) {
@@ -1219,6 +1246,8 @@
     if (!authData.session) return { session: null, workspace: null, workspaces: [], flows: [], companies: [], teamMember: null, canCreateWorkspace: false };
     const user = authData.session.user;
     const [profile, workspaces] = await Promise.all([getMyProfile().catch(() => null), listMyWorkspaces()]);
+    if (!preferredWorkspaceId) preferredWorkspaceId = workspaceFromAddress();
+    void sendMyTimeZone();
     // A workspace the person OWNS that is scheduled for deletion cannot be opened (it is restored from Settings). One they are a MEMBER of opens
     // on the "scheduled for deletion" screen, unless another workspace can be opened instead.
     const usable = workspaces.filter(row => !(row.isOwner && row.deletionAt));
@@ -1760,6 +1789,8 @@
     setCompanyRejectionEmail,
     listRejectionEmails,
     cancelRejectionEmails,
+    getNewCandidateEmailSetting,
+    setNewCandidateEmailSetting,
     listCultureRaters,
     resendCultureTest,
     cancelCultureTest,

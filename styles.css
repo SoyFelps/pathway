@@ -1757,3 +1757,5 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .company-culture-line+.company-culture-line{margin-top:4px}
 .rejection-body{min-height:260px}
 .applicant-rejection-slot{display:contents}.applicant-rejection-done{font-size:12px;color:var(--text-subtle)}
+/* New-candidate e-mails: the choice in "Configure notifications" (the option cards are the downgrade window's) */
+.notif-settings-options{border:0;margin:0;padding:0;min-width:0}.notif-settings-options .form-label{margin-bottom:2px}

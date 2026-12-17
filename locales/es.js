@@ -2856,4 +2856,18 @@
   'The text is too long (5000 characters at most).': 'El texto es demasiado largo (5000 caracteres como máximo).',
   'Too many at once.': 'Son demasiados a la vez.',
   'You do not have permission to change this company.': 'No tienes permiso para cambiar esta empresa.',
+  // New-candidate e-mails (Notifications page)
+  'Configure notifications': 'Configurar notificaciones',
+  'E-mails about new candidates in the jobs you follow in this workspace. Each workspace has its own choice.': 'Correos sobre candidatos nuevos en las vacantes que sigues en este workspace. Cada workspace tiene su propia elección.',
+  'E-mail me about new candidates': 'Avisarme por correo sobre candidatos nuevos',
+  'Daily summary': 'Resumen diario',
+  'One e-mail at 8 AM with the candidates of the last 24 hours. No e-mail on days without new candidates.': 'Un correo a las 8:00 con los candidatos de las últimas 24 horas. Los días sin candidatos nuevos, ningún correo.',
+  'As they arrive': 'En el momento',
+  'An e-mail shortly after new candidates apply. Candidates who arrive close together come in the same e-mail.': 'Un correo poco después de que se postulen candidatos nuevos. Quienes llegan seguidos vienen en el mismo correo.',
+  'Off': 'Desactivado',
+  'No e-mail. New candidates still show in the bell.': 'Ningún correo. Los candidatos nuevos siguen apareciendo en la campana.',
+  'New-candidate e-mails turned off.': 'Correos de candidatos nuevos desactivados.',
+  'You will get an e-mail as new candidates arrive.': 'Recibirás un correo cuando lleguen candidatos nuevos.',
+  'You will get a daily summary at 8 AM.': 'Recibirás un resumen diario a las 8:00.',
+  'Choose how you want to be told about new candidates.': 'Elige cómo quieres que te avisemos de candidatos nuevos.',
 };

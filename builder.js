@@ -472,9 +472,10 @@
     currentId = null; selectedId = null;
     notificationMonthOpen = false; // every visit starts with "Last 30 days" folded
     notificationPageSignature = '';
-    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('')}<main class="notifications-page"><div class="reports-heading"><div><h1>${t('Notifications')}</h1><p>${t('Everything you were notified about in the last 30 days, including what you have already seen.')}</p></div></div><div id="notifications-content" aria-live="polite" aria-busy="true"></div></main></div></div>`;
+    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('')}<main class="notifications-page"><div class="reports-heading"><div><h1>${t('Notifications')}</h1><p>${t('Everything you were notified about in the last 30 days, including what you have already seen.')}</p></div><button class="btn" type="button" id="notif-configure">${t('Configure notifications')}</button></div><div id="notifications-content" aria-live="polite" aria-busy="true"></div></main></div></div>`;
     bindSidebar(); bindPlanControl();
     root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); hasPermission('flows') ? renderDashboard() : renderAccessMessage('flows'); });
+    root.querySelector('#notif-configure')?.addEventListener('click', () => { void showNotificationSettings(); });
     const content = root.querySelector('#notifications-content');
     content.addEventListener('click', event => {
       const toggle = event.target.closest('#notif-month-toggle');
@@ -500,6 +501,40 @@
       content.innerHTML = '<div class="auth-error show" role="alert">' + esc(t('Could not load the notifications: {reason}', { reason: error.message || t('check your connection and try again') })) + '</div><button class="btn" id="notifications-retry" style="margin-top:12px">' + t('Try again') + '</button>';
       content.querySelector('#notifications-retry')?.addEventListener('click', () => { void renderNotifications(); });
     }
+  }
+  // New-candidate e-mails (owner decisions 2026-12-17): each person chooses, for the workspace open now, a daily summary at 8 AM
+  // (default), an e-mail as candidates arrive (grouped every 15 minutes) or nothing. Same candidates as the bell.
+  const NEW_CANDIDATE_EMAIL_MODES = [
+    ['daily', 'Daily summary', 'One e-mail at 8 AM with the candidates of the last 24 hours. No e-mail on days without new candidates.'],
+    ['instant', 'As they arrive', 'An e-mail shortly after new candidates apply. Candidates who arrive close together come in the same e-mail.'],
+    ['off', 'Off', 'No e-mail. New candidates still show in the bell.'],
+  ];
+  async function showNotificationSettings() {
+    if (!workspace || !hasPermission('applicants')) return;
+    const ws = workspace;
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${esc(ws.name)}</div><h2>${t('Configure notifications')}</h2><p>${t('E-mails about new candidates in the jobs you follow in this workspace. Each workspace has its own choice.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div id="notif-settings-body"><p class="field-help">${t('Loading…')}</p></div>`);
+    const body = modalRoot.querySelector('#notif-settings-body');
+    const bindModalClose = () => body?.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeModal));
+    let mode = 'daily';
+    try { mode = await window.PathwayBackend.getNewCandidateEmailSetting(ws.id); }
+    catch (error) { if (body) body.innerHTML = '<div class="auth-error show" role="alert">' + esc(error.message || t('Please try again.')) + '</div><div class="modal-actions"><button class="btn" type="button" data-close>' + t('Close') + '</button></div>'; bindModalClose(); return; }
+    if (!body || !body.isConnected) return;
+    body.innerHTML = `<fieldset class="notif-settings-options"><legend class="form-label">${t('E-mail me about new candidates')}</legend><div class="downgrade-options">${NEW_CANDIDATE_EMAIL_MODES.map(([value, label, help]) => `<label class="downgrade-option"><input type="radio" name="new-candidate-email" value="${value}"${value === mode ? ' checked' : ''}><span><strong>${t(label)}</strong><small>${t(help)}</small></span></label>`).join('')}</div></fieldset><div class="auth-error" id="notif-settings-error" role="alert"></div><div class="modal-actions"><button class="btn" type="button" data-close>${t('Cancel')}</button><button class="btn btn-primary" type="button" id="notif-settings-save">${t('Save')}</button></div>`;
+    bindModalClose();
+    const save = body.querySelector('#notif-settings-save');
+    save.addEventListener('click', async () => {
+      const chosen = body.querySelector('input[name="new-candidate-email"]:checked')?.value || 'daily';
+      save.disabled = true;
+      try {
+        await window.PathwayBackend.setNewCandidateEmailSetting(ws.id, chosen);
+        closeModal();
+        showToast(chosen === 'off' ? t('New-candidate e-mails turned off.') : chosen === 'instant' ? t('You will get an e-mail as new candidates arrive.') : t('You will get a daily summary at 8 AM.'));
+      } catch (error) {
+        save.disabled = false;
+        const box = body.querySelector('#notif-settings-error');
+        if (box) { box.textContent = error.message || t('Please try again.'); box.classList.add('show'); }
+      }
+    });
   }
   function startNotifications() {
     if (!notifObserver) { notifObserver = new MutationObserver(() => mountNotificationBell()); notifObserver.observe(root, { childList: true }); }
@@ -7604,6 +7639,10 @@ The {company} team`;
     else if (frozenAt) { if (requestedPage === 'settings') renderSettings(); else renderFrozenWorkspace(); }
     else if (requestedPage === 'my-companies') renderMyCompanies();
     else if (requestedPage === 'applicants') void renderApplicants();
+    else if (requestedPage.startsWith('applicants=')) { // the link of the new-candidate e-mail
+      const jobId = new URLSearchParams(requestedPage).get('applicants') || '';
+      applicantFilter = /^[0-9a-f-]{36}$/i.test(jobId) ? jobId : ''; void renderApplicants();
+    }
     else if (requestedPage === 'interviews') void renderInterviews();
     else if (requestedPage === 'reports') void renderReports();
     else if (requestedPage === 'diversity') void renderDiversity();
