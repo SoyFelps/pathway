@@ -760,7 +760,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media(max-width:760px){.canvas-zoom-controls{left:auto;right:196px;bottom:16px}}
 .candidate-field select{-webkit-appearance:none;appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%278%27 viewBox=%270 0 12 8%27%3E%3Cpath d=%27M1 1.5l5 5 5-5%27 fill=%27none%27 stroke=%27%23748178%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px;min-height:41px}
 .candidate-pronouns-other{margin-top:8px}.candidate-pronouns-other[hidden]{display:none}
-.candidate-field.combo{position:relative}
+.combo{position:relative}
 .combo-list{position:absolute;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px var(--shadow-md);max-height:260px;overflow:auto;z-index:20}
 .combo-list[hidden]{display:none}
 .combo-option,.combo-note{padding:8px 10px;border-radius:7px;font-size:13px;color:var(--text-heading);line-height:1.35}
@@ -960,7 +960,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media(max-width:760px){.applicants-tools{flex-wrap:wrap}.job-combobox{flex:1 1 100%}.applicants-tools .applicants-search{flex:1 1 140px}}
 
 /* Searchable country and city fields get the same chevron as the Pronouns select, so they read as "pick from a list". */
-.candidate-field.combo input[role="combobox"]{padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%278%27 viewBox=%270 0 12 8%27%3E%3Cpath d=%27M1 1.5l5 5 5-5%27 fill=%27none%27 stroke=%27%23748178%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
+.field-group.combo input[role="combobox"],.candidate-field.combo input[role="combobox"]{padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%278%27 viewBox=%270 0 12 8%27%3E%3Cpath d=%27M1 1.5l5 5 5-5%27 fill=%27none%27 stroke=%27%23748178%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
 /* Undo offer after deleting a step in the job editor (shown only until the next action). */
 .undo-bar{position:fixed;bottom:90px;left:calc((100vw - 340px) / 2);transform:translateX(-50%);z-index:101;display:flex;align-items:center;gap:12px;max-width:min(520px,92vw);padding:7px 8px 7px 14px;border-radius:9px;background:var(--forest);color:white;font-size:12px;line-height:1.4;box-shadow:0 5px 20px var(--shadow-md)}
 .undo-bar button{flex:0 0 auto;padding:4px 12px;border:1px solid currentColor;border-radius:7px;background:transparent;color:white;font:700 12px var(--sans);cursor:pointer}
