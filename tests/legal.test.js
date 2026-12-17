@@ -22,7 +22,7 @@ test('legal.html holds the Terms of Use, Privacy Policy, Data Processing Terms a
   const html = read('legal.html');
   for (const id of ['terms', 'privacy', 'processing', 'subprocessors']) assert.ok(html.includes(`<article id="${id}"`), `section ${id}`);
   assert.ok(html.includes('<title>Terms of Use and Privacy Policy · Nellio</title>'));
-  assert.ok(html.includes('Version 2026-12-17-v15'));
+  assert.ok(html.includes('Version 2026-12-17-v16'));
 });
 
 test('the legal text covers the points that protect the company and the data subjects', () => {
@@ -50,9 +50,9 @@ test('the published legal pages have no placeholders: the company details are fi
 });
 
 const LEGAL_PAGES = [
-  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-17-v15' },
-  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-17-v15' },
-  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-17-v15' },
+  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-17-v16' },
+  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-17-v16' },
+  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-17-v16' },
 ];
 const count = (html, re) => (html.match(re) || []).length;
 
