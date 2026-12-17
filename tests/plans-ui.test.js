@@ -57,3 +57,14 @@ test('plans: after a checkout the list of workspaces is read again, so the heade
   assert.match(body, /setWorkspaceList\(await window\.PathwayBackend\.listMyWorkspaces\(\)\)/);
   assert.ok(body.indexOf('listMyWorkspaces') < body.indexOf('renderMyPlan()'), 'the list is read before the screen is drawn');
 });
+
+test('plan cards: the highlighted card is Business, but an Agency workspace sees Agency highlighted', () => {
+  const window = {};
+  new Function('window', read('pathway.js'))(window);
+  const view = { t: s => s, tn: (one, other, n) => (n === 1 ? one : other).replace('{count}', n), esc: s => String(s) };
+  const highlighted = current => (window.PathwayCore.planCardsHtml(view, {}, current).match(/plan-card plan-card-premium[^>]*data-plan-card="(\w+)"/) || [])[1];
+  assert.equal(highlighted('free'), 'business');
+  assert.equal(highlighted('business'), 'business');
+  assert.equal(highlighted(undefined), 'business');
+  assert.equal(highlighted('agency'), 'agency');
+});

@@ -360,10 +360,12 @@
       business: t('Publish jobs and hire with your team.'),
       agency: t('For agencies and recruiters hiring for several companies.')
     };
+    // The highlighted card is Business, except for an Agency workspace: its own plan is the one highlighted (never nudge it towards a downgrade).
+    const highlighted = current === 'agency' ? 'agency' : 'business';
     return '<div class="plan-grid plan-grid-three">' + ['free', 'business', 'agency'].map(id => {
       const plan = PLANS[id];
       const isCurrent = current === id;
-      return '<article class="plan-card' + (id === 'business' ? ' plan-card-premium' : '') + (isCurrent ? ' plan-card-current' : '') + '" data-plan-card="' + id + '">'
+      return '<article class="plan-card' + (id === highlighted ? ' plan-card-premium' : '') + (isCurrent ? ' plan-card-current' : '') + '" data-plan-card="' + id + '">'
         + '<h3>' + plan.name + (isCurrent ? ' <span class="plan-current-tag">' + esc(t('Current plan')) + '</span>' : '') + '</h3>'
         + '<div class="plan-price">' + esc(plan.price) + (id === 'free' ? '' : '<span> ' + esc(t('/ month')) + '</span>') + '</div>'
         + '<p class="plan-tagline">' + esc(taglines[id]) + '</p><ul class="plan-features">' + features[id] + '</ul>' + (buttons[id] || '') + '</article>';
