@@ -176,6 +176,9 @@
         : null;
       if (normalized.companyProfile && !normalized.companyId) normalized.companyId = profileId;
     } else normalized.companyProfile = null;
+    // Work model (remote / hybrid / on-site, or not informed) and, for hybrid and on-site, where the job is. Shown to candidates as labels.
+    normalized.workMode = WORK_MODES.includes(normalized.workMode) ? normalized.workMode : '';
+    normalized.workLocation = normalized.workMode === 'hybrid' || normalized.workMode === 'onsite' ? (typeof normalized.workLocation === 'string' ? normalized.workLocation.trim().slice(0, 150) : '') : '';
     normalized.candidateInfoFields = normalized.candidateInfoFields || {};
     OPTIONAL_FIELDS.forEach(field => { normalized.candidateInfoFields[field.key] = Boolean(normalized.candidateInfoFields[field.key]); });
     normalized.nodes = Array.isArray(normalized.nodes) ? normalized.nodes : [];
@@ -340,6 +343,7 @@
     agency: { id: 'agency', name: 'Agency', price: 'US$ 200', companies: 10, seats: 6 }
   };
   // The three plan cards. `view` = { t, tn, esc } of the screen; `actions` = the button html of each card; `current` marks the plan in use.
+  const WORK_MODES = ['remote', 'hybrid', 'onsite'];
   function planCardsHtml(view, actions, current) {
     const { t, tn, esc } = view;
     const buttons = actions || {};
@@ -372,5 +376,5 @@
     }).join('') + '</div>';
   }
 
-  window.PathwayCore = { normalizeIdDocument, PLANS, planCardsHtml, END_LABEL, lockEndSteps, infoFieldLabel, candidateKey, groupApplicants, STORAGE_KEY, ANSWERS_KEY, REQUIRED_FIELDS, OPTIONAL_FIELDS, FIELD_META, clone, uid, esc, isDigitsOnlyAnswer, createNode, flowIsUsable, createFlow, createSampleFlow, normalizeFlow, nextNode, startAfterInfo, encodeFlow, decodeFlow, saveFlows, loadFlows };
+  window.PathwayCore = { WORK_MODES, normalizeIdDocument, PLANS, planCardsHtml, END_LABEL, lockEndSteps, infoFieldLabel, candidateKey, groupApplicants, STORAGE_KEY, ANSWERS_KEY, REQUIRED_FIELDS, OPTIONAL_FIELDS, FIELD_META, clone, uid, esc, isDigitsOnlyAnswer, createNode, flowIsUsable, createFlow, createSampleFlow, normalizeFlow, nextNode, startAfterInfo, encodeFlow, decodeFlow, saveFlows, loadFlows };
 })();

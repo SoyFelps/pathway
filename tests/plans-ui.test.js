@@ -75,3 +75,20 @@ test('interviews: Join meeting disappears once the room is closed (2 hours after
   assert.ok(builder.includes('INTERVIEW_ON.includes(row.state) && !interviewRoomClosed(row)'));
   assert.match(read('supabase/functions/meetings/logic.ts'), /CLOSE_AFTER_MINUTES = 120;/);
 });
+
+test('job work model: editor fields, clean-up and labels on the job page', () => {
+  const window = {};
+  new Function('window', read('pathway.js'))(window);
+  const C = window.PathwayCore;
+  const flow = extra => C.normalizeFlow({ ...C.createFlow('Acme', 'Designer', 'Text'), ...extra });
+  assert.equal(flow({}).workMode, '');
+  assert.equal(flow({ workMode: 'remote', workLocation: 'Lisbon' }).workLocation, '', 'remote has no location');
+  assert.equal(flow({ workMode: 'hybrid', workLocation: '  Lisbon, Portugal ' }).workLocation, 'Lisbon, Portugal');
+  assert.equal(flow({ workMode: 'onsite', workLocation: 'x'.repeat(400) }).workLocation.length, 150);
+  assert.equal(flow({ workMode: 'anywhere' }).workMode, '', 'unknown values are dropped');
+  const builder = read('builder.js'), candidate = read('candidate.js');
+  assert.ok(builder.includes('id="role-work-mode"') && builder.includes('id="role-work-location"') && builder.includes('data-geo="city"'));
+  assert.ok(builder.indexOf('id="role-description"') < builder.indexOf('id="role-work-mode"') && builder.indexOf('id="role-work-mode"') < builder.indexOf('role-requirements-label'), 'below the job description, above the requirements');
+  assert.ok(candidate.includes('${workChipsHtml(flow)}</div>'), 'the labels sit with the other chips');
+  assert.ok(builder.includes("['input', 'change'].forEach(name => workLocationInput.addEventListener(name"), 'a city picked from the list is saved');
+});

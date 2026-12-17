@@ -89,6 +89,11 @@
 
   // Job editor: the job's language
   'Job language': 'Idioma de la vacante',
+  'Work model': 'Modalidad de trabajo',
+  'Not specified': 'No especificada',
+  'Remote': 'Remoto',
+  'Hybrid': 'Híbrido',
+  'On-site': 'Presencial',
   'Choose the language…': 'Elige el idioma…',
   'We could not tell the language of the job description. Choose it manually. Until then the job page and the confirmation e-mail are in English, and AI interviews are not sent.': 'No pudimos identificar el idioma de la descripción de la vacante. Elígelo manualmente. Hasta entonces, la página de la vacante y el correo de confirmación estarán en inglés, y las entrevistas con IA no se enviarán.',
   'Chosen by you.': 'Elegido por ti.',
