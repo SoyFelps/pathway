@@ -2433,6 +2433,69 @@
   // (no account needed). A newer answer replaces the older one; tests already sent keep the culture they were sent with.
   let cultureProfiles = new Map();
   let cultureRaters = new Map();
+  // ---- Automatic rejection e-mail of each company (owner decisions 2026-12-17): off by default; sent 24 hours after a candidate of one of
+  // its jobs enters Failed. Until the text is edited, each candidate gets the default text in the job's language; an edited text goes to
+  // every job (one text). The default text is also the translation key, kept equal to supabase/functions/rejection-email/email.ts by a test.
+  let rejectionSettings = new Map();
+  const REJECTION_DEFAULT_BODY = `Hi {name},
+
+Thank you for your interest in the {job} position at {company} and for the time you put into your application.
+
+At this time, we have decided not to move forward with your application to the next steps of this process.
+
+You are very welcome to apply for other {company} jobs in the future. We hope to hear from you again.
+
+We wish you all the best in your search.
+
+The {company} team`;
+  async function loadCompanyRejectionSettings() {
+    if (!workspace) return;
+    const rows = await window.PathwayBackend.listCompanyRejectionSettings(workspace.id).catch(() => null);
+    if (rows) rejectionSettings = new Map(rows.map(item => [item.companyId, item]));
+  }
+  function companyRejectionLine(company) {
+    const setting = rejectionSettings.get(company.id);
+    return setting && setting.enabled
+      ? '<span class="company-culture-dot is-done"></span>' + esc(t('Rejection e-mail: on'))
+      : '<span class="company-culture-dot"></span>' + esc(t('Rejection e-mail: off'));
+  }
+  function paintCompanyRejectionLines() {
+    root.querySelectorAll('[data-company-rejection-line]').forEach(node => {
+      const company = companies.find(item => item.id === node.dataset.companyRejectionLine);
+      if (company) node.innerHTML = companyRejectionLine(company);
+    });
+  }
+  function showCompanyRejection(company) {
+    const setting = rejectionSettings.get(company.id) || { enabled: false, customBody: null };
+    const defaultText = t(REJECTION_DEFAULT_BODY);
+    let usesDefault = !setting.customBody;
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${esc(company.name)}</div><h2>${t('Rejection e-mail')}</h2><p>${t('Sent automatically to candidates of this company\'s jobs 24 hours after they enter Failed.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div>`
+      + `<form id="rejection-form" class="company-form" novalidate><div class="company-culture-error auth-error" id="rejection-error" role="alert"></div>`
+      + `<div class="field-group"><label class="iv-switch"><input type="checkbox" id="rejection-enabled" role="switch"${setting.enabled ? ' checked' : ''}><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Send the rejection e-mail')}</span></label></div>`
+      + `<div class="field-group"><label for="rejection-body">${t('E-mail text')}</label><textarea class="text-area rejection-body" id="rejection-body" maxlength="5000">${esc(setting.customBody || defaultText)}</textarea>`
+      + `<p class="field-help">${t('You can use {name}, {job} and {company}: they are replaced by the candidate\'s first name, the job title and the company name.')}</p>`
+      + `<p class="field-help" id="rejection-default-note"${usesDefault ? '' : ' hidden'}>${t('While you do not change this text, each candidate gets it in the language of the job.')}</p>`
+      + `<button type="button" class="applicant-export-link" id="rejection-reset"${usesDefault ? ' hidden' : ''}>${t('Use the default text again')}</button></div>`
+      + `<div class="ai-note">${t('It goes out 24 hours after the candidate enters Failed, from an address that does not accept replies. Candidates who are already in Failed when you turn it on do not get it. Moving a candidate out of Failed or deleting them before that cancels it, and the team can cancel it in the candidate details.')}</div>`
+      + `<div class="modal-actions"><button class="btn" type="button" data-close>${t('Cancel')}</button><button class="btn btn-primary" type="submit" id="rejection-save">${t('Save')}</button></div></form>`);
+    const form = modalRoot.querySelector('#rejection-form');
+    const textBox = form.querySelector('#rejection-body'), resetButton = form.querySelector('#rejection-reset'), note = form.querySelector('#rejection-default-note');
+    resetButton.addEventListener('click', () => { textBox.value = defaultText; usesDefault = true; resetButton.hidden = true; note.hidden = false; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('#rejection-save'), errorBox = form.querySelector('#rejection-error');
+      button.disabled = true; errorBox.classList.remove('show');
+      const text = textBox.value.trim();
+      // The untouched default text is not saved: each job keeps getting it in its own language.
+      const keepsDefault = !text || text === defaultText.trim();
+      try {
+        const saved = await window.PathwayBackend.setCompanyRejectionEmail(company.id, form.querySelector('#rejection-enabled').checked, keepsDefault ? null : text, keepsDefault);
+        rejectionSettings.set(company.id, saved);
+        paintCompanyRejectionLines(); closeModal();
+        showToast(saved.enabled ? t('Rejection e-mail turned on for {company}.', { company: company.name }) : t('Rejection e-mail saved. It is off for {company}.', { company: company.name }));
+      } catch (error) { button.disabled = false; errorBox.textContent = error.message || t('Please try again.'); errorBox.classList.add('show'); }
+    });
+  }
   async function loadCompanyCultures() {
     if (!workspace) return;
     const [profiles, raters] = await Promise.all([
@@ -2522,7 +2585,7 @@
     });
   }
   function companyCardHtml(company) {
-    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-culture-line" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm" data-culture-company="${esc(company.id)}">${t('Culture')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
+    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-culture-line" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-culture-line company-rejection-line" data-company-rejection-line="${esc(company.id)}">${companyRejectionLine(company)}</div><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm" data-culture-company="${esc(company.id)}">${t('Culture')}</button><button type="button" class="btn btn-sm" data-rejection-company="${esc(company.id)}">${t('Rejection e-mail')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
   }
 
   function renderMyCompanies() {
@@ -2548,7 +2611,12 @@
       const company = companies.find(item => item.id === button.dataset.cultureCompany);
       if (company) showCompanyCulture(company);
     }));
+    root.querySelectorAll('[data-rejection-company]').forEach(button => button.addEventListener('click', () => {
+      const company = companies.find(item => item.id === button.dataset.rejectionCompany);
+      if (company) showCompanyRejection(company);
+    }));
     void loadCompanyCultures().then(paintCompanyCultureLines);
+    void loadCompanyRejectionSettings().then(paintCompanyRejectionLines);
   }
 
   // Primary colour of a company (optional): painted on the AI interview page and its invitation e-mail. Empty = Witcher's default.
@@ -5897,12 +5965,29 @@
     const options = visibleApplicantStages().map(stage => `<option value="${esc(stage.key)}">${esc(stage.label)}</option>`).join('');
     bar.innerHTML = `<span class="select-bar-count" aria-live="polite">${tn('{count} candidate selected', '{count} candidates selected', groups.length)}</span>`
       + `<select class="select-input select-bar-move" id="select-move" aria-label="${t('Move selected candidates to')}"${locked ? ` disabled title="${t('Upgrade your plan to move candidates between stages.')}"` : ''}><option value="">${t('Move to…')}</option>${options}</select>`
-      + `<button class="btn btn-sm btn-danger" type="button" id="select-delete">${t('Delete')}</button><button class="btn btn-sm" type="button" id="select-clear">${t('Clear selection')}</button>`;
+      + `<button class="btn btn-sm btn-danger" type="button" id="select-delete">${t('Delete')}</button>`
+      + (groups.some(group => group.status === 'failed') ? `<button class="btn btn-sm" type="button" id="select-cancel-rejection">${t('Cancel rejection e-mail')}</button>` : '')
+      + `<button class="btn btn-sm" type="button" id="select-clear">${t('Clear selection')}</button>`;
     bar.querySelector('#select-move').addEventListener('change', event => { const stage = event.target.value; event.target.value = ''; if (stage) void bulkMove(selectedGroups(), stage); });
     bar.querySelector('#select-delete').addEventListener('click', () => confirmBulkDelete(selectedGroups()));
+    bar.querySelector('#select-cancel-rejection')?.addEventListener('click', () => { void cancelSelectedRejections(selectedGroups()); });
     bar.querySelector('#select-clear').addEventListener('click', () => setSelectMode(false)); // clearing the selection also leaves select mode
   }
   const setSelectionBarBusy = busy => root.querySelectorAll('#select-bar button, #select-bar select').forEach(item => { item.disabled = busy; });
+
+  // Cancels the rejection e-mails still waiting for the selected candidates (read fresh: the database schedules them, not the browser).
+  async function cancelSelectedRejections(groups) {
+    const wanted = new Set(groups.filter(group => group.status === 'failed').map(group => group.latest.flow_id + '|' + String(group.latest.candidate_email || '').trim().toLowerCase()));
+    if (!wanted.size) return;
+    setSelectionBarBusy(true);
+    try {
+      const rows = await window.PathwayBackend.listRejectionEmails(workspace.id, applicantFilter);
+      const ids = rows.filter(row => row.state === 'pending' && wanted.has(row.flowId + '|' + row.email)).map(row => row.id);
+      const count = ids.length ? await window.PathwayBackend.cancelRejectionEmails(ids) : 0;
+      showToast(count ? tn('{count} rejection e-mail cancelled.', '{count} rejection e-mails cancelled.', count) : t('None of them has a rejection e-mail waiting.'));
+    } catch (error) { showToast(error.message || t('Please try again.')); }
+    finally { setSelectionBarBusy(false); }
+  }
 
   // ---- Moving several candidates ----
   async function bulkMove(groups, status) {
@@ -6313,8 +6398,9 @@
     const applicationCount = group.count;
     const email = String(person.candidate_email || '').trim().toLowerCase();
     const showButtons = () => {
-      row.innerHTML = '<div class="applicant-row-actions"><button type="button" class="applicant-export-link" id="export-candidate">' + t('Export data') + '</button><button type="button" class="applicant-delete-link" id="delete-candidate">' + t('Delete candidate') + '</button></div>';
+      row.innerHTML = '<div class="applicant-row-actions"><button type="button" class="applicant-export-link" id="export-candidate">' + t('Export data') + '</button><button type="button" class="applicant-delete-link" id="delete-candidate">' + t('Delete candidate') + '</button><span class="applicant-rejection-slot" id="rejection-slot"></span></div>';
       row.querySelector('#delete-candidate').addEventListener('click', showConfirm);
+      void paintRejection();
       row.querySelector('#export-candidate').addEventListener('click', async event => {
         const button = event.currentTarget;
         if (button.disabled) return;
@@ -6343,6 +6429,23 @@
         } catch (error) {
           showToast(t('Could not prepare the candidate data. Please try again.'));
         } finally { button.disabled = false; button.textContent = t('Export data'); }
+      });
+    };
+    // The rejection e-mail waiting for this candidate (automatic, 24 hours after entering Failed), with a way to cancel it.
+    const paintRejection = async () => {
+      let pending = null;
+      try { pending = (await window.PathwayBackend.listRejectionEmails(workspace.id, flowId)).find(item => item.email === email && item.state === 'pending') || null; } catch (_) { return; }
+      const slot = row.querySelector('#rejection-slot');
+      if (!slot || !pending) return;
+      const when = window.PathwayI18n.formatDate(pending.sendAt, { dateStyle: 'medium', timeStyle: 'short' });
+      slot.innerHTML = '<button type="button" class="applicant-delete-link" id="cancel-rejection" title="' + esc(t('The rejection e-mail goes out on {date}.', { date: when })) + '">' + t('Cancel rejection e-mail') + '</button>';
+      slot.querySelector('#cancel-rejection').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await window.PathwayBackend.cancelRejectionEmails([pending.id]);
+          slot.innerHTML = '<span class="applicant-rejection-done">' + t('Rejection e-mail cancelled.') + '</span>';
+        } catch (error) { button.disabled = false; showToast(error.message || t('Please try again.')); }
       });
     };
     const showConfirm = () => {
@@ -6433,6 +6536,22 @@
           const by = item.actorUserId ? t('By {name}', { name: esc(person ? personLabel(person) : t('a former team member')) }) : '';
           const reason = item.kind === 'blocked' && item.data && BEHAVIOR_BLOCKED_TEXT()[item.data.reason] ? esc(BEHAVIOR_BLOCKED_TEXT()[item.data.reason]) : '';
           events.push({ at: item.createdAt, tone: 'interview', title: esc(labels[item.kind] || item.kind), detail: [reason, by].filter(Boolean).join(' · ') });
+        });
+      } catch (error) { /* the rest of the history is still shown */ }
+      // The automatic rejection e-mail: scheduled, sent, cancelled (why, and by whom) or not sent.
+      try {
+        const wanted = String(group.latest.candidate_email || '').trim().toLowerCase();
+        const rows = (await window.PathwayBackend.listRejectionEmails(workspace.id, group.latest.flow_id)).filter(row => row.email === wanted);
+        const reasons = { team: t('Cancelled by the team'), left_failed: t('The candidate left Failed'), turned_off: t('The company turned the rejection e-mail off'), not_failed: t('The candidate was no longer in Failed') };
+        rows.forEach(row => {
+          events.push({ at: row.createdAt, tone: 'fail', title: t('Rejection e-mail scheduled'), detail: esc(t('Goes out on {date}', { date: I18N.formatDate(row.sendAt, { dateStyle: 'medium', timeStyle: 'short' }) })) });
+          if (row.state === 'sent') events.push({ at: row.sentAt, tone: 'fail', title: t('Rejection e-mail sent'), detail: '' });
+          if (row.state === 'failed') events.push({ at: row.sendAt, tone: 'fail', title: t('Rejection e-mail could not be sent'), detail: '' });
+          if (row.state === 'cancelled') {
+            const person = row.cancelledBy ? people.find(entry => entry.userId === row.cancelledBy) : null;
+            const by = row.cancelledBy && row.cancelReason === 'team' ? t('By {name}', { name: esc(person ? personLabel(person) : t('a former team member')) }) : '';
+            events.push({ at: row.cancelledAt || row.sendAt, tone: 'fail', title: t('Rejection e-mail cancelled'), detail: [esc(reasons[row.cancelReason] || ''), by].filter(Boolean).join(' · ') });
+          }
         });
       } catch (error) { /* the rest of the history is still shown */ }
       if (!host.isConnected) return;

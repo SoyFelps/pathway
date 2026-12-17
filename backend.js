@@ -402,6 +402,41 @@
     if (error) throw translatedError(error);
     return (data || []).map(mapCultureProfile);
   }
+  // Automatic rejection e-mail (owner decisions 2026-12-17): the switch and text of each company (people who manage companies read them),
+  // and the e-mails waiting, sent or cancelled of each candidate (people who review candidates read them).
+  const mapRejectionSetting = row => ({ companyId: row.company_id || row.companyId, enabled: row.enabled === true, customBody: row.custom_body ?? row.customBody ?? null, updatedAt: row.updated_at || row.updatedAt || null });
+  async function listCompanyRejectionSettings(workspaceId) {
+    await requireSession();
+    const { data, error } = await client.from('company_rejection_settings').select('company_id,enabled,custom_body,updated_at').eq('workspace_id', workspaceId);
+    if (error) throw translatedError(error);
+    return (data || []).map(mapRejectionSetting);
+  }
+  // body: the text (null keeps the saved one); resetBody: back to the default text of each job's language.
+  async function setCompanyRejectionEmail(companyId, enabled, body, resetBody = false) {
+    await requireSession();
+    const { data, error } = await client.rpc('set_company_rejection_email', { p_company_id: companyId, p_enabled: enabled === true, p_body: body ?? null, p_reset_body: resetBody === true });
+    if (error) throw translatedError(error);
+    return mapRejectionSetting(data || {});
+  }
+  const mapRejectionEmail = row => ({ id: row.id, flowId: row.flow_id, email: row.candidate_email, companyId: row.company_id || null, state: row.state, cancelReason: row.cancel_reason || null, cancelledBy: row.cancelled_by || null, cancelledAt: row.cancelled_at || null, sendAt: row.send_at, sentAt: row.sent_at || null, createdAt: row.created_at });
+  async function listRejectionEmails(workspaceId, flowId = '') {
+    await requireSession();
+    let query = client.from('rejection_emails').select('id,flow_id,candidate_email,company_id,state,cancel_reason,cancelled_by,cancelled_at,send_at,sent_at,created_at')
+      .eq('workspace_id', workspaceId).order('created_at', { ascending: true }).limit(5000);
+    if (flowId) query = query.eq('flow_id', flowId);
+    const { data, error } = await query;
+    if (error) throw translatedError(error);
+    return (data || []).map(mapRejectionEmail);
+  }
+  // Cancels waiting rejection e-mails; returns how many were cancelled.
+  async function cancelRejectionEmails(ids) {
+    await requireSession();
+    const list = [...new Set((ids || []).filter(Boolean))];
+    if (!list.length) return 0;
+    const { data, error } = await client.rpc('cancel_rejection_emails', { p_ids: list });
+    if (error) throw translatedError(error);
+    return Number(data) || 0;
+  }
   const mapCultureRater = row => ({ id: row.id, companyId: row.company_id || row.companyId, name: row.name, email: row.email, state: row.state, roleTitle: row.role_title || row.roleTitle || '', invitedBy: row.invited_by || row.invitedBy || null, invitedAt: row.invited_at || row.invitedAt, completedAt: row.completed_at || row.completedAt || null, expiresAt: row.expires_at || row.expiresAt });
   // The open invitations (at most one per company). Only people who manage companies can read them.
   async function listCultureRaters(workspaceId) {
@@ -1721,6 +1756,10 @@
     listCultureTests,
     listCultureTestEvents,
     listCultureProfiles,
+    listCompanyRejectionSettings,
+    setCompanyRejectionEmail,
+    listRejectionEmails,
+    cancelRejectionEmails,
     listCultureRaters,
     resendCultureTest,
     cancelCultureTest,

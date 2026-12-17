@@ -436,7 +436,8 @@
 
 
 /* Company profile edit and removal controls */
-.company-card-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:14px;border-top:1px solid var(--border-subtle)}
+.company-card-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:14px;border-top:1px solid var(--border-subtle)}
+.company-card-actions .btn{white-space:nowrap}
 .company-logo-current,.company-logo-chosen{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0;color:var(--muted);font-size:11px}
 .company-logo-current[hidden],.company-logo-chosen[hidden],.company-logo-removal-pending[hidden]{display:none}
 .company-logo-current img,.company-logo-chosen img{width:48px;height:48px;object-fit:contain;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -1752,3 +1753,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .job-work-tags{order:4;margin:-4px 0 22px}
 .stage-auto{display:inline-flex;align-items:center;justify-content:center;color:var(--green-text,var(--green));flex:none}
 .stage-legend{display:flex;align-items:center;gap:7px;margin:10px 0 0;font-size:12px;color:var(--muted)}
+/* Automatic rejection e-mail: second status line of a company card, the text box and the panel link */
+.company-culture-line+.company-culture-line{margin-top:4px}
+.rejection-body{min-height:260px}
+.applicant-rejection-slot{display:contents}.applicant-rejection-done{font-size:12px;color:var(--text-subtle)}
