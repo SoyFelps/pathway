@@ -163,18 +163,28 @@
     // White label (2026-12-03): the header shows the company logo (or its name) and "Powered by Nellio", and the buttons and highlights
     // take the company's primary colour. The server sends the colour as sourceFlow.brandColor; the editor preview passes options.brandColor.
     // A job with no company, or a company with no colour, keeps the Nellio look.
+    // Closed by its closing date (sent by the server; the editor preview is never closed).
+    const closed = live && sourceFlow.closed === true;
     const brandModule = window.NellioBrand;
     const hasCompany = Boolean(flow.companyProfile?.name || flow.companyName);
     const brandView = { companyName: flow.companyProfile?.name || flow.companyName || '', brandLogoUrl: companyLogoUrl(flow.companyProfile), brandColor: options.brandColor || sourceFlow.brandColor || '' };
     root.classList.add('candidate-root');
     root.style.cssText = brandModule ? brandModule.style(brandView, { accents: true }) : '';
-    // Labels under the job text: the work model (remote / hybrid / on-site) and, for hybrid and on-site, where the job is.
+    // Labels under the job text: the work model (remote / hybrid / on-site) and where: the city for hybrid and on-site,
+    // the countries candidates may live in for remote jobs ("Any country" for Global), in the page language.
     const workChipsHtml = job => {
       const mode = { remote: t('Remote'), hybrid: t('Hybrid'), onsite: t('On-site') }[job.workMode];
       if (!mode) return '';
-      const place = job.workMode !== 'remote' && typeof job.workLocation === 'string' ? job.workLocation.trim() : '';
+      const countries = job.workMode === 'remote' ? C.remoteCountriesOf(job.remoteCountries) : [];
+      const geo = window.PathwayGeo;
+      const place = job.workMode !== 'remote'
+        ? (typeof job.workLocation === 'string' ? job.workLocation.trim() : '')
+        : countries[0] === C.REMOTE_GLOBAL ? t('Any country') : countries.map(code => (geo ? geo.countryDisplayName(code, tr.language) : code)).join(', ');
       return '<div class="job-meta job-work-tags"><span class="meta-chip">' + C.esc(mode) + '</span>' + (place ? '<span class="meta-chip">' + C.esc(place) + '</span>' : '') + '</div>';
     };
+    // "See other jobs at ..." (2026-12-18): the server sends careerSlug only when the job is listed on the company's career page and the page is on.
+    const careerSlug = live && /^[a-z0-9-]{1,80}$/.test(String(sourceFlow.careerSlug || '')) ? sourceFlow.careerSlug : '';
+    const careerLinkHtml = brandName => careerSlug ? `<a class="career-back-link" href="careers?c=${encodeURIComponent(careerSlug)}">${t('See other jobs at {company}', { company: C.esc(brandName) })} <span aria-hidden="true">→</span></a>` : '';
     const headerHtml = () => brandModule
       ? brandModule.headerHtml(hasCompany ? brandView : null, t('Nellio home'), live ? t('Secure application') : t('Application preview'))
       : '';
@@ -206,6 +216,8 @@
     }
 
     function renderLanding() {
+      // A job past its closing date (2026-12-18) keeps its page and description, but the form gives way to a short notice.
+      const closedCardHtml = () => `<div class="candidate-closed"><h2>${t('Applications for this job are closed.')}</h2><p class="form-intro">${t('{company} is no longer receiving applications for this role.', { company: C.esc(flow.companyName || t('The hiring team')) })}</p></div>`;
       const optional = C.OPTIONAL_FIELDS.filter(field => field.type !== 'diversity' && flow.candidateInfoFields && flow.candidateInfoFields[field.key]);
       const askDiversity = Boolean(G && flow.candidateInfoFields && flow.candidateInfoFields.diversity);
       const brandName = flow.companyProfile?.name || flow.companyName || t('Hiring team');
@@ -216,7 +228,8 @@
         const select = key => `<div class="candidate-field"${key === 'disabilityType' ? ' id="diversity-type-field" hidden' : ''}><label for="diversity-${key}">${C.esc(t(D[key].label))}</label><select id="diversity-${key}" name="${key}" required><option value="">${t('Select…')}</option>${D[key].options.map(option => `<option value="${C.esc(option)}">${C.esc(t(option))}</option>`).join('')}</select></div>`;
         return `<h2>${t('Voluntary self-identification')}</h2><p class="form-intro">${t('{company} invites you to answer these questions to help it understand and improve the diversity of the people who apply. Answering is voluntary: choose “Prefer not to say” if you would rather not. Your answers are kept apart from your application, are not used to evaluate you, and are only reported as combined numbers.', { company: C.esc(flow.companyName || t('The hiring team')) })}</p><form id="candidate-diversity-form" novalidate>${G.DIVERSITY_KEYS.map(select).join('')}<button class="btn btn-primary candidate-apply" type="submit">${t('Continue')} <span aria-hidden="true">→</span></button><button class="candidate-back" type="button" id="diversity-back">← ${t('Back to my details')}</button></form>`;
       };
-      root.innerHTML = `<div class="candidate-app">${headerHtml()}<main class="candidate-landing"><section class="job-copy"><div class="company-lockup"><div class="company-label">${C.esc(brandName)}</div></div><button type="button" class="btn btn-primary mobile-apply-cta" data-scroll-to-form>${t('Apply for this role')} <span aria-hidden="true">↓</span></button><div class="job-kicker">${t('Open position')}</div><h1 class="job-title">${C.esc(flow.jobTitle || t('Open position'))}</h1>${workChipsHtml(flow)}<div class="job-description">${C.esc(flow.jobDescription || t('We’re excited to meet you. Tell us a little about yourself to get started.'))}</div><div class="job-meta"><span class="meta-chip">${live ? t('Accepting applications') : t('Preview')}</span><span class="meta-chip">${C.esc(flow.companyName || t('Hiring team'))}</span></div>${flow.companyProfile?.description ? `<section class="company-details"><h2>${t('About {company}', { company: C.esc(brandName) })}</h2><p>${C.esc(flow.companyProfile.description)}</p></section>` : ''}<div class="job-about"><h2>${t('How to apply')}</h2><p>${t('Start with a few details, upload your resume, and answer a small number of questions tailored to this role.')} ${live ? t('Your application will be saved securely when you submit it.') : t('Nothing entered in this preview is saved.')}</p></div></section><section class="candidate-form-card" id="candidate-form-card">${state.screen === 'diversity' ? diversityCardHtml() : detailsCardHtml()}</section></main><footer class="candidate-footer">${brandModule ? brandModule.footerHtml(t('A clearer way to hire')) : ''}</footer></div>`;
+      root.innerHTML = `<div class="candidate-app">${headerHtml()}<main class="candidate-landing"><section class="job-copy"><div class="company-lockup"><div class="company-label">${C.esc(brandName)}</div></div><button type="button" class="btn btn-primary mobile-apply-cta" data-scroll-to-form>${t('Apply for this role')} <span aria-hidden="true">↓</span></button><div class="job-kicker">${t('Open position')}</div><h1 class="job-title">${C.esc(flow.jobTitle || t('Open position'))}</h1>${workChipsHtml(flow)}${careerLinkHtml(brandName)}<div class="job-description">${C.esc(flow.jobDescription || t('We’re excited to meet you. Tell us a little about yourself to get started.'))}</div><div class="job-meta"><span class="meta-chip">${closed ? t('Applications closed') : live ? t('Accepting applications') : t('Preview')}</span><span class="meta-chip">${C.esc(flow.companyName || t('Hiring team'))}</span></div>${flow.companyProfile?.description ? `<section class="company-details"><h2>${t('About {company}', { company: C.esc(brandName) })}</h2><p>${C.esc(flow.companyProfile.description)}</p></section>` : ''}${closed ? '' : `<div class="job-about"><h2>${t('How to apply')}</h2><p>${t('Start with a few details, upload your resume, and answer a small number of questions tailored to this role.')} ${live ? t('Your application will be saved securely when you submit it.') : t('Nothing entered in this preview is saved.')}</p></div>`}</section><section class="candidate-form-card" id="candidate-form-card">${closed ? closedCardHtml() : state.screen === 'diversity' ? diversityCardHtml() : detailsCardHtml()}</section></main><footer class="candidate-footer">${brandModule ? brandModule.footerHtml(t('A clearer way to hire')) : ''}</footer></div>`;
+      if (closed) { root.querySelector('[data-scroll-to-form]')?.remove(); return; }
       const form = root.querySelector('#candidate-info-form') || root.querySelector('#candidate-diversity-form');
       const applyCta = root.querySelector('[data-scroll-to-form]');
       if (applyCta) applyCta.addEventListener('click', () => {
@@ -506,5 +519,5 @@
     root.innerHTML = `<main class="invalid-screen"><section class="invalid-content"><div class="invalid-mark" aria-hidden="true">!</div><div class="eyebrow" style="margin-bottom:13px">${t('Link unavailable')}</div><h1>${t('This link is invalid or incomplete.')}</h1><p>${C.esc(t(reason || 'Ask the hiring team for a fresh application link.'))}</p><a class="btn btn-primary" href="index.html">${t('Back to Nellio')}</a><div class="prototype-note">${t('Published job pages load a read-only snapshot by its unique link. The private draft and hiring workspace remain inaccessible to public visitors.')}</div></section></main>`;
   }
 
-  window.PathwayCandidate = { mountCandidate, renderInvalid, INFO_MESSAGE };
+  window.PathwayCandidate = { mountCandidate, renderInvalid, companyLogoUrl, INFO_MESSAGE };
 })();

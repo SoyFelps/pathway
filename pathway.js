@@ -179,6 +179,8 @@
     // Work model (remote / hybrid / on-site, or not informed) and, for hybrid and on-site, where the job is. Shown to candidates as labels.
     normalized.workMode = WORK_MODES.includes(normalized.workMode) ? normalized.workMode : '';
     normalized.workLocation = normalized.workMode === 'hybrid' || normalized.workMode === 'onsite' ? (typeof normalized.workLocation === 'string' ? normalized.workLocation.trim().slice(0, 150) : '') : '';
+    // Remote jobs (2026-12-18): the countries candidates may live in (ISO codes, e.g. BR, PT), or ['GLOBAL'] for any country.
+    normalized.remoteCountries = normalized.workMode === 'remote' ? remoteCountriesOf(normalized.remoteCountries) : [];
     normalized.candidateInfoFields = normalized.candidateInfoFields || {};
     OPTIONAL_FIELDS.forEach(field => { normalized.candidateInfoFields[field.key] = Boolean(normalized.candidateInfoFields[field.key]); });
     normalized.nodes = Array.isArray(normalized.nodes) ? normalized.nodes : [];
@@ -344,6 +346,21 @@
   };
   // The three plan cards. `view` = { t, tn, esc } of the screen; `actions` = the button html of each card; `current` marks the plan in use.
   const WORK_MODES = ['remote', 'hybrid', 'onsite'];
+  const REMOTE_GLOBAL = 'GLOBAL';
+  // Well-formed country codes only, without repeats; "Global" stands alone.
+  function remoteCountriesOf(value) {
+    const codes = Array.isArray(value) ? [...new Set(value.map(code => String(code).trim().toUpperCase()).filter(code => code === REMOTE_GLOBAL || /^[A-Z]{2}$/.test(code)))].slice(0, 300) : [];
+    return codes.includes(REMOTE_GLOBAL) ? [REMOTE_GLOBAL] : codes;
+  }
+  // Owner rule (2026-12-18): once a work model is chosen, WHERE is required to publish: the city for on-site and hybrid jobs,
+  // the countries (or Global) for remote jobs. "Not specified" asks for nothing. Checked when publishing and publishing changes only
+  // (never when a candidate opens the page, so links already shared keep working). Returns the English message, or ''.
+  function jobLocationProblem(flow) {
+    const mode = WORK_MODES.includes(flow && flow.workMode) ? flow.workMode : '';
+    if ((mode === 'onsite' || mode === 'hybrid') && !(typeof flow.workLocation === 'string' && flow.workLocation.trim())) return 'Add where the job is (Current location) before publishing.';
+    if (mode === 'remote' && !remoteCountriesOf(flow.remoteCountries).length) return 'Choose where candidates can be (Candidates from) before publishing.';
+    return '';
+  }
   function planCardsHtml(view, actions, current) {
     const { t, tn, esc } = view;
     const buttons = actions || {};
@@ -376,5 +393,5 @@
     }).join('') + '</div>';
   }
 
-  window.PathwayCore = { WORK_MODES, normalizeIdDocument, PLANS, planCardsHtml, END_LABEL, lockEndSteps, infoFieldLabel, candidateKey, groupApplicants, STORAGE_KEY, ANSWERS_KEY, REQUIRED_FIELDS, OPTIONAL_FIELDS, FIELD_META, clone, uid, esc, isDigitsOnlyAnswer, createNode, flowIsUsable, createFlow, createSampleFlow, normalizeFlow, nextNode, startAfterInfo, encodeFlow, decodeFlow, saveFlows, loadFlows };
+  window.PathwayCore = { WORK_MODES, REMOTE_GLOBAL, remoteCountriesOf, jobLocationProblem, normalizeIdDocument, PLANS, planCardsHtml, END_LABEL, lockEndSteps, infoFieldLabel, candidateKey, groupApplicants, STORAGE_KEY, ANSWERS_KEY, REQUIRED_FIELDS, OPTIONAL_FIELDS, FIELD_META, clone, uid, esc, isDigitsOnlyAnswer, createNode, flowIsUsable, createFlow, createSampleFlow, normalizeFlow, nextNode, startAfterInfo, encodeFlow, decodeFlow, saveFlows, loadFlows };
 })();

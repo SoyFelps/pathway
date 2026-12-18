@@ -138,7 +138,7 @@ test('published flow produces a public apply URL using the active snapshot token
   const link = backend.getPublishedJobUrl({
     publicationStatus: 'published', activePublishedFlowId: '11111111-1111-4111-8111-111111111111'
   });
-  assert.equal(link, 'https://soyfelps.github.io/pathway/apply.html#id=11111111-1111-4111-8111-111111111111');
+  assert.equal(link, 'https://soyfelps.github.io/pathway/apply.html?id=11111111-1111-4111-8111-111111111111');
 });
 
 test('draft flows cannot produce a public job URL', () => {
@@ -177,4 +177,41 @@ test('publish instructions explain that edits update the current public job link
   assert.ok(source.includes('Use Publish changes to update this same job link after editing.'));
   assert.ok(!source.includes("New edits won't change this published snapshot."));
   assert.ok(!source.includes('this early release does not yet save or deliver application responses'));
+});
+
+test('the job link uses ?id= (search engines ignore #) and apply.html still opens the old #id= links', () => {
+  const builder = fs.readFileSync(require.resolve('../builder.js'), 'utf8');
+  const apply = fs.readFileSync(require.resolve('../apply.html'), 'utf8');
+  assert.ok(builder.includes('link = window.PathwayBackend.publishedJobUrl(token);'));
+  assert.ok(!builder.includes("url.hash = `id="));
+  assert.ok(apply.includes("window.location.search.match(/(?:^|[?&])id=([^&]+)/) || window.location.hash.match(/(?:^|[&#])id=([^&]+)/)"));
+});
+
+test('where the job is: required to publish once a work model is chosen, never checked when a candidate opens the page', () => {
+  const context = { window: {} };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(require.resolve('../pathway.js'), 'utf8'), context);
+  const C = context.window.PathwayCore;
+  assert.equal(C.jobLocationProblem({ workMode: '' }), '');
+  assert.match(C.jobLocationProblem({ workMode: 'onsite', workLocation: ' ' }), /Current location/);
+  assert.match(C.jobLocationProblem({ workMode: 'hybrid' }), /Current location/);
+  assert.equal(C.jobLocationProblem({ workMode: 'hybrid', workLocation: 'Belo Horizonte' }), '');
+  assert.match(C.jobLocationProblem({ workMode: 'remote', remoteCountries: [] }), /Candidates from/);
+  assert.match(C.jobLocationProblem({ workMode: 'remote', remoteCountries: ['brazil', 'x1'] }), /Candidates from/);
+  assert.equal(C.jobLocationProblem({ workMode: 'remote', remoteCountries: ['BR'] }), '');
+  assert.equal(JSON.stringify(C.remoteCountriesOf(['br', 'PT', 'BR', 'GLOBAL'])), '["GLOBAL"]');
+  assert.equal(JSON.stringify(C.remoteCountriesOf(['br', 'PT', 'BR', 'bad'])), '["BR","PT"]');
+  const flow = C.createFlow ? C.createFlow() : null;
+  if (flow) {
+    flow.workMode = 'onsite'; flow.workLocation = 'Lisbon'; flow.remoteCountries = ['PT'];
+    assert.equal(JSON.stringify(C.normalizeFlow(flow).remoteCountries), '[]', 'countries only for remote jobs');
+    flow.workMode = 'remote';
+    const normalized = C.normalizeFlow(flow);
+    assert.equal(normalized.workLocation, '');
+    assert.equal(JSON.stringify(normalized.remoteCountries), '["PT"]');
+    flow.remoteCountries = [];
+    assert.doesNotThrow(() => C.normalizeFlow(flow), 'a published job without countries still opens for candidates');
+  }
+  const builder = fs.readFileSync(require.resolve('../builder.js'), 'utf8');
+  assert.equal(builder.split('try { C.normalizeFlow(flow); const where = C.jobLocationProblem(flow); if (where) throw new Error(where); }').length, 3, 'Publish and Publish changes both check it');
 });

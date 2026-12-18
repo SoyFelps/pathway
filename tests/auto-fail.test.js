@@ -27,7 +27,7 @@ test('the final step has no Result: it is a fixed ending, and the old "Not a mat
 test('older jobs get the fixed ending when they are opened (in memory) and when they are published; new end steps start fixed', () => {
   const builder = read('builder.js');
   assert.match(builder, /currentId = id; C\.lockEndSteps\(currentFlow\(\)\);/, 'when a job is opened');
-  assert.match(builder, /const flow = currentFlow\(\);\n\s+C\.lockEndSteps\(flow\);\n\s+try \{ C\.normalizeFlow\(flow\); \}/, 'before the first publication');
+  assert.match(builder, /const flow = currentFlow\(\);\n\s+C\.lockEndSteps\(flow\);\n\s+try \{ C\.normalizeFlow\(flow\);/, 'before the first publication');
   assert.match(builder, /publishingFlows\.has\(flow\)\) return;\n\s+C\.lockEndSteps\(flow\);/, 'before publishing changes');
   assert.equal(builder.includes('function lockEndSteps'), false, 'the rule lives in pathway.js, where it is tested');
   const opened = builder.slice(builder.indexOf('function openFlow(id)'), builder.indexOf('function renderEditor()'));

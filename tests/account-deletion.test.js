@@ -186,10 +186,10 @@ test('delete-account Edge Function is explicitly JWT-protected and frontend asse
   const config = read('supabase/config.toml');
   const html = read('index.html');
   assert.match(config, /\[functions\.delete-account\]\s*\nverify_jwt = true/);
-  assert.match(html, /styles\.css\?v=mw3-20261218b/);
-  assert.match(html, /backend\.js\?v=mw3-20261218b/);
-  assert.match(html, /auth\.js\?v=mw3-20261218b/);
-  assert.match(html, /builder\.js\?v=mw3-20261218b/);
+  assert.match(html, /styles\.css\?v=mw3-20261219a/);
+  assert.match(html, /backend\.js\?v=mw3-20261219a/);
+  assert.match(html, /auth\.js\?v=mw3-20261219a/);
+  assert.match(html, /builder\.js\?v=mw3-20261219a/);
 });
 
 test('a sign-up refused because the e-mail has an account also offers a restore link (same answer for any address)', () => {

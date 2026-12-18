@@ -117,12 +117,15 @@ async function loadActiveFlow(publishedId: string) {
   if (publicationError) throw publicationError;
   if (!publication) throw new Error("This job link is no longer available.");
   const { data: flow, error: flowError } = await admin
-    .from("application_flows").select("id,workspace_id,publication_status,active_published_flow_id,interview_language")
+    .from("application_flows").select("id,workspace_id,publication_status,active_published_flow_id,interview_language,closes_at")
     .eq("id", publication.flow_id).eq("workspace_id", publication.workspace_id).maybeSingle();
   if (flowError) throw flowError;
   if (!flow || flow.publication_status !== "published" || flow.active_published_flow_id !== publication.id) {
     throw new Error("This job is no longer accepting applications.");
   }
+  // The optional closing date (2026-12-18, plano-pagina-carreira.md section 5): from the end of that day on, the job is closed. It stays
+  // published (same link), so a new date reopens it. Someone still filling in the form when it closes gets this message on sending.
+  if (flow.closes_at && Date.parse(flow.closes_at) <= Date.now()) throw new Error("Applications for this job are closed.");
   // A workspace scheduled for deletion (plano-exclusao-agendada.md) takes no applications; its jobs stay published for a restore.
   const { data: frozen, error: frozenError } = await admin.rpc("workspace_is_frozen", { p_workspace_id: flow.workspace_id });
   if (frozenError) { console.error("Workspace deletion check unavailable:", frozenError.message); throw new Error("This job is no longer accepting applications."); }

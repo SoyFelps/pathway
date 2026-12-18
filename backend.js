@@ -412,6 +412,26 @@
     return (data || []).map(mapRejectionSetting);
   }
   // body: the text (null keeps the saved one); resetBody: back to the default text of each job's language.
+  // Company career page (2026-12-18, plano-pagina-carreira.md): nellio.app/careers?c=<slug>, on or off per company (paid plans).
+  function careerPageUrl(slug) {
+    const url = new URL('careers', window.location.href);
+    url.hash = '';
+    url.search = `?c=${encodeURIComponent(slug)}`;
+    return url.href;
+  }
+  async function setCompanyCareerPage(companyId, enabled) {
+    await requireSession();
+    const { data, error } = await client.rpc('set_company_career_page', { p_company_id: companyId, p_enabled: enabled === true });
+    if (error) throw translatedError(error);
+    return { careerSlug: data?.slug || '', careerEnabled: data?.enabled === true };
+  }
+  // Public: anyone can read a career page (null = not available; { redirect } = an old link of the company).
+  async function getCareerPage(slug) {
+    const { data, error } = await client.rpc('get_career_page', { p_slug: String(slug || '').slice(0, 80) });
+    if (error) throw translatedError(error);
+    return data || null;
+  }
+
   async function setCompanyRejectionEmail(companyId, enabled, body, resetBody = false) {
     await requireSession();
     const { data, error } = await client.rpc('set_company_rejection_email', { p_company_id: companyId, p_enabled: enabled === true, p_body: body ?? null, p_reset_body: resetBody === true });
@@ -1088,12 +1108,12 @@
 
   function companyRecord(row) {
     const logoUrl = row.logo_path ? client.storage.from('company-logos').getPublicUrl(row.logo_path).data?.publicUrl || '' : '';
-    return { id: row.id, workspaceId: row.workspace_id, name: row.name, description: row.description || '', logoPath: row.logo_path || null, logoUrl, primaryColor: row.primary_color || '', createdAt: row.created_at };
+    return { id: row.id, workspaceId: row.workspace_id, name: row.name, description: row.description || '', logoPath: row.logo_path || null, logoUrl, primaryColor: row.primary_color || '', careerSlug: row.career_slug || '', careerEnabled: row.career_enabled === true, createdAt: row.created_at };
   }
 
   async function listCompanies(workspaceId) {
     await requireSession();
-    const { data, error } = await client.from('workspace_companies').select('id,workspace_id,name,description,logo_path,primary_color,created_at')
+    const { data, error } = await client.from('workspace_companies').select('id,workspace_id,name,description,logo_path,primary_color,career_slug,career_enabled,created_at')
       .eq('workspace_id', workspaceId).order('created_at', { ascending: true }).limit(10); // the Agency plan holds up to 10
     if (error) throw translatedError(error);
     return (data || []).map(companyRecord);
@@ -1185,7 +1205,9 @@
       throw translatedError(error);
     }
 
-    const updatedCompany = companyRecord(result.data);
+    // The career page link follows the name (the database gives the new slug): read it back with the switch.
+    const career = await client.from('workspace_companies').select('career_slug,career_enabled').eq('id', company.id).maybeSingle();
+    const updatedCompany = companyRecord({ ...result.data, ...(career.data || { career_slug: company.careerSlug, career_enabled: company.careerEnabled }) });
     let cleanupWarning = false;
     if (previousLogoPath && previousLogoPath !== nextLogoPath) {
       const removed = await bucket.remove([previousLogoPath]);
@@ -1282,16 +1304,16 @@
 
   async function listFlows(workspaceId) {
     await requireSession();
-    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
+    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,closes_at,career_page,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, updatedAt: row.updated_at }));
+    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, closesAt: row.closes_at || null, careerPage: row.career_page === true, updatedAt: row.updated_at }));
   }
 
   function saveFlow(flow, workspace) {
     const previous = saveQueues.get(flow.id) || Promise.resolve();
     const pending = previous.catch(() => {}).then(async () => {
       const session = await requireSession();
-      const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
+      const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
       const row = { workspace_id: workspace.id, created_by: cloudId ? (createdBy || session.user.id) : session.user.id, company_id: companyId || null, company_name: flow.companyName, job_title: flow.jobTitle, responsible_user_ids: Array.isArray(responsibleIds) ? responsibleIds : [], interview_questions: cleanInterviewQuestions(interviewQuestions), interview_language: cleanInterviewLanguage(interviewLanguage), interview_language_manual: interviewLanguageManual === true, resume_weights_manual: resumeWeightsManual === true, flow_data: flowData };
       const requirements = cleanResumeRequirements(resumeRequirements);
       if (requirements) row.resume_requirements = requirements;
@@ -1320,13 +1342,14 @@
     return cleanup;
   }
 
-  async function publishFlow(flow, workspace) {
+  // options (2026-12-18): { closesAt: ISO date or null, careerPage: boolean }, the publication settings chosen in the "Where to publish" window.
+  async function publishFlow(flow, workspace, options = {}) {
     await saveQueues.get(flow.id)?.catch(() => {});
     const subscription = await getSubscriptionState(workspace.id);
     if (!subscription.active) throw new Error(t('An active subscription is required to publish job flows.'));
     await saveFlow(flow, workspace);
     const session = await requireSession();
-    const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
+    const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
     const { data, error } = await client.from('published_flows').insert({
       workspace_id: workspace.id,
       flow_id: flow.cloudId,
@@ -1335,8 +1358,8 @@
     }).select('id').single();
     if (error) throw translatedError(error);
     const { data: activeFlow, error: stateError } = await client.from('application_flows')
-      .update({ publication_status: 'published', active_published_flow_id: data.id })
-      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('id,published_at,updated_at').single();
+      .update({ publication_status: 'published', active_published_flow_id: data.id, ...publicationColumns(flow, options) })
+      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('id,published_at,closes_at,career_page,updated_at').single();
     if (stateError) {
       await client.from('published_flows').delete().eq('id', data.id).eq('workspace_id', workspace.id);
       throw stateError;
@@ -1345,7 +1368,32 @@
     flow.activePublishedFlowId = data.id;
     flow.publishedAt = activeFlow.published_at || new Date().toISOString();
     flow.updatedAt = activeFlow.updated_at || flow.updatedAt;
+    flow.closesAt = activeFlow.closes_at || null;
+    flow.careerPage = activeFlow.career_page === true;
     return data.id;
+  }
+
+  // The closing date and the career page are publication settings: kept as they are unless the window sent a new value.
+  // An unchanged closing date is not sent again (the database refuses a NEW date in the past, but a closed job keeps its own).
+  function publicationColumns(flow, options) {
+    const columns = {};
+    if ('closesAt' in options && (options.closesAt || null) !== (flow.closesAt || null)) columns.closes_at = options.closesAt || null;
+    if ('careerPage' in options) columns.career_page = options.careerPage === true;
+    return columns;
+  }
+
+  // Changes the publication settings of a job at once (the "Publication" window): no "Publish changes" needed, the form is untouched.
+  async function setFlowPublication(flow, workspace, options = {}) {
+    await requireSession();
+    if (!flow.cloudId) throw new Error(t('This flow has not been saved to your workspace yet.'));
+    const columns = publicationColumns(flow, options);
+    if (!Object.keys(columns).length) return flow;
+    const { data, error } = await client.from('application_flows').update(columns)
+      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('closes_at,career_page').single();
+    if (error) throw translatedError(error);
+    flow.closesAt = data.closes_at || null;
+    flow.careerPage = data.career_page === true;
+    return flow;
   }
 
   async function updatePublishedFlow(flow, workspace) {
@@ -1380,8 +1428,15 @@
     if (!flow || flow.publicationStatus !== 'published' || !flow.activePublishedFlowId) {
       throw new Error(t('Publish this flow to create a public job link.'));
     }
+    return publishedJobUrl(flow.activePublishedFlowId);
+  }
+
+  // The public link of a job: apply.html?id=<published id>. Since 2026-12-18 the id goes in the query (search engines ignore what follows #);
+  // apply.html still reads the old #id= links.
+  function publishedJobUrl(publishedFlowId) {
     const url = new URL('apply.html', window.location.href);
-    url.hash = `id=${encodeURIComponent(flow.activePublishedFlowId)}`;
+    url.hash = '';
+    url.search = `?id=${encodeURIComponent(publishedFlowId)}`;
     return url.href;
   }
 
@@ -1787,6 +1842,9 @@
     listCultureProfiles,
     listCompanyRejectionSettings,
     setCompanyRejectionEmail,
+    careerPageUrl,
+    setCompanyCareerPage,
+    getCareerPage,
     listRejectionEmails,
     cancelRejectionEmails,
     getNewCandidateEmailSetting,
@@ -1857,6 +1915,8 @@
     unpublishFlow,
     getPublishedFlow,
     getPublishedJobUrl,
+    setFlowPublication,
+    publishedJobUrl,
     listApplicants,
     countNewApplicants,
     listApplicantFlowLabels,

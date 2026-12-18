@@ -1759,3 +1759,30 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .applicant-rejection-slot{display:contents}.applicant-rejection-done{font-size:12px;color:var(--text-subtle)}
 /* New-candidate e-mails: the choice in "Configure notifications" (the option cards are the downgrade window's) */
 .notif-settings-options{border:0;margin:0;padding:0;min-width:0}.notif-settings-options .form-label{margin-bottom:2px}
+/* Shared field error under an input (2026-12-18: the required "where" of a job). Reusable for any field. */
+.field-error{display:block;color:var(--red);font-size:12px;font-weight:600;line-height:1.45;margin-top:6px}
+/* Job details, remote jobs: "Candidates from" = the chosen countries as removable chips (the permission chip look), a country search and the Global switch. */
+.remote-country-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.remote-country-chips:empty{display:none}
+.remote-country-chip{gap:6px;padding-right:5px}
+.remote-country-remove{border:0;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1;padding:0 3px;border-radius:999px;cursor:pointer}.remote-country-remove:hover{background:var(--line)}
+.remote-global-switch{margin-top:10px}
+/* Publication settings (2026-12-18): the summary next to the job title in the editor, the tags on the job card and the "Where to publish" window. */
+.crumbs{flex-wrap:wrap}.crumb-publication{font-size:12px;color:var(--muted);white-space:nowrap}.crumb-publication.is-closed{color:var(--red);font-weight:600}
+.flow-pub-tag{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;background:var(--surface-soft,var(--tint));border:1px solid var(--line);border-radius:999px;padding:4px 8px;margin-left:6px}.flow-pub-tag.is-closed{color:var(--red)}
+.flow-card-top .flow-menu{margin-left:auto}
+.publication-options{display:grid;gap:16px;margin:16px 0 4px}.publication-options .field-group{margin:0}
+.publication-date-row{display:flex;gap:8px;align-items:center}.publication-date-row .text-input{flex:1;min-width:0}
+.flow-card-top{justify-content:flex-start}
+/* Company career page (careers.html, 2026-12-18) and the "See other jobs at ..." link on the job page. */
+.career-back-link{display:inline-flex;align-items:center;gap:6px;margin:0 0 18px;font:600 13px var(--sans);color:var(--green-text);text-decoration:none}.career-back-link:hover{text-decoration:underline}
+.career-page{max-width:880px;margin:0 auto;padding:58px 28px 70px}
+.career-hero{margin-bottom:40px}.career-about{color:var(--text-soft,var(--muted));font-size:15px;line-height:1.65;white-space:pre-line;max-width:680px;margin:0}
+.career-jobs h2{font:700 18px var(--display);margin:0 0 16px}
+.career-filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}.career-filters .text-input{flex:1 1 180px;min-width:0}.career-filters input.text-input{flex:2 1 240px}
+.career-job-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.career-job{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none;transition:border-color .15s,box-shadow .15s}
+.career-job:hover,.career-job:focus-visible{border-color:var(--green-line);box-shadow:0 0 0 3px var(--ring-soft)}
+.career-job-title{font:700 16px var(--display);grid-column:1}.career-job-meta{grid-column:1;margin:0}.career-job-go{grid-column:2;grid-row:1/span 2;color:var(--green-text);font-size:18px}
+.career-empty{color:var(--muted);padding:24px 0}
+@media(max-width:760px){.career-page{padding:33px 17px 42px}.career-hero{margin-bottom:28px}}
+.company-card{height:auto;min-height:260px}

@@ -21,7 +21,7 @@ function loadI18n({ languages = ['en-US'], stored = null } = {}) {
 }
 
 // Every t('…') / tn('…', '…', n) key written in the code that is already translated.
-const TRANSLATED_FILES = ['builder.js', 'candidate.js', 'geo.js', 'auth.js', 'backend.js', 'pathway.js', 'interview.js', 'meeting.js', 'culture.js', 'culture-funnel.js', 'behavior.js', 'behavior-profile.js'];
+const TRANSLATED_FILES = ['builder.js', 'candidate.js', 'geo.js', 'auth.js', 'backend.js', 'pathway.js', 'interview.js', 'meeting.js', 'culture.js', 'culture-funnel.js', 'behavior.js', 'behavior-profile.js', 'careers.js'];
 // Where a dictionary key may come from: t() calls, but also English texts passed to t() as values (field labels, list options,
 // server messages shown through t(error.message)). A key that appears in none of these files is an old, unused translation.
 const SERVER_FILES = ['applications/index.ts', 'billing/index.ts', 'account-restore/index.ts', 'team/index.ts', 'delete-account/index.ts', 'ai-interview/index.ts', 'ai-interview/logic.ts', 'ai-questions/index.ts', 'interviews/index.ts', 'interviews/logic.ts', 'meetings/index.ts', 'culture-test/index.ts', 'culture-test/logic.ts', 'behavior-test/index.ts', 'behavior-test/logic.ts'].map(file => 'supabase/functions/' + file);
@@ -216,7 +216,7 @@ test('the public page and the editor preview follow the job language, never the 
   assert.match(candidate, /G\.enhanceForm\(form, tr\)/);
   assert.ok(read('builder.js').includes("{ preview: true, onFinish: finish, language: flow.interviewLanguage || null, brandColor: companies.find(item => item.id === flow.companyId)?.primaryColor || '' }"), 'the editor preview uses the job language');
   const html = read('apply.html');
-  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261218b"></script>`);
+  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261219a"></script>`);
   for (const file of ['locales/pt-BR.js', 'locales/es.js', 'i18n.js']) assert.ok(at(file) > 0 && at(file) < at('candidate.js'), `${file} loads before candidate.js`);
 });
 
@@ -237,13 +237,13 @@ test('the confirmation e-mail is written in the job language; English stays exac
   assert.match(es.text, /^Hola:/);
   assert.match(es.html, /Gracias por postularse\./);
   const index = read('supabase/functions/applications/index.ts');
-  assert.match(index, /select\("id,workspace_id,publication_status,active_published_flow_id,interview_language"\)/);
+  assert.match(index, /select\("id,workspace_id,publication_status,active_published_flow_id,interview_language,closes_at"\)/);
   assert.match(index, /sendApplicationConfirmation\(submissionKey, normalized\.email, normalized\.name, active\.snapshot, active\.flow\.interview_language\)/);
 });
 
 test('the hiring app loads the dictionaries and i18n.js before the app code, and Settings saves the language in the profile', () => {
   const html = read('index.html');
-  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261218b"></script>`);
+  const at = name => html.indexOf(`<script src="${name}?v=mw3-20261219a"></script>`);
   for (const file of ['locales/pt-BR.js', 'locales/es.js', 'i18n.js']) assert.ok(at(file) > 0, `${file} is loaded`);
   assert.ok(at('i18n.js') < at('backend.js') && at('i18n.js') < at('auth.js') && at('i18n.js') < at('builder.js'));
   const builder = read('builder.js');

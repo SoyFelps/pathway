@@ -2619,8 +2619,45 @@ The {company} team`;
       });
     });
   }
+  // ---- Career page of each company (2026-12-18, plano-pagina-carreira.md): off by default, paid plans only. The link comes from the
+  // company name and changes when the company is renamed (old links keep leading to it).
+  function companyCareerLine(company) {
+    return company.careerEnabled && subscription?.active
+      ? '<span class="company-culture-dot is-done"></span>' + esc(t('Career page: on'))
+      : '<span class="company-culture-dot"></span>' + esc(t('Career page: off'));
+  }
+  function showCompanyCareer(company) {
+    const paid = Boolean(subscription?.active);
+    const link = window.PathwayBackend.careerPageUrl(company.careerSlug);
+    const listed = flows.filter(flow => flow.companyId === company.id && flow.publicationStatus === 'published' && flow.careerPage && !flowIsClosed(flow)).length;
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${esc(company.name)}</div><h2>${t('Career page')}</h2><p>${t('One public page with the open jobs of this company that you choose to list there.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div>`
+      + `<form id="career-form" class="company-form" novalidate><div class="company-culture-error auth-error" id="career-error" role="alert"></div>`
+      + `<div class="field-group"><label class="iv-switch"><input type="checkbox" id="career-enabled" role="switch"${company.careerEnabled && paid ? ' checked' : ''}${paid ? '' : ' disabled'}><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Show the career page')}</span></label>${paid ? '' : `<p class="field-help">${t('The career page is part of the paid plans.')}</p>`}</div>`
+      + `<div class="field-group"><label>${t('Page link')}</label><div class="publish-link" id="career-link">${esc(link)}</div><p class="field-help">${t('The link comes from the company name. If you rename the company, the link changes and the old one keeps leading to the new page.')}</p></div>`
+      + `<p class="field-help">${tn('{count} open job is listed on this page now.', '{count} open jobs are listed on this page now.', listed)} ${t('To list a job, open Publication in the job and turn on Company career page.')}</p>`
+      + `<div class="modal-actions"><button class="btn" type="button" id="career-copy">${ICONS.copy} &nbsp;${t('Copy link')}</button><button class="btn" type="button" data-close>${t('Cancel')}</button><button class="btn btn-primary" type="submit" id="career-save"${paid ? '' : ' disabled'}>${t('Save')}</button></div></form>`);
+    const form = modalRoot.querySelector('#career-form');
+    form.querySelector('#career-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(link); showToast(company.careerEnabled ? t('Career page link copied.') : t('Link copied. The page shows your jobs once you turn it on.')); }
+      catch (_) { showToast(t('Copy this link: {link}', { link })); }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('#career-save'), errorBox = form.querySelector('#career-error');
+      button.disabled = true; errorBox.classList.remove('show');
+      try {
+        const saved = await window.PathwayBackend.setCompanyCareerPage(company.id, form.querySelector('#career-enabled').checked);
+        companies = companies.map(item => item.id === company.id ? { ...item, ...saved } : item);
+        closeModal(); renderMyCompanies();
+        showToast(saved.careerEnabled ? t('Career page turned on for {company}.', { company: company.name }) : t('Career page turned off for {company}.', { company: company.name }));
+      } catch (error) {
+        errorBox.textContent = t(error.message || 'The career page could not be saved.'); errorBox.classList.add('show');
+        button.disabled = false;
+      }
+    });
+  }
   function companyCardHtml(company) {
-    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-culture-line" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-culture-line company-rejection-line" data-company-rejection-line="${esc(company.id)}">${companyRejectionLine(company)}</div><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm" data-culture-company="${esc(company.id)}">${t('Culture')}</button><button type="button" class="btn btn-sm" data-rejection-company="${esc(company.id)}">${t('Rejection e-mail')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
+    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-culture-line" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-culture-line company-rejection-line" data-company-rejection-line="${esc(company.id)}">${companyRejectionLine(company)}</div><div class="company-culture-line company-career-line">${companyCareerLine(company)}</div><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm" data-culture-company="${esc(company.id)}">${t('Culture')}</button><button type="button" class="btn btn-sm" data-rejection-company="${esc(company.id)}">${t('Rejection e-mail')}</button><button type="button" class="btn btn-sm" data-career-company="${esc(company.id)}">${t('Career page')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
   }
 
   function renderMyCompanies() {
@@ -2649,6 +2686,10 @@ The {company} team`;
     root.querySelectorAll('[data-rejection-company]').forEach(button => button.addEventListener('click', () => {
       const company = companies.find(item => item.id === button.dataset.rejectionCompany);
       if (company) showCompanyRejection(company);
+    }));
+    root.querySelectorAll('[data-career-company]').forEach(button => button.addEventListener('click', () => {
+      const company = companies.find(item => item.id === button.dataset.careerCompany);
+      if (company) showCompanyCareer(company);
     }));
     void loadCompanyCultures().then(paintCompanyCultureLines);
     void loadCompanyRejectionSettings().then(paintCompanyRejectionLines);
@@ -2784,6 +2825,15 @@ The {company} team`;
       removeLogoInput.value = 'false';
     });
     form.querySelector('#delete-company-from-edit')?.addEventListener('click', () => showDeleteCompany(company));
+    // Renaming a company with its career page on changes the page link (the old link keeps leading to it).
+    if (company.careerEnabled) {
+      const note = document.createElement('p');
+      note.className = 'field-help company-career-rename';
+      note.hidden = true;
+      note.textContent = t('The career page link will change with the new name. The old link keeps leading to the page.');
+      form.elements.name.insertAdjacentElement('afterend', note);
+      form.elements.name.addEventListener('input', () => { note.hidden = form.elements.name.value.trim() === company.name; });
+    }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -3041,7 +3091,7 @@ The {company} team`;
   }
   function flowCardHtml(flow) {
     if (flowIsDamaged(flow)) return damagedFlowCardHtml(flow);
-    return `<article class="flow-card" data-flow="${esc(flow.id)}" tabindex="0" role="button" aria-label="${t('Edit {title}', { title: esc(flow.jobTitle) })}"><div class="flow-card-preview"><svg class="mini-svg" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path class="mw" d="M117 73C142.5 73 142.5 60 168 60"/><path class="mw" d="M270 60C285 60 285 44 300 44"/><path class="mw" d="M270 60C285 60 285 94 300 94"/><rect class="mn" x="24" y="56" width="93" height="36" rx="8"/><rect class="mb" x="36" y="65" width="46" height="4" rx="2"/><rect class="ms" x="36" y="74" width="62" height="3" rx="1.5"/><circle class="mp" cx="24" cy="73" r="3.5"/><circle class="mp" cx="117" cy="73" r="3.5"/><rect class="mn" x="168" y="43" width="102" height="36" rx="8"/><rect class="mb" x="180" y="52" width="49" height="4" rx="2"/><rect class="ms" x="180" y="61" width="62" height="3" rx="1.5"/><circle class="mp" cx="168" cy="60" r="3.5"/><circle class="mp" cx="270" cy="60" r="3.5"/><rect class="mn" x="300" y="27" width="77" height="36" rx="8"/><rect class="mb" x="312" y="36" width="35" height="4" rx="2"/><rect class="ms" x="312" y="45" width="49" height="3" rx="1.5"/><circle class="mp" cx="300" cy="44" r="3.5"/><circle class="mp" cx="377" cy="44" r="3.5"/><rect class="mn" x="300" y="77" width="77" height="36" rx="8"/><rect class="mb" x="312" y="86" width="35" height="4" rx="2"/><rect class="ms" x="312" y="95" width="49" height="3" rx="1.5"/><circle class="mp" cx="300" cy="94" r="3.5"/><circle class="mp" cx="377" cy="94" r="3.5"/></svg></div><div class="flow-card-body"><div class="flow-card-top"><span class="${flow.publicationStatus === 'published' ? 'published-tag' : 'draft-tag'}"><span class="status-dot"></span>${flow.publicationStatus === 'published' ? t('Published') : t('Draft')}</span><button class="icon-btn flow-menu" data-menu="${esc(flow.id)}" aria-label="${t('Flow actions')}">···</button></div><h3>${esc(flow.jobTitle || t('Untitled role'))}</h3><div class="flow-company">${esc(flow.companyName || t('Your company'))}</div><div class="flow-card-foot"><span class="flow-count">${ICONS.node}${nodeSummary(flow)}</span><span>${ago(flow.updatedAt)}</span></div></div></article>`;
+    return `<article class="flow-card" data-flow="${esc(flow.id)}" tabindex="0" role="button" aria-label="${t('Edit {title}', { title: esc(flow.jobTitle) })}"><div class="flow-card-preview"><svg class="mini-svg" viewBox="0 0 400 120" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path class="mw" d="M117 73C142.5 73 142.5 60 168 60"/><path class="mw" d="M270 60C285 60 285 44 300 44"/><path class="mw" d="M270 60C285 60 285 94 300 94"/><rect class="mn" x="24" y="56" width="93" height="36" rx="8"/><rect class="mb" x="36" y="65" width="46" height="4" rx="2"/><rect class="ms" x="36" y="74" width="62" height="3" rx="1.5"/><circle class="mp" cx="24" cy="73" r="3.5"/><circle class="mp" cx="117" cy="73" r="3.5"/><rect class="mn" x="168" y="43" width="102" height="36" rx="8"/><rect class="mb" x="180" y="52" width="49" height="4" rx="2"/><rect class="ms" x="180" y="61" width="62" height="3" rx="1.5"/><circle class="mp" cx="168" cy="60" r="3.5"/><circle class="mp" cx="270" cy="60" r="3.5"/><rect class="mn" x="300" y="27" width="77" height="36" rx="8"/><rect class="mb" x="312" y="36" width="35" height="4" rx="2"/><rect class="ms" x="312" y="45" width="49" height="3" rx="1.5"/><circle class="mp" cx="300" cy="44" r="3.5"/><circle class="mp" cx="377" cy="44" r="3.5"/><rect class="mn" x="300" y="77" width="77" height="36" rx="8"/><rect class="mb" x="312" y="86" width="35" height="4" rx="2"/><rect class="ms" x="312" y="95" width="49" height="3" rx="1.5"/><circle class="mp" cx="300" cy="94" r="3.5"/><circle class="mp" cx="377" cy="94" r="3.5"/></svg></div><div class="flow-card-body"><div class="flow-card-top"><span class="${flow.publicationStatus === 'published' ? 'published-tag' : 'draft-tag'}"><span class="status-dot"></span>${flow.publicationStatus === 'published' ? t('Published') : t('Draft')}</span>${publicationTagsHtml(flow)}<button class="icon-btn flow-menu" data-menu="${esc(flow.id)}" aria-label="${t('Flow actions')}">···</button></div><h3>${esc(flow.jobTitle || t('Untitled role'))}</h3><div class="flow-company">${esc(flow.companyName || t('Your company'))}</div><div class="flow-card-foot"><span class="flow-count">${ICONS.node}${nodeSummary(flow)}</span><span>${ago(flow.updatedAt)}</span></div></div></article>`;
   }
   function flowCardsHtml() {
     const visible = filteredFlows();
@@ -6966,8 +7016,9 @@ The {company} team`;
     const isPublished = flow.publicationStatus === 'published' && Boolean(flow.activePublishedFlowId);
     const damaged = flowIsDamaged(flow);
     if (damaged) setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Incomplete job')}</div><h2>${esc(flow.jobTitle || t('Untitled role'))}</h2><p>${esc(flow.companyName || '')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="danger-confirm"><strong>${t('This job has incomplete data and is locked.')}</strong> ${t('It cannot be opened or edited, and its public link is turned off so no new applications arrive. Contact support, or delete it. Deleting also removes every application and private resume submitted to it. This cannot be undone.')}</div><div class="modal-actions" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><button class="btn btn-danger" id="delete-flow">${t('Delete flow')}</button><button class="btn" data-close>${t('Close')}</button></div>`);
-    else setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${isPublished ? t('Published flow') : t('Draft flow')}</div><h2>${esc(flow.jobTitle)}</h2><p>${esc(flow.companyName)}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="danger-confirm"><strong>${t('Permanent deletion.')}</strong> ${t('Removing this job also deletes every application and private resume submitted to it. This cannot be undone.')}</div><div class="modal-actions" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><button class="btn btn-danger" id="delete-flow">${t('Delete flow')}</button><div style="display:flex;gap:8px;flex-wrap:wrap">${isPublished ? `<button class="btn" id="copy-flow-url">${t('Copy job link')}</button>` : ''}<button class="btn ${isPublished || !subscription?.active ? '' : 'btn-primary'}" id="toggle-flow-status">${isPublished ? t('Unpublish') : subscription?.active ? t('Publish') : t('Upgrade to publish')}</button></div></div>`);
+    else setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${isPublished ? t('Published flow') : t('Draft flow')}</div><h2>${esc(flow.jobTitle)}</h2><p>${esc(flow.companyName)}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="danger-confirm"><strong>${t('Permanent deletion.')}</strong> ${t('Removing this job also deletes every application and private resume submitted to it. This cannot be undone.')}</div><div class="modal-actions" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><button class="btn btn-danger" id="delete-flow">${t('Delete flow')}</button><div style="display:flex;gap:8px;flex-wrap:wrap">${isPublished ? `<button class="btn" id="flow-publication">${t('Publication')}</button><button class="btn" id="copy-flow-url">${t('Copy job link')}</button>` : ''}<button class="btn ${isPublished || !subscription?.active ? '' : 'btn-primary'}" id="toggle-flow-status">${isPublished ? t('Unpublish') : subscription?.active ? t('Publish') : t('Upgrade to publish')}</button></div></div>`);
     modalRoot.querySelector('#copy-flow-url')?.addEventListener('click', () => copyFlowUrl(flow, true));
+    modalRoot.querySelector('#flow-publication')?.addEventListener('click', () => showPublicationWindow(flow, 'edit', () => renderDashboard()));
     modalRoot.querySelector('#toggle-flow-status')?.addEventListener('click', async event => {
       const button = event.currentTarget;
       button.disabled = true; button.textContent = isPublished ? t('Unpublishing…') : t('Opening editor…');
@@ -7059,7 +7110,7 @@ The {company} team`;
     if (lastEditorFlowId !== currentId) mobileEditorView = 'board'; // opening a job on a phone starts on the board
     lastEditorFlowId = currentId;
     if (flow.cloudId) setRoute(`flow=${flow.cloudId}`);
-    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body"><main class="editor-main"><div class="editor-top"><div class="crumbs"><button class="btn btn-sm crumb-back" id="dashboard-back" type="button" aria-label="${t('Back to the dashboard')}">← ${t('Back')}</button><span class="crumb-title">${esc(flow.jobTitle)}</span></div><div class="editor-actions"><span class="save-indicator"><span class="status-dot"></span>${flow.cloudId ? t('Saved to workspace') : t('Not saved yet')}</span><button class="btn" id="preview-btn">▷ &nbsp;${t('Preview as candidate')}</button>${flow.publicationStatus === 'published' && flow.activePublishedFlowId ? `<button class="btn" id="copy-job-url">${t('Copy job link')}</button>` : ''}<button class="btn ${flow.publicationStatus === 'published' || !subscription?.active ? '' : 'btn-primary'}" id="publish-btn">${flow.publicationStatus === 'published' ? t('Unpublish') : subscription?.active ? t('Publish') : t('Upgrade to publish')} &nbsp;${flow.publicationStatus === 'published' ? '↘' : '↗'}</button></div></div><div class="editor-layout"><section class="workspace" id="workspace"><div class="canvas-toolbar"><div class="canvas-label">${t('Application journey')} <span class="canvas-hint"> · ${t('Drag background to pan, nodes to arrange, ports to connect')}</span></div><span></span></div><div class="canvas-zoom" id="canvas-zoom"><div class="canvas-stage" id="canvas-stage"><svg class="wires" id="wires" aria-label="${t('Flow connections')}"></svg><div id="nodes-layer"></div></div></div></section><aside class="inspector" id="inspector"></aside></div><button class="btn btn-primary canvas-add" id="add-node">＋ &nbsp;${t('Add a step')}</button><div class="canvas-zoom-controls" id="canvas-zoom-controls" role="group" aria-label="${t('Zoom')}"><button type="button" class="zoom-btn" id="zoom-out" aria-label="${t('Zoom out')}" title="${t('Zoom out')}">−</button><button type="button" class="zoom-level" id="zoom-reset" title="${t('Back to 100%')}">100%</button><button type="button" class="zoom-btn" id="zoom-in" aria-label="${t('Zoom in')}" title="${t('Zoom in')}">+</button></div><div class="canvas-status" id="canvas-status"></div></main></div></div>`;
+    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body"><main class="editor-main"><div class="editor-top"><div class="crumbs"><button class="btn btn-sm crumb-back" id="dashboard-back" type="button" aria-label="${t('Back to the dashboard')}">← ${t('Back')}</button><span class="crumb-title">${esc(flow.jobTitle)}</span>${flow.publicationStatus === 'published' && flow.activePublishedFlowId ? `<span class="crumb-publication${flowIsClosed(flow) ? ' is-closed' : ''}" id="publication-summary">${esc(publicationSummary(flow))}</span>` : ''}</div><div class="editor-actions"><span class="save-indicator"><span class="status-dot"></span>${flow.cloudId ? t('Saved to workspace') : t('Not saved yet')}</span><button class="btn" id="preview-btn">▷ &nbsp;${t('Preview as candidate')}</button>${flow.publicationStatus === 'published' && flow.activePublishedFlowId ? `<button class="btn" id="publication-btn">${t('Publication')}</button>` : ''}<button class="btn ${flow.publicationStatus === 'published' || !subscription?.active ? '' : 'btn-primary'}" id="publish-btn">${flow.publicationStatus === 'published' ? t('Unpublish') : subscription?.active ? t('Publish') : t('Upgrade to publish')} &nbsp;${flow.publicationStatus === 'published' ? '↘' : '↗'}</button></div></div><div class="editor-layout"><section class="workspace" id="workspace"><div class="canvas-toolbar"><div class="canvas-label">${t('Application journey')} <span class="canvas-hint"> · ${t('Drag background to pan, nodes to arrange, ports to connect')}</span></div><span></span></div><div class="canvas-zoom" id="canvas-zoom"><div class="canvas-stage" id="canvas-stage"><svg class="wires" id="wires" aria-label="${t('Flow connections')}"></svg><div id="nodes-layer"></div></div></div></section><aside class="inspector" id="inspector"></aside></div><button class="btn btn-primary canvas-add" id="add-node">＋ &nbsp;${t('Add a step')}</button><div class="canvas-zoom-controls" id="canvas-zoom-controls" role="group" aria-label="${t('Zoom')}"><button type="button" class="zoom-btn" id="zoom-out" aria-label="${t('Zoom out')}" title="${t('Zoom out')}">−</button><button type="button" class="zoom-level" id="zoom-reset" title="${t('Back to 100%')}">100%</button><button type="button" class="zoom-btn" id="zoom-in" aria-label="${t('Zoom in')}" title="${t('Zoom in')}">+</button></div><div class="canvas-status" id="canvas-status"></div></main></div></div>`;
     bindPlanControl();
     root.querySelector('.save-indicator')?.insertAdjacentHTML('afterend', '<div id="publish-changes-slot"></div>');
     updatePublicationNotice();
@@ -7067,7 +7118,7 @@ The {company} team`;
     
     root.querySelector('#dashboard-back').addEventListener('click', renderDashboard);
     root.querySelector('#preview-btn').addEventListener('click', openPreview);
-    root.querySelector('#copy-job-url')?.addEventListener('click', copyJobUrl);
+    root.querySelector('#publication-btn')?.addEventListener('click', () => showPublicationWindow(currentFlow(), 'edit', () => renderEditor()));
     root.querySelector('#publish-btn').addEventListener('click', () => currentFlow()?.publicationStatus === 'published' ? unpublishFlow() : subscription?.active ? publishFlow() : showPlanChoice());
     root.querySelector('#add-node').addEventListener('click', showNodePicker);
     const workspaceElement = document.getElementById('workspace');
@@ -7344,7 +7395,7 @@ The {company} team`;
     const selected = flow.nodes.find(node => node.id === selectedId) || flow.nodes[0];
     const [title] = typeInfo(selected);
     const roleSettings = selected.type === 'candidateInfo'
-      ? `<section class="inspector-section"><h2 class="inspector-section-title">${t('Job details')}</h2><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div><div class="field-group"><label for="role-work-mode">${t('Work model')}</label><select class="select-input" id="role-work-mode"><option value="">${t('Not specified')}</option><option value="remote">${t('Remote')}</option><option value="hybrid">${t('Hybrid')}</option><option value="onsite">${t('On-site')}</option></select></div><div class="field-group" id="role-work-location-group" hidden><label for="role-work-location">${t('Current location')}</label><input class="text-input" id="role-work-location" type="text" data-geo="city" maxlength="150" autocomplete="off" placeholder="${t('Type or select')}" value="${esc(flow.workLocation || '')}"></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-requirements-label">${t('Requirements')}</h2><button type="button" class="icon-btn expand-btn" id="expand-requirements" aria-label="${t('Open the requirements in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group" id="role-requirements-group"><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-responsible-label">${t('Responsible')}</h2><div class="field-group"><div id="role-responsible"></div></div></section>`
+      ? `<section class="inspector-section"><h2 class="inspector-section-title">${t('Job details')}</h2><div class="field-group"><label for="role-company-profile">${t('Company')}</label><select class="select-input" id="role-company-profile">${companyOptionsHtml(flow.companyId || '')}</select></div><div class="field-group"><label for="role-title">${t('Job title')}</label><input class="text-input" id="role-title" value="${esc(flow.jobTitle)}"></div><div class="field-group"><div class="field-label-row"><label for="role-description">${t('Job description')}</label><button type="button" class="icon-btn expand-btn" id="expand-description" aria-label="${t('Open the job description in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><textarea class="text-area" id="role-description">${esc(flow.jobDescription)}</textarea></div><div class="field-group"><label for="role-work-mode">${t('Work model')}</label><select class="select-input" id="role-work-mode"><option value="">${t('Not specified')}</option><option value="remote">${t('Remote')}</option><option value="hybrid">${t('Hybrid')}</option><option value="onsite">${t('On-site')}</option></select></div><div class="field-group" id="role-work-location-group" hidden><label for="role-work-location">${t('Current location')}</label><input class="text-input" id="role-work-location" type="text" data-geo="city" maxlength="150" autocomplete="off" placeholder="${t('Type or select')}" value="${esc(flow.workLocation || '')}"><small class="field-error" id="role-work-location-error" hidden>${t('Required: say where the job is.')}</small></div><div class="field-group" id="role-remote-countries-group" hidden><label for="role-remote-country">${t('Candidates from')}</label><div class="remote-country-chips" id="role-remote-chips"></div><div class="remote-country-input"><input class="text-input" id="role-remote-country" type="text" maxlength="80" placeholder="${t('Type a country')}"></div><label class="iv-switch remote-global-switch"><input type="checkbox" id="role-remote-global" role="switch"><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Global (any country)')}</span></label><small class="field-error" id="role-remote-error" hidden>${t('Required: choose at least one country, or Global.')}</small></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-requirements-label">${t('Requirements')}</h2><button type="button" class="icon-btn expand-btn" id="expand-requirements" aria-label="${t('Open the requirements in a larger window')}" title="${t('Larger window')}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group" id="role-requirements-group"><div id="role-requirements" role="group" aria-labelledby="role-requirements-label"></div></div></section><section class="inspector-section"><h2 class="inspector-section-title" id="role-responsible-label">${t('Responsible')}</h2><div class="field-group"><div id="role-responsible"></div></div></section>`
       : '';
     // The AI interview questions are part of the job details but come LAST, below the candidate-details step.
     const aiSection = selected.type === 'candidateInfo' ? '<section class="inspector-section"><h2 class="inspector-section-title"><label for="role-interview-language">' + t('Job language') + '</label></h2><div class="field-group" id="role-language-group"><select class="select-input" id="role-interview-language"></select><small class="field-help" id="role-language-help"></small></div></section><section class="inspector-section"><div class="field-label-row inspector-section-head"><h2 class="inspector-section-title" id="role-ai-questions-label">' + t('AI interview questions') + '</h2><button type="button" class="icon-btn expand-btn" id="expand-ai-questions" aria-label="' + t('Open the AI interview questions in a larger window') + '" title="' + t('Larger window') + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button></div><div class="field-group"><div id="role-ai-questions"></div></div></section>' : '';
@@ -7357,14 +7408,53 @@ The {company} team`;
     panel.querySelector('#role-description')?.addEventListener('input', event => syncRole('jobDescription', event.target.value));
     // Work model: remote, hybrid or on-site (or not informed). Hybrid and on-site also ask where, with the same city list as the candidate form.
     const workModeSelect = panel.querySelector('#role-work-mode'), workLocationGroup = panel.querySelector('#role-work-location-group'), workLocationInput = panel.querySelector('#role-work-location');
-    if (workModeSelect && workLocationGroup && workLocationInput) {
-      const showWorkLocation = () => { workLocationGroup.hidden = !(workModeSelect.value === 'hybrid' || workModeSelect.value === 'onsite'); };
+    const remoteGroup = panel.querySelector('#role-remote-countries-group');
+    if (workModeSelect && workLocationGroup && workLocationInput && remoteGroup) {
+      // Where the job is (owner rule, 2026-12-18): on-site and hybrid ask for the city ("Current location"), remote asks for the countries
+      // candidates may live in ("Candidates from", several or Global). Both are required to publish once a work model is chosen.
+      const chips = remoteGroup.querySelector('#role-remote-chips'), countryInput = remoteGroup.querySelector('#role-remote-country'), globalSwitch = remoteGroup.querySelector('#role-remote-global');
+      const language = window.PathwayI18n.language;
+      const countryName = code => window.PathwayGeo ? window.PathwayGeo.countryDisplayName(code, language) : code;
+      const paintWhere = () => {
+        const mode = workModeSelect.value;
+        workLocationGroup.hidden = !(mode === 'hybrid' || mode === 'onsite');
+        remoteGroup.hidden = mode !== 'remote';
+        const codes = C.remoteCountriesOf(flow.remoteCountries);
+        const isGlobal = codes[0] === C.REMOTE_GLOBAL;
+        globalSwitch.checked = isGlobal;
+        countryInput.disabled = isGlobal;
+        chips.innerHTML = isGlobal ? '' : codes.map(code => '<span class="perm-chip remote-country-chip">' + esc(countryName(code)) + '<button type="button" class="remote-country-remove" data-remove-country="' + esc(code) + '" aria-label="' + esc(t('Remove {country}', { country: countryName(code) })) + '">×</button></span>').join('');
+        panel.querySelector('#role-work-location-error').hidden = workLocationGroup.hidden || Boolean(workLocationInput.value.trim());
+        panel.querySelector('#role-remote-error').hidden = remoteGroup.hidden || codes.length > 0;
+      };
+      const setCountries = codes => { flow.remoteCountries = C.remoteCountriesOf(codes); paintWhere(); save(); };
       workModeSelect.value = C.WORK_MODES.includes(flow.workMode) ? flow.workMode : '';
-      showWorkLocation();
-      if (window.PathwayGeo) window.PathwayGeo.enhanceForm(workLocationGroup, window.PathwayI18n.forLanguage(window.PathwayI18n.language));
-      workModeSelect.addEventListener('change', () => { showWorkLocation(); if (workLocationGroup.hidden) { workLocationInput.value = ''; flow.workLocation = ''; } syncRole('workMode', workModeSelect.value); });
+      if (window.PathwayGeo) {
+        window.PathwayGeo.enhanceForm(workLocationGroup, window.PathwayI18n.forLanguage(language));
+        window.PathwayGeo.attachCombobox(countryInput, { items: window.PathwayGeo.countryItems(language), strict: true, maxResults: 300 });
+      }
+      paintWhere();
+      workModeSelect.addEventListener('change', () => {
+        // Switching the work model clears the "where" that no longer applies.
+        if (workModeSelect.value !== 'hybrid' && workModeSelect.value !== 'onsite') { workLocationInput.value = ''; flow.workLocation = ''; }
+        if (workModeSelect.value !== 'remote') flow.remoteCountries = [];
+        flow.workMode = workModeSelect.value; paintWhere(); save();
+      });
       // A suggestion picked from the list fires 'change', typing fires 'input': both save.
-      ['input', 'change'].forEach(name => workLocationInput.addEventListener(name, () => syncRole('workLocation', workLocationInput.value.trim())));
+      ['input', 'change'].forEach(name => workLocationInput.addEventListener(name, () => { syncRole('workLocation', workLocationInput.value.trim()); paintWhere(); }));
+      // A country picked from the list becomes a chip and the field is emptied for the next one.
+      countryInput.addEventListener('change', () => {
+        const value = window.PathwayGeo ? window.PathwayGeo.countryValue(countryInput.value, language) : '';
+        const entry = window.PathwayGeo && window.PathwayGeo.COUNTRIES.find(country => country[1] === value);
+        if (!entry) return;
+        countryInput.value = '';
+        setCountries([...C.remoteCountriesOf(flow.remoteCountries), entry[0]]);
+      });
+      chips.addEventListener('click', event => {
+        const button = event.target instanceof Element ? event.target.closest('[data-remove-country]') : null;
+        if (button) setCountries(C.remoteCountriesOf(flow.remoteCountries).filter(code => code !== button.dataset.removeCountry));
+      });
+      globalSwitch.addEventListener('change', () => setCountries(globalSwitch.checked ? [C.REMOTE_GLOBAL] : []));
     }
     panel.querySelector('#expand-description')?.addEventListener('click', () => openJobDescriptionEditor(flow.jobDescription || '', value => { syncRole('jobDescription', value); const small = panel.querySelector('#role-description'); if (small) small.value = value; refreshLanguage(); }));
     const responsibleHost = panel.querySelector('#role-responsible');
@@ -7497,6 +7587,70 @@ The {company} team`;
   }
 
   async function copyJobUrl() { return copyFlowUrl(currentFlow()); }
+
+  // ---- Publication settings (2026-12-18, plano-pagina-carreira.md section 5): where the job is published and until when.
+  // The Nellio job page is always on; the company career page needs the page of the job's company turned on (Companies) and a paid plan;
+  // the closing date is optional: applications stop at the end of that day (the person's own time zone) and the link stays, so a new or
+  // cleared date reopens the job there. The same window publishes (mode 'publish') and changes a published job (mode 'edit').
+  // (The Google Jobs switch joins later: plano-google-vagas.md.)
+  const dayValue = iso => { const date = iso ? new Date(iso) : null; return date && Number.isFinite(date.getTime()) ? date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') : ''; };
+  const endOfDay = value => { const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || ''); return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999).toISOString() : null; };
+  const shortDay = iso => new Date(iso).toLocaleDateString(window.PathwayI18n.language, { day: '2-digit', month: '2-digit' });
+  const flowIsClosed = flow => Boolean(flow && flow.closesAt && Date.parse(flow.closesAt) <= Date.now());
+  function careerPageAvailable(flow) {
+    const company = companies.find(item => item.id === flow.companyId);
+    return Boolean(subscription?.active && company && company.careerEnabled);
+  }
+  function publicationSummary(flow) {
+    const parts = [t('Nellio')];
+    if (flow.careerPage) parts.push(t('Career page'));
+    if (flowIsClosed(flow)) parts.push(t('Closed on {date}', { date: shortDay(flow.closesAt) }));
+    else if (flow.closesAt) parts.push(t('Applications until {date}', { date: shortDay(flow.closesAt) }));
+    return parts.join(' · ');
+  }
+  function publicationTagsHtml(flow) {
+    if (flow.publicationStatus !== 'published') return '';
+    const tags = [];
+    if (flowIsClosed(flow)) tags.push('<span class="flow-pub-tag is-closed">' + esc(t('Closed')) + '</span>');
+    else if (flow.closesAt) tags.push('<span class="flow-pub-tag">' + esc(t('Until {date}', { date: shortDay(flow.closesAt) })) + '</span>');
+    if (flow.careerPage) tags.push('<span class="flow-pub-tag">' + esc(t('Career page')) + '</span>');
+    return tags.join('');
+  }
+  function showPublicationWindow(flow, mode, onDone) {
+    if (!flow) return;
+    const editing = mode === 'edit';
+    const canCareer = careerPageAvailable(flow);
+    const company = companies.find(item => item.id === flow.companyId);
+    // First publication: the career page starts on when the company has one (the reason to turn it on); afterwards, what was chosen.
+    const careerOn = canCareer && (editing || flow.publishedAt ? flow.careerPage : true);
+    let link = '';
+    if (editing) { try { link = window.PathwayBackend.getPublishedJobUrl(flow); } catch (_) { link = ''; } }
+    const savedDay = dayValue(flow.closesAt);
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${editing ? t('Publication') : t('Before you publish')}</div><h2>${t('Where to publish')}</h2><p>${esc(flow.jobTitle || t('Untitled role'))}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div>`
+      + (link ? `<div class="publish-link" id="share-url">${esc(link)}</div>` : '')
+      + `<div class="publication-options"><div class="field-group"><label class="iv-switch"><input type="checkbox" role="switch" checked disabled><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Nellio job page')}</span></label><small class="field-help">${t('Always on: the job link you share.')}</small></div>`
+      + `<div class="field-group"><label class="iv-switch"><input type="checkbox" id="pub-career" role="switch"${careerOn ? ' checked' : ''}${canCareer ? '' : ' disabled'}><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Company career page')}</span></label><small class="field-help">${canCareer ? t('The job is listed on the career page of {company}.', { company: esc(company.name) }) : !subscription?.active ? t('The career page is part of the paid plans.') : !company ? t('Choose a company for this job to list it on a career page.') : t('Turn on the career page of the job’s company in Companies to list it there.')}</small></div>`
+      + `<div class="field-group"><label for="pub-closes">${t('Applications close on')}</label><div class="publication-date-row"><input class="text-input" type="date" id="pub-closes" value="${esc(savedDay)}" min="${esc(dayValue(new Date().toISOString()))}"><button type="button" class="btn btn-sm" id="pub-closes-clear">${t('No date')}</button></div><small class="field-help">${t('Optional. Applications stop at the end of this day. Changing or clearing the date reopens the job on the same link.')}</small><small class="field-error" id="pub-error" role="alert" hidden></small></div></div>`
+      + `<div class="modal-actions">${link ? `<button class="btn" id="copy-job-url">${ICONS.copy} &nbsp;${t('Copy link')}</button>` : ''}<button class="btn" data-close>${t('Cancel')}</button><button class="btn btn-primary" id="pub-confirm">${editing ? t('Save') : t('Publish') + ' ↗'}</button></div>`);
+    const dateInput = modalRoot.querySelector('#pub-closes'), error = modalRoot.querySelector('#pub-error');
+    modalRoot.querySelector('#pub-closes-clear').addEventListener('click', () => { dateInput.value = ''; error.hidden = true; });
+    modalRoot.querySelector('#copy-job-url')?.addEventListener('click', () => copyFlowUrl(flow));
+    modalRoot.querySelector('#pub-confirm').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      const options = {};
+      if (canCareer) options.careerPage = modalRoot.querySelector('#pub-career').checked;
+      // The same day as before keeps the saved moment (a closed job keeps its past date); a new day must still be ahead.
+      options.closesAt = dateInput.value === savedDay ? (flow.closesAt || null) : endOfDay(dateInput.value);
+      if (dateInput.value && dateInput.value !== savedDay && !(Date.parse(options.closesAt) > Date.now())) { error.textContent = t('Choose a closing date in the future.'); error.hidden = false; return; }
+      if (!editing) { onDone(options); return; }
+      button.disabled = true;
+      try {
+        await window.PathwayBackend.setFlowPublication(flow, workspace, options);
+        closeModal(); showToast(t('Publication settings saved.'));
+        if (onDone) onDone(options);
+      } catch (failure) { button.disabled = false; error.textContent = t(failure.message || 'The publication settings could not be saved.'); error.hidden = false; }
+    });
+  }
   async function copyFlowUrl(flow, closeOnSuccess = false) {
     let link;
     try { link = window.PathwayBackend.getPublishedJobUrl(flow); }
@@ -7535,15 +7689,20 @@ The {company} team`;
     if (overCompanyLimit()) { showChooseCompanyModal(); return; } // a Business workspace with several companies must keep one first
     const flow = currentFlow();
     C.lockEndSteps(flow);
-    try { C.normalizeFlow(flow); }
+    try { C.normalizeFlow(flow); const where = C.jobLocationProblem(flow); if (where) throw new Error(where); }
     catch (error) {
       // The checks of pathway.js write English sentences; the known ones are translated here.
       setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Before you publish')}</div><h2>${t('Your journey needs one more pass.')}</h2><p>${esc(t(error.message))}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="modal-actions"><button class="btn btn-primary" data-close>${t('Back to the builder')}</button></div>`); return;
     }
+    showPublicationWindow(flow, 'publish', options => publishWithOptions(flow, options));
+  }
+
+  async function publishWithOptions(flow, options) {
+    closeModal();
     const publishButton = root.querySelector('#publish-btn');
     if (publishButton) { publishButton.disabled = true; publishButton.textContent = t('Publishing…'); }
     let link;
-    try { const token = await window.PathwayBackend.publishFlow(flow, workspace); renderEditor(); const url = new URL('apply.html', window.location.href); url.hash = `id=${encodeURIComponent(token)}`; link = url.href; }
+    try { const token = await window.PathwayBackend.publishFlow(flow, workspace, options); renderEditor(); link = window.PathwayBackend.publishedJobUrl(token); }
     catch (error) { if (publishButton) { publishButton.disabled = false; publishButton.textContent = t('Publish') + ' ↗'; } showToast(error.message || t('This application could not be published.')); return; }
     setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Published snapshot')}</div><h2>${t('Your job page is ready to share.')}</h2><p>${t('Candidates see the currently published version. Use Publish changes to update this same job link after editing.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="publish-link" id="share-url">${esc(link)}</div><div class="modal-actions"><button class="btn" id="open-link">${t('Open candidate page')}</button><button class="btn btn-primary" id="copy-link">${ICONS.copy} &nbsp;${t('Copy link')}</button></div>`);
     modalRoot.querySelector('#copy-link').addEventListener('click', async () => {
@@ -7557,7 +7716,7 @@ The {company} team`;
     const flow = currentFlow();
     if (!flow || !event?.currentTarget || publishingFlows.has(flow)) return;
     C.lockEndSteps(flow);
-    try { C.normalizeFlow(flow); }
+    try { C.normalizeFlow(flow); const where = C.jobLocationProblem(flow); if (where) throw new Error(where); }
     catch (error) { showToast(t(error.message || 'This flow needs a fix before it can be published.')); return; }
     const editRevision = flowEditRevisions.get(flow) || 0;
     publishingFlows.add(flow); publishingCount += 1;
