@@ -25,7 +25,8 @@ test('the backend adds a referral and lists the referred candidates for the card
 test('the panel has "Add referral" next to the comment box, a small window, and a highlighted referral comment', () => {
   assert.ok(builder.includes('id="applicant-referral-add" hidden>${t(\'Add referral\')}</button>'));
   assert.ok(builder.includes('if (referralButton) referralButton.hidden = hasReferral;'), 'the button hides once the candidate has a referral');
-  assert.ok(builder.includes("t('Referred by {name}, e-mail {email}', { name: esc(comment.referrerName), email: esc(comment.referrerEmail) })"), 'the names are escaped');
+  assert.ok(builder.includes("t('Referred by {name}, e-mail {email}', { name: referralValue(comment.referrerName), email: referralValue(comment.referrerEmail) })"));
+  assert.ok(builder.includes("const referralValue = value => '<span class=\"referral-value\">' + esc(value) + '</span>';"), 'the names are escaped');
   assert.ok(builder.includes("'<article class=\"comment' + (referral ? ' is-referral' : '') + '\" data-comment-id=\"'"));
   assert.match(read('styles.css'), /\.comment\.is-referral \.comment-body\{border:2px solid var\(--green\)/);
   assert.ok(builder.includes("<button class=\"btn modal-action-start\" type=\"button\" data-close>' + t('Cancel')"));

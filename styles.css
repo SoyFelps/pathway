@@ -1790,4 +1790,4 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .modal-actions .modal-action-start{margin-right:auto}
 
 /* Referral (2026-12-18): the referral comment has a stronger border in the primary colour; the start of the comment form holds "Add referral". */
-.comment.is-referral .comment-body{border:2px solid var(--green);padding:9px 11px}.comment-form-start{display:inline-flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}
+.comment.is-referral .comment-body{border:2px solid var(--green);padding:9px 11px}.comment.is-referral .referral-value{color:var(--green);font-weight:600}.comment-form-start{display:inline-flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}

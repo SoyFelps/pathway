@@ -6379,10 +6379,12 @@ The {company} team`;
     });
     return html;
   }
+  // The referrer's name and e-mail stand out in the primary colour (escaped: t() does not escape).
+  const referralValue = value => '<span class="referral-value">' + esc(value) + '</span>';
   function commentHtml(comment) {
     const referral = comment.kind === 'referral';
     const body = referral
-      ? (comment.referrerEmail ? t('Referred by {name}, e-mail {email}', { name: esc(comment.referrerName), email: esc(comment.referrerEmail) }) : t('Referred by {name}', { name: esc(comment.referrerName) }))
+      ? (comment.referrerEmail ? t('Referred by {name}, e-mail {email}', { name: referralValue(comment.referrerName), email: referralValue(comment.referrerEmail) }) : t('Referred by {name}', { name: referralValue(comment.referrerName) }))
       : commentBodyHtml(comment);
     return '<article class="comment' + (referral ? ' is-referral' : '') + '" data-comment-id="' + esc(comment.id) + '"><p class="comment-meta">' + esc(comment.authorName) + ' · <time datetime="' + esc(comment.createdAt) + '">' + esc(commentTimeFormat.format(new Date(comment.createdAt))) + '</time>' + (canDeleteComment(comment) ? ' · <button type="button" class="comment-delete" data-delete-comment="' + esc(comment.id) + '">' + t('Delete') + '</button>' : '') + '</p><p class="comment-body">' + body + '</p></article>';
   }
