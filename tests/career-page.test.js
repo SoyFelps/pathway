@@ -61,6 +61,7 @@ test('job page: closed notice and the link to the career page', () => {
   assert.ok(candidate.includes('const closed = live && sourceFlow.closed === true;'));
   assert.ok(candidate.includes('${closed ? closedCardHtml() : state.screen'));
   assert.ok(candidate.includes("/^[a-z0-9-]{1,80}$/.test(String(sourceFlow.careerSlug || ''))"));
+  assert.ok(candidate.includes("t('Hiring team'))}</span></div>${careerLinkHtml(brandName)}"), 'the link sits below the job tags');
 });
 
 test('careers.html loads its files with the current version and careers.js follows the owner rules', () => {

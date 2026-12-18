@@ -89,7 +89,7 @@ test('job work model: editor fields, clean-up and labels on the job page', () =>
   const builder = read('builder.js'), candidate = read('candidate.js');
   assert.ok(builder.includes('id="role-work-mode"') && builder.includes('id="role-work-location"') && builder.includes('data-geo="city"'));
   assert.ok(builder.indexOf('id="role-description"') < builder.indexOf('id="role-work-mode"') && builder.indexOf('id="role-work-mode"') < builder.indexOf('role-requirements-label'), 'below the job description, above the requirements');
-  assert.ok(candidate.includes('</h1>${workChipsHtml(flow)}${careerLinkHtml(brandName)}<div class="job-description">'), 'the labels sit right below the job title');
+  assert.ok(candidate.includes('</h1>${workChipsHtml(flow)}<div class="job-description">'), 'the labels sit right below the job title');
   assert.ok(builder.includes("['input', 'change'].forEach(name => workLocationInput.addEventListener(name"), 'a city picked from the list is saved');
 });
 
