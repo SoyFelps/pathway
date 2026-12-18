@@ -1786,3 +1786,5 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .career-empty{color:var(--muted);padding:24px 0}
 @media(max-width:760px){.career-page{padding:33px 17px 42px}.career-hero{margin-bottom:28px}}
 .company-card{height:auto;min-height:260px}
+/* A button pushed to the left edge of a modal's action row (e.g. Cancel in "Where to publish"); reusable. */
+.modal-actions .modal-action-start{margin-right:auto}
