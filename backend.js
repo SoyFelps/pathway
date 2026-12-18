@@ -1325,16 +1325,16 @@
 
   async function listFlows(workspaceId) {
     await requireSession();
-    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,closes_at,career_page,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
+    const { data, error } = await client.from('application_flows').select('id,workspace_id,created_by,company_id,company_name,job_title,flow_data,responsible_user_ids,interview_questions,interview_language,interview_language_manual,resume_requirements,resume_weights_manual,publication_status,active_published_flow_id,published_at,closes_at,career_page,google_jobs,created_at,updated_at').eq('workspace_id', workspaceId).order('updated_at', { ascending: false });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, closesAt: row.closes_at || null, careerPage: row.career_page === true, updatedAt: row.updated_at }));
+    return (data || []).map(row => ({ ...row.flow_data, id: row.flow_data.id || row.id, cloudId: row.id, workspaceId: row.workspace_id, createdBy: row.created_by, companyId: row.company_id || null, companyProfile: row.company_id ? row.flow_data.companyProfile || null : null, companyName: row.company_name, jobTitle: row.job_title, responsibleIds: Array.isArray(row.responsible_user_ids) ? row.responsible_user_ids : [], interviewQuestions: Array.isArray(row.interview_questions) ? row.interview_questions : [], interviewLanguage: cleanInterviewLanguage(row.interview_language), interviewLanguageManual: row.interview_language_manual === true, resumeRequirements: Array.isArray(row.resume_requirements) ? row.resume_requirements : [], resumeWeightsManual: row.resume_weights_manual === true, publicationStatus: row.publication_status || 'draft', activePublishedFlowId: row.active_published_flow_id || null, publishedAt: row.published_at || null, closesAt: row.closes_at || null, careerPage: row.career_page === true, googleJobs: row.google_jobs === true, updatedAt: row.updated_at }));
   }
 
   function saveFlow(flow, workspace) {
     const previous = saveQueues.get(flow.id) || Promise.resolve();
     const pending = previous.catch(() => {}).then(async () => {
       const session = await requireSession();
-      const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
+      const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, googleJobs, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
       const row = { workspace_id: workspace.id, created_by: cloudId ? (createdBy || session.user.id) : session.user.id, company_id: companyId || null, company_name: flow.companyName, job_title: flow.jobTitle, responsible_user_ids: Array.isArray(responsibleIds) ? responsibleIds : [], interview_questions: cleanInterviewQuestions(interviewQuestions), interview_language: cleanInterviewLanguage(interviewLanguage), interview_language_manual: interviewLanguageManual === true, resume_weights_manual: resumeWeightsManual === true, flow_data: flowData };
       const requirements = cleanResumeRequirements(resumeRequirements);
       if (requirements) row.resume_requirements = requirements;
@@ -1363,14 +1363,14 @@
     return cleanup;
   }
 
-  // options (2026-12-18): { closesAt: ISO date or null, careerPage: boolean }, the publication settings chosen in the "Where to publish" window.
+  // options (2026-12-18): { closesAt: ISO date or null, careerPage: boolean, googleJobs: boolean }, the publication settings chosen in the "Where to publish" window.
   async function publishFlow(flow, workspace, options = {}) {
     await saveQueues.get(flow.id)?.catch(() => {});
     const subscription = await getSubscriptionState(workspace.id);
     if (!subscription.active) throw new Error(t('An active subscription is required to publish job flows.'));
     await saveFlow(flow, workspace);
     const session = await requireSession();
-    const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
+    const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, googleJobs, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
     const { data, error } = await client.from('published_flows').insert({
       workspace_id: workspace.id,
       flow_id: flow.cloudId,
@@ -1380,7 +1380,7 @@
     if (error) throw translatedError(error);
     const { data: activeFlow, error: stateError } = await client.from('application_flows')
       .update({ publication_status: 'published', active_published_flow_id: data.id, ...publicationColumns(flow, options) })
-      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('id,published_at,closes_at,career_page,updated_at').single();
+      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('id,published_at,closes_at,career_page,google_jobs,updated_at').single();
     if (stateError) {
       await client.from('published_flows').delete().eq('id', data.id).eq('workspace_id', workspace.id);
       throw stateError;
@@ -1391,6 +1391,7 @@
     flow.updatedAt = activeFlow.updated_at || flow.updatedAt;
     flow.closesAt = activeFlow.closes_at || null;
     flow.careerPage = activeFlow.career_page === true;
+    flow.googleJobs = activeFlow.google_jobs === true;
     return data.id;
   }
 
@@ -1400,6 +1401,7 @@
     const columns = {};
     if ('closesAt' in options && (options.closesAt || null) !== (flow.closesAt || null)) columns.closes_at = options.closesAt || null;
     if ('careerPage' in options) columns.career_page = options.careerPage === true;
+    if ('googleJobs' in options) columns.google_jobs = options.googleJobs === true;
     return columns;
   }
 
@@ -1410,10 +1412,11 @@
     const columns = publicationColumns(flow, options);
     if (!Object.keys(columns).length) return flow;
     const { data, error } = await client.from('application_flows').update(columns)
-      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('closes_at,career_page').single();
+      .eq('id', flow.cloudId).eq('workspace_id', workspace.id).select('closes_at,career_page,google_jobs').single();
     if (error) throw translatedError(error);
     flow.closesAt = data.closes_at || null;
     flow.careerPage = data.career_page === true;
+    flow.googleJobs = data.google_jobs === true;
     return flow;
   }
 

@@ -1,0 +1,7 @@
+# nellio.app (plano-google-vagas.md). Job pages decide for themselves: a job listed on Google Jobs carries its JobPosting data,
+# any other job says "noindex". The lab/ folder is internal.
+User-agent: *
+Allow: /
+Disallow: /lab/
+
+Sitemap: https://gftnghlkuiuhuwyaajdn.supabase.co/functions/v1/google-jobs?sitemap=1

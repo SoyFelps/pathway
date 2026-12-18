@@ -7643,7 +7643,8 @@ The {company} team`;
   // The Nellio job page is always on; the company career page needs the page of the job's company turned on (Companies) and a paid plan;
   // the closing date is optional: applications stop at the end of that day (the person's own time zone) and the link stays, so a new or
   // cleared date reopens the job there. The same window publishes (mode 'publish') and changes a published job (mode 'edit').
-  // (The Google Jobs switch joins later: plano-google-vagas.md.)
+  // Google Jobs (plano-google-vagas.md): on by default for a job never published before; a job on the career page is always on Google
+  // (the switch is then checked and locked). Google needs a description, a work model and a place it can read (a country).
   const dayValue = iso => { const date = iso ? new Date(iso) : null; return date && Number.isFinite(date.getTime()) ? date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') : ''; };
   const endOfDay = value => { const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || ''); return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999).toISOString() : null; };
   const shortDay = iso => new Date(iso).toLocaleDateString(window.PathwayI18n.language, { day: '2-digit', month: '2-digit' });
@@ -7655,6 +7656,7 @@ The {company} team`;
   function publicationSummary(flow) {
     const parts = [t('Nellio')];
     if (flow.careerPage) parts.push(t('Career page'));
+    if (flow.googleJobs) parts.push(t('Google'));
     if (flowIsClosed(flow)) parts.push(t('Closed on {date}', { date: shortDay(flow.closesAt) }));
     else if (flow.closesAt) parts.push(t('Applications until {date}', { date: shortDay(flow.closesAt) }));
     return parts.join(' · ');
@@ -7665,7 +7667,15 @@ The {company} team`;
     if (flowIsClosed(flow)) tags.push('<span class="flow-pub-tag is-closed">' + esc(t('Closed')) + '</span>');
     else if (flow.closesAt) tags.push('<span class="flow-pub-tag">' + esc(t('Until {date}', { date: shortDay(flow.closesAt) })) + '</span>');
     if (flow.careerPage) tags.push('<span class="flow-pub-tag">' + esc(t('Career page')) + '</span>');
+    if (flow.googleJobs) tags.push('<span class="flow-pub-tag">' + esc(t('Google')) + '</span>');
     return tags.join('');
+  }
+  // What Google Jobs still needs from this job ('' when nothing): a description, a work model and, on site, a place with a country.
+  function googleJobsProblem(flow) {
+    if (!String(flow.jobDescription || '').trim()) return t('Add a job description to list the job on Google.');
+    if (!flow.workMode) return t('Choose the work model (remote, hybrid or on-site) to list the job on Google.');
+    if ((flow.workMode === 'onsite' || flow.workMode === 'hybrid') && window.PathwayJobSeo && !window.PathwayJobSeo.placeAddress(flow.workLocation)) return t('Choose the job location from the list, so Google knows the country.');
+    return '';
   }
   function showPublicationWindow(flow, mode, onDone) {
     if (!flow) return;
@@ -7677,19 +7687,39 @@ The {company} team`;
     let link = '';
     if (editing) { try { link = window.PathwayBackend.getPublishedJobUrl(flow); } catch (_) { link = ''; } }
     const savedDay = dayValue(flow.closesAt);
+    const canGoogle = Boolean(subscription?.active);
+    const googleOn = canGoogle && (careerOn || (editing || flow.publishedAt ? flow.googleJobs === true : true));
     setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${editing ? t('Publication') : t('Before you publish')}</div><h2>${t('Where to publish')}</h2><p>${esc(flow.jobTitle || t('Untitled role'))}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div>`
       + (link ? `<div class="publish-link" id="share-url">${esc(link)}</div>` : '')
       + `<div class="publication-options"><div class="field-group"><label class="iv-switch"><input type="checkbox" role="switch" checked disabled><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Nellio job page')}</span></label><small class="field-help">${t('Always on: the job link you share.')}</small></div>`
       + `<div class="field-group"><label class="iv-switch"><input type="checkbox" id="pub-career" role="switch"${careerOn ? ' checked' : ''}${canCareer ? '' : ' disabled'}><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Company career page')}</span></label><small class="field-help">${canCareer ? t('The job is listed on the career page of {company}.', { company: esc(company.name) }) : !subscription?.active ? t('The career page is part of the paid plans.') : !company ? t('Choose a company for this job to list it on a career page.') : t('Turn on the career page of the job’s company in Companies to list it there.')}</small></div>`
+      + `<div class="field-group"><label class="iv-switch"><input type="checkbox" id="pub-google" role="switch"${googleOn ? ' checked' : ''}${canGoogle && !careerOn ? '' : ' disabled'}><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Google Jobs')}</span></label><small class="field-help" id="pub-google-help"></small><small class="field-error" id="pub-google-error" role="alert" hidden></small></div>`
       + `<div class="field-group"><label for="pub-closes">${t('Applications close on')}</label><div class="publication-date-row"><input class="text-input" type="date" id="pub-closes" value="${esc(savedDay)}" min="${esc(dayValue(new Date().toISOString()))}"><button type="button" class="btn btn-sm" id="pub-closes-clear">${t('No date')}</button></div><small class="field-help">${t('Optional. Applications stop at the end of this day. Changing or clearing the date reopens the job on the same link.')}</small><small class="field-error" id="pub-error" role="alert" hidden></small></div></div>`
       + `<div class="modal-actions"><button class="btn modal-action-start" data-close>${t('Cancel')}</button>${link ? `<button class="btn" id="copy-job-url">${ICONS.copy} &nbsp;${t('Copy link')}</button>` : ''}<button class="btn btn-primary" id="pub-confirm">${editing ? t('Save') : t('Publish') + ' ↗'}</button></div>`);
     const dateInput = modalRoot.querySelector('#pub-closes'), error = modalRoot.querySelector('#pub-error');
+    const careerBox = modalRoot.querySelector('#pub-career'), googleBox = modalRoot.querySelector('#pub-google');
+    const googleHelp = modalRoot.querySelector('#pub-google-help'), googleError = modalRoot.querySelector('#pub-google-error');
+    // The career page turns Google on and locks it; turning the career page off gives the choice back.
+    const paintGoogle = () => {
+      if (canGoogle && careerBox.checked) { googleBox.checked = true; googleBox.disabled = true; }
+      else googleBox.disabled = !canGoogle;
+      googleHelp.textContent = !canGoogle ? t('Google Jobs is part of the paid plans.')
+        : careerBox.checked ? t('Jobs on the career page always appear on Google.')
+        : t('The job can show up in Google’s job search. It leaves Google when it closes or is unpublished.');
+      const problem = googleBox.checked ? googleJobsProblem(flow) : '';
+      googleError.textContent = problem; googleError.hidden = !problem;
+    };
+    paintGoogle();
+    careerBox.addEventListener('change', paintGoogle);
+    googleBox.addEventListener('change', paintGoogle);
     modalRoot.querySelector('#pub-closes-clear').addEventListener('click', () => { dateInput.value = ''; error.hidden = true; });
     modalRoot.querySelector('#copy-job-url')?.addEventListener('click', () => copyFlowUrl(flow));
     modalRoot.querySelector('#pub-confirm').addEventListener('click', async event => {
       const button = event.currentTarget;
       const options = {};
-      if (canCareer) options.careerPage = modalRoot.querySelector('#pub-career').checked;
+      if (canCareer) options.careerPage = careerBox.checked;
+      if (canGoogle) options.googleJobs = googleBox.checked;
+      if (options.googleJobs && googleJobsProblem(flow)) { paintGoogle(); googleError.scrollIntoView({ block: 'nearest' }); return; }
       // The same day as before keeps the saved moment (a closed job keeps its past date); a new day must still be ahead.
       options.closesAt = dateInput.value === savedDay ? (flow.closesAt || null) : endOfDay(dateInput.value);
       if (dateInput.value && dateInput.value !== savedDay && !(Date.parse(options.closesAt) > Date.now())) { error.textContent = t('Choose a closing date in the future.'); error.hidden = false; return; }

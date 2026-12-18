@@ -8,7 +8,7 @@
   <title>Apply · Nellio</title>
   <link rel="icon" type="image/svg+xml" href="brand/nellio-icon.svg">
   <link rel="preload" href="fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=mw3-20261219d">
+  <link rel="stylesheet" href="styles.css?v=mw3-20261219e">
 </head>
 <body>
   <div id="candidate-app"></div>
@@ -16,21 +16,25 @@
   <script src="supabase-config.js"></script>
   <script>window.PATHWAY_SUPABASE_CONFIG||document.write('<script src="supabase-config.js?retry=1"><\/script>');</script>
   <script>window.PATHWAY_SUPABASE_CONFIG||document.write('<script src="supabase-config.js?retry=2"><\/script>');</script>
-  <script src="turnstile-config.js?v=mw3-20261219d"></script>
-  <script src="locales/pt-BR.js?v=mw3-20261219d"></script>
-  <script src="locales/es.js?v=mw3-20261219d"></script>
-  <script src="i18n.js?v=mw3-20261219d"></script>
-  <script src="pathway.js?v=mw3-20261219d"></script>
-  <script src="geo.js?v=mw3-20261219d"></script>
-  <script src="company-brand.js?v=mw3-20261219d"></script>
-  <script src="candidate.js?v=mw3-20261219d"></script>
-  <script src="backend.js?v=mw3-20261219d"></script>
+  <script src="turnstile-config.js?v=mw3-20261219e"></script>
+  <script src="locales/pt-BR.js?v=mw3-20261219e"></script>
+  <script src="locales/es.js?v=mw3-20261219e"></script>
+  <script src="i18n.js?v=mw3-20261219e"></script>
+  <script src="pathway.js?v=mw3-20261219e"></script>
+  <script src="geo.js?v=mw3-20261219e"></script>
+  <script src="company-brand.js?v=mw3-20261219e"></script>
+  <script src="candidate.js?v=mw3-20261219e"></script>
+  <script src="job-seo.js?v=mw3-20261219e"></script>
+  <script src="backend.js?v=mw3-20261219e"></script>
   <script>
     (async function () {
       const root = document.getElementById('candidate-app');
       // The job link is apply.html?id=<id> (since 2026-12-18); links made before keep working with #id=<id>.
       const match = window.location.search.match(/(?:^|[?&])id=([^&]+)/) || window.location.hash.match(/(?:^|[&#])id=([^&]+)/);
+      // Search engines: the Google data for a job listed on Google Jobs, "noindex" for anything else (job-seo.js).
+      const seo = (flow, id) => { try { window.PathwayJobSeo && window.PathwayJobSeo.apply(document, flow, id); } catch (_) { /* never blocks the page */ } };
       if (!match) {
+        seo(null);
         PathwayCandidate.renderInvalid(root, 'This link is missing its published application ID. Ask the hiring team for a new link.');
         return;
       }
@@ -43,8 +47,11 @@
         const flow = await PathwayBackend.getPublishedFlow(publishedFlowId);
         // The page speaks the job's language (renderInvalid above uses the browser language: the job is not known yet).
         document.title = `${flow.jobTitle || PathwayI18n.forLanguage(flow.jobLanguage).t('Apply')} · ${flow.companyName || 'Nellio'}`;
+        seo(flow, publishedFlowId);
         PathwayCandidate.mountCandidate(root, flow, { publishedFlowId });
       } catch (error) {
+        // Only a link that really does not work says "noindex"; a passing network error leaves search engines alone.
+        if (error && error.message === 'This application link is invalid or unavailable.') seo(null);
         PathwayCandidate.renderInvalid(root, error.message || 'The application could not be loaded.');
       }
     })();
