@@ -6503,7 +6503,7 @@ The {company} team`;
   function showReferralWindow(flowId, email, onAdded) {
     setLayer('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Referral') + '</div><h2>' + t('Add referral') + '</h2><p>' + t('Who referred this candidate? It shows in the team comments and on the card.') + '</p></div><button type="button" class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div>'
       + '<form id="referral-form" novalidate><div class="field-group"><label for="referral-name">' + t('Name') + '</label><input class="text-input" id="referral-name" type="text" maxlength="200" autocomplete="off"></div>'
-      + '<div class="field-group"><label for="referral-email">' + t('E-mail (optional)') + '</label><input class="text-input" id="referral-email" type="email" maxlength="254" autocomplete="off"></div>'
+      + '<div class="field-group"><label for="referral-email">' + t('E-mail (optional)') + '</label><input class="text-input" id="referral-email" type="text" inputmode="email" maxlength="254" autocomplete="off" spellcheck="false"></div>'
       + '<div class="auth-error" id="referral-error" role="alert" hidden></div>'
       + '<div class="modal-actions"><button class="btn modal-action-start" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" type="submit" id="referral-save">' + t('Add referral') + '</button></div></form>');
     const layer = modalRoot.querySelector('#modal-layer');
