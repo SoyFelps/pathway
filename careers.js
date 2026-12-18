@@ -1,7 +1,7 @@
 /* Company career page (2026-12-18, plano-pagina-carreira.md): nellio.app/careers?c=<slug> lists the open jobs a company chose to list there.
    Owner decisions: the page speaks the visitor's browser language (each job page then speaks the job's language); filters appear only
    above 6 open jobs; anything unavailable (unknown link, page off, no paid plan, workspace scheduled for deletion) shows one neutral
-   message; an old link of a renamed company moves to the current one. The server (get_career_page) sends only public data. */
+   message; an old link of a renamed company moves to the current one. A job opens in a new tab (the career page stays open). The server (get_career_page) sends only public data. */
 (function () {
   const I = window.PathwayI18n;
   const tr = I.forLanguage(I.browserLanguage());
@@ -49,7 +49,7 @@
       const mode = MODES[job.workMode] ? t(MODES[job.workMode]) : '';
       const place = placeOf(job);
       const chips = [mode, place].filter(Boolean).map(text => `<span class="meta-chip">${esc(text)}</span>`).join('');
-      return `<li><a class="career-job" href="apply.html?id=${encodeURIComponent(job.id)}"><span class="career-job-title">${esc(job.title || t('Open position'))}</span>${chips ? `<span class="job-meta career-job-meta">${chips}</span>` : ''}<span class="career-job-go" aria-hidden="true">→</span></a></li>`;
+      return `<li><a class="career-job" href="apply.html?id=${encodeURIComponent(job.id)}" target="_blank" rel="noopener"><span class="career-job-title">${esc(job.title || t('Open position'))}</span>${chips ? `<span class="job-meta career-job-meta">${chips}</span>` : ''}<span class="career-job-go" aria-hidden="true">→</span></a></li>`;
     };
     const visible = () => jobs.filter(job => {
       if (state.mode && job.workMode !== state.mode) return false;

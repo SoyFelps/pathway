@@ -75,4 +75,5 @@ test('careers.html loads its files with the current version and careers.js follo
   assert.match(careers, /I\.forLanguage\(I\.browserLanguage\(\)\)/, 'visitor browser language');
   assert.match(careers, /window\.location\.replace\('careers\?c=' \+ encodeURIComponent\(page\.redirect\)\)/);
   assert.ok(careers.includes("t('This page is not available.')"));
+  assert.ok(careers.includes('href="apply.html?id=${encodeURIComponent(job.id)}" target="_blank" rel="noopener"'), 'a job opens in a new tab');
 });
