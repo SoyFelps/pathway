@@ -1788,3 +1788,6 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .company-card{height:auto;min-height:260px}
 /* A button pushed to the left edge of a modal's action row (e.g. Cancel in "Where to publish"); reusable. */
 .modal-actions .modal-action-start{margin-right:auto}
+
+/* Referral (2026-12-18): the referral comment has a stronger border in the primary colour; the start of the comment form holds "Add referral". */
+.comment.is-referral .comment-body{border:2px solid var(--green);padding:9px 11px}.comment-form-start{display:inline-flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}

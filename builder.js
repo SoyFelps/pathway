@@ -1314,6 +1314,11 @@
   }
   // ---- Culture fit (plano-fit-cultural.md): one test per candidate and job, sent when the card enters the Culture Fit column (team_fit).
   // The team sees a level (high / medium / low, never a number), the dimensions of both sides, the points in common and the points to talk about.
+  // Candidates with a referral (job + e-mail), for the "Referral: Yes" line on the cards. referralsDirty: the panel added or deleted one.
+  let referredSet = new Set();
+  let referralsDirty = false;
+  const referralKey = (flowId, email) => flowId + '|' + String(email || '').trim().toLowerCase();
+  const isReferred = (flowId, email) => referredSet.has(referralKey(flowId, email));
   let cultureMap = new Map();
   let cultureNotifs = [];
   let pendingOpenCultureTab = false;
@@ -1380,13 +1385,15 @@
     return null;
   }
   const CARD_RESUME_ICON = '<svg class="card-check-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
+  const CARD_REFERRAL_ICON = '<svg class="card-check-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 11l2 2 4-4"/></svg>';
   const CARD_CULTURE_ICON = '<svg class="card-check-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.1A5 5 0 0 1 21 19"/></svg>';
   // The analyses of a card (resume, culture fit), one per line, so it is clear which result is which.
   function cardChecksHtml(applicant) {
     const rows = [
       [t('Resume'), CARD_RESUME_ICON, resumeMatchChip(resumeMatchFor(applicant.id), true)],
       [t('Culture fit'), CARD_CULTURE_ICON, cultureChip(cultureFor(applicant.flow_id, applicant.candidate_email), true)],
-      [t('Behavior'), CARD_BEHAVIOR_ICON, behaviorChip(behaviorFor(applicant.flow_id, applicant.candidate_email), true)]
+      [t('Behavior'), CARD_BEHAVIOR_ICON, behaviorChip(behaviorFor(applicant.flow_id, applicant.candidate_email), true)],
+      [t('Referral'), CARD_REFERRAL_ICON, isReferred(applicant.flow_id, applicant.candidate_email) ? '<span class="match-chip is-card is-high">' + t('Yes') + '</span>' : '']
     ].filter(row => row[2]);
     return rows.length ? '<div class="applicant-card-checks">' + rows.map(([name, icon, chip]) => '<div class="card-check"><span class="card-check-name">' + icon + esc(name) + '</span>' + chip + '</div>').join('') + '</div>' : '';
   }
@@ -2193,7 +2200,7 @@
     layer.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeLayer));
   }
   function closeLayer() { const hook = layerCloseHook; layerCloseHook = null; modalRoot.querySelector('#modal-layer')?.remove(); if (hook) hook(); }
-  function closeModal() { const hook = modalCloseHook; modalCloseHook = null; modalRoot.innerHTML = ''; root.querySelector('.app-shell')?.classList.remove('is-creating-flow'); if (hook) hook(); if (root.querySelector('.applicants-page') && resumeMatchesChanged()) renderApplicantBoard(); }
+  function closeModal() { const hook = modalCloseHook; modalCloseHook = null; modalRoot.innerHTML = ''; root.querySelector('.app-shell')?.classList.remove('is-creating-flow'); if (hook) hook(); if (root.querySelector('.applicants-page') && (resumeMatchesChanged() || referralsDirty)) renderApplicantBoard(); }
 
   // ---- Workspaces: a person can own up to 5 and belong to others. The header shows a selector; Settings lists them all. ----
   const MAX_OWNED_WORKSPACES = 5;
@@ -3448,19 +3455,21 @@ The {company} team`;
         if (!root.querySelector('.applicants-page')) return;
         jobCombobox.sync();
       }
-      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture, loadedBehavior] = await Promise.all([
+      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture, loadedBehavior, loadedReferrals] = await Promise.all([
         window.PathwayBackend.listApplicants(workspace.id, applicantFilter),
         window.PathwayBackend.getBoardConfig(workspace.id).catch(() => null),
         window.PathwayBackend.listAiInterviews(workspace.id, applicantFilter).catch(() => null),
         window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null),
         window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null),
         window.PathwayBackend.listCultureTests(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listBehaviorTests(workspace.id, applicantFilter).catch(() => null)
+        window.PathwayBackend.listBehaviorTests(workspace.id, applicantFilter).catch(() => null),
+        window.PathwayBackend.listReferredCandidates(workspace.id, applicantFilter).catch(() => null)
       ]);
       applicants = loadedApplicants;
       if (loadedMatches) setResumeMatches(loadedMatches);
       if (loadedCulture) setCultureTests(loadedCulture);
       if (loadedBehavior) setBehaviorTests(loadedBehavior);
+      if (loadedReferrals) referredSet = new Set(loadedReferrals.map(row => referralKey(row.flowId, row.email)));
       if (loadedBoardConfig) boardConfig = loadedBoardConfig;
       if (loadedInterviews) setAiInterviews(loadedInterviews);
       if (loadedHumanInterviews) setInterviews(loadedHumanInterviews);
@@ -5843,6 +5852,7 @@ The {company} team`;
   // moving a card, opening or closing Failed or a background update must not send them back to the top left. Only a new search starts from the top.
   function renderApplicantBoard({ resetScroll = false } = {}) {
     drawnMatchSignature = resumeMatchSignatureOf(resumeMatchMap.values());
+    referralsDirty = false;
     const content = root.querySelector('#applicants-content');
     if (!content) return;
     const oldBoard = content.querySelector('.kanban-board');
@@ -6370,7 +6380,11 @@ The {company} team`;
     return html;
   }
   function commentHtml(comment) {
-    return '<article class="comment" data-comment-id="' + esc(comment.id) + '"><p class="comment-meta">' + esc(comment.authorName) + ' · <time datetime="' + esc(comment.createdAt) + '">' + esc(commentTimeFormat.format(new Date(comment.createdAt))) + '</time>' + (canDeleteComment(comment) ? ' · <button type="button" class="comment-delete" data-delete-comment="' + esc(comment.id) + '">' + t('Delete') + '</button>' : '') + '</p><p class="comment-body">' + commentBodyHtml(comment) + '</p></article>';
+    const referral = comment.kind === 'referral';
+    const body = referral
+      ? (comment.referrerEmail ? t('Referred by {name}, e-mail {email}', { name: esc(comment.referrerName), email: esc(comment.referrerEmail) }) : t('Referred by {name}', { name: esc(comment.referrerName) }))
+      : commentBodyHtml(comment);
+    return '<article class="comment' + (referral ? ' is-referral' : '') + '" data-comment-id="' + esc(comment.id) + '"><p class="comment-meta">' + esc(comment.authorName) + ' · <time datetime="' + esc(comment.createdAt) + '">' + esc(commentTimeFormat.format(new Date(comment.createdAt))) + '</time>' + (canDeleteComment(comment) ? ' · <button type="button" class="comment-delete" data-delete-comment="' + esc(comment.id) + '">' + t('Delete') + '</button>' : '') + '</p><p class="comment-body">' + body + '</p></article>';
   }
   function mountApplicantComments(host, flowId, email) {
     const list = host.querySelector('#applicant-comment-list'), form = host.querySelector('#applicant-comment-form');
@@ -6427,7 +6441,11 @@ The {company} team`;
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMentionMenu(); }
     }, true);
     const key = flowId + '|' + String(email || '').trim().toLowerCase();
+    const referralButton = host.querySelector('#applicant-referral-add');
     const paint = comments => {
+      const hasReferral = comments.some(item => item.kind === 'referral');
+      if (referralButton) referralButton.hidden = hasReferral;
+      if (hasReferral !== isReferred(flowId, email)) { if (hasReferral) referredSet.add(key); else referredSet.delete(key); referralsDirty = true; }
       heading.textContent = comments.length ? t('Team comments') + ' · ' + comments.length : t('Team comments');
       list.innerHTML = comments.length ? comments.map(commentHtml).join('') : '<p class="comment-empty">' + t('No comments yet.') + '</p>';
     };
@@ -6475,6 +6493,37 @@ The {company} team`;
     });
     form.addEventListener('submit', event => { event.preventDefault(); void send(); });
     input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void send(); } });
+    referralButton?.addEventListener('click', () => showReferralWindow(flowId, email, comment => {
+      const comments = [...(applicantCommentsCache.get(key) || []), comment];
+      applicantCommentsCache.set(key, comments);
+      if (list.isConnected) { paint(comments); list.lastElementChild?.scrollIntoView({ block: 'nearest' }); }
+    }));
+  }
+  // "Add referral": a small window on top of the candidate's panel with the referrer's name (required) and e-mail (optional).
+  function showReferralWindow(flowId, email, onAdded) {
+    setLayer('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Referral') + '</div><h2>' + t('Add referral') + '</h2><p>' + t('Who referred this candidate? It shows in the team comments and on the card.') + '</p></div><button type="button" class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div>'
+      + '<form id="referral-form" novalidate><div class="field-group"><label for="referral-name">' + t('Name') + '</label><input class="text-input" id="referral-name" type="text" maxlength="200" autocomplete="off"></div>'
+      + '<div class="field-group"><label for="referral-email">' + t('E-mail (optional)') + '</label><input class="text-input" id="referral-email" type="email" maxlength="254" autocomplete="off"></div>'
+      + '<div class="auth-error" id="referral-error" role="alert" hidden></div>'
+      + '<div class="modal-actions"><button class="btn modal-action-start" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" type="submit" id="referral-save">' + t('Add referral') + '</button></div></form>');
+    const layer = modalRoot.querySelector('#modal-layer');
+    const nameInput = layer.querySelector('#referral-name'), emailInput = layer.querySelector('#referral-email');
+    const error = layer.querySelector('#referral-error'), save = layer.querySelector('#referral-save');
+    nameInput.focus();
+    layer.querySelector('#referral-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      error.hidden = true;
+      save.disabled = true; save.textContent = t('Saving…');
+      try {
+        const comment = await window.PathwayBackend.addApplicantReferral(flowId, email, nameInput.value, emailInput.value);
+        closeLayer();
+        onAdded(comment);
+      } catch (failure) {
+        error.textContent = failure.message || t('Could not add the referral. Please try again.');
+        error.hidden = false;
+        save.disabled = false; save.textContent = t('Add referral');
+      }
+    });
   }
   // The candidate's data tools: export everything about them (CSV), or delete them for good (needs a second click).
   function mountCandidateDeletion(host, flowId, person, group, jobTitle) {
@@ -6719,7 +6768,7 @@ The {company} team`;
           <section class="applicant-detail-section"><h3>${t('Candidate details')}</h3><div class="applicant-info-grid"><div class="applicant-info-item"><span>${t('Full name')}</span><strong>${esc(applicant.candidate_name)}</strong></div><div class="applicant-info-item"><span>${t('Email address')}</span><a href="mailto:${esc(applicant.candidate_email)}">${esc(applicant.candidate_email)}</a></div>${detailFields.map(([key, value]) => `<div class="applicant-info-item"><span>${esc(t(C.infoFieldLabel(key)))}</span><strong>${esc(infoValue(key, value))}</strong></div>`).join('')}</div></section>
           <section class="applicant-detail-section"><h3>${t('Application answers')} · ${answers.length}</h3>${answers.length ? answers.map((answer, index) => `<div class="applicant-answer"><strong>${index + 1}. ${esc(answer.question || t('Application question'))}</strong><p>${esc(Array.isArray(answer.answer) ? answer.answer.join(', ') : answer.answer)}</p></div>`).join('') : `<div class="board-empty">${t('No written answers were submitted for this flow.')}</div>`}</section>
           <section class="applicant-detail-section"><h3>${t('Application record')}</h3><div class="applicant-info-grid"><div class="applicant-info-item"><span>${t('Submitted')}</span><strong>${esc(I18N.formatDate(applicant.submitted_at, { dateStyle: 'medium', timeStyle: 'short' }))}</strong></div><div class="applicant-info-item"><span>${t('Privacy notice')}</span><strong>${esc(applicant.privacy_notice_version || t('Recorded'))}</strong></div><div class="applicant-info-item applicant-responsible-item"><span>${t('Responsible')}</span><button type="button" class="applicant-responsible-trigger" id="applicant-responsible" aria-describedby="applicant-responsible-tip">${esc(flowResponsiblesCache.has(applicant.flow_id) ? flowResponsiblesText(flowResponsiblesCache.get(applicant.flow_id)) : t('Loading…'))}</button><div class="applicant-tooltip" id="applicant-responsible-tip" role="tooltip" hidden>${t('These are the people responsible for this job. To change them, edit the job details.')}</div></div></div></section>
-          <section class="applicant-detail-section applicant-comments" aria-labelledby="applicant-comments-heading"><h3 id="applicant-comments-heading">${t('Team comments')}</h3><div class="comment-list" id="applicant-comment-list" aria-live="polite"><p class="comment-empty">${t('Loading comments…')}</p></div><form class="comment-form" id="applicant-comment-form" novalidate><label class="visually-hidden" for="applicant-comment-input">${t('Add a comment')}</label><textarea class="text-area" id="applicant-comment-input" maxlength="2000" rows="3" placeholder="${t('Write a comment for your team… Type @ to mention someone.')}"></textarea><div class="mention-menu" id="applicant-mention-menu" role="listbox" aria-label="${t('Mention a teammate')}" hidden></div><div class="comment-form-actions"><span class="comment-status" id="applicant-comment-status" role="status" aria-live="polite"></span><button class="btn btn-primary btn-sm" type="submit" id="applicant-comment-submit">${t('Add comment')}</button></div></form></section>
+          <section class="applicant-detail-section applicant-comments" aria-labelledby="applicant-comments-heading"><h3 id="applicant-comments-heading">${t('Team comments')}</h3><div class="comment-list" id="applicant-comment-list" aria-live="polite"><p class="comment-empty">${t('Loading comments…')}</p></div><form class="comment-form" id="applicant-comment-form" novalidate><label class="visually-hidden" for="applicant-comment-input">${t('Add a comment')}</label><textarea class="text-area" id="applicant-comment-input" maxlength="2000" rows="3" placeholder="${t('Write a comment for your team… Type @ to mention someone.')}"></textarea><div class="mention-menu" id="applicant-mention-menu" role="listbox" aria-label="${t('Mention a teammate')}" hidden></div><div class="comment-form-actions"><span class="comment-form-start"><button type="button" class="applicant-export-link" id="applicant-referral-add" hidden>${t('Add referral')}</button><span class="comment-status" id="applicant-comment-status" role="status" aria-live="polite"></span></span><button class="btn btn-primary btn-sm" type="submit" id="applicant-comment-submit">${t('Add comment')}</button></div></form></section>
           <section class="applicant-delete-row" id="applicant-delete-row"></section>
         </div>
         <div class="applicant-mobile-bar"><button class="btn" id="mobile-open-logs" type="button">${t('Logs')}</button>${isPdf ? `<button class="btn" id="mobile-preview-resume" type="button">▧ &nbsp;${t('Preview resume')}</button>` : ''}${matchTab ? `<button class="btn" id="mobile-open-match" type="button">${t('Resume analysis')}</button>` : ''}${aiRow ? `<button class="btn" id="mobile-open-ai" type="button">${t('AI Interview')}</button>` : ''}${interviewRow ? `<button class="btn" id="mobile-open-interview" type="button">${t('Interview')}</button>` : ''}${cultureRow ? `<button class="btn" id="mobile-open-culture" type="button">${t('Culture fit')}</button>` : ''}${behaviorRow ? `<button class="btn" id="mobile-open-behavior" type="button">${t('Behavioral')}</button>` : ''}<button class="btn js-download-resume" type="button">↓ &nbsp;${t('Download resume')}</button></div>

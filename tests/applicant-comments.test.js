@@ -36,7 +36,7 @@ test('adding a comment goes through one checked function', () => {
 
 test('the backend lists and adds comments for a candidate', () => {
   const backend = read('backend.js');
-  assert.ok(backend.includes("from('applicant_comments').select('id,author_id,author_name,body,created_at,mentions')"));
+  assert.ok(backend.includes("from('applicant_comments').select('id,author_id,author_name,body,created_at,mentions,kind,referrer_name,referrer_email')"));
   assert.ok(backend.includes(".eq('flow_id', flowId).eq('candidate_email', String(email || '').trim().toLowerCase())"));
   assert.ok(backend.includes("client.rpc('add_applicant_comment', { p_flow_id: flowId, p_candidate_email: email, p_body: text, p_mentions: mentionedUserIds })"));
   assert.ok(backend.includes('listApplicantComments,') && backend.includes('addApplicantComment,'));
@@ -77,7 +77,7 @@ test('a comment can be deleted by its author or the workspace owner only', () =>
   assert.equal(/to anon/.test(del), false);
   const backend = read('backend.js'), builder = read('builder.js');
   assert.ok(backend.includes("client.rpc('delete_applicant_comment', { p_comment_id: commentId })") && backend.includes('deleteApplicantComment,'));
-  assert.ok(backend.includes(".select('id,author_id,author_name,body,created_at,mentions')"));
+  assert.ok(backend.includes(".select('id,author_id,author_name,body,created_at,mentions,kind,referrer_name,referrer_email')"));
   assert.ok(builder.includes('const canDeleteComment = comment => Boolean(isOwner || (comment.authorId && user && comment.authorId === user.id));'));
   assert.ok(builder.includes('canDeleteComment(comment) ?') && builder.includes('data-delete-comment='), 'the button only shows for them');
   assert.ok(builder.includes("t('Delete?') + ' <button") && builder.includes('data-confirm-delete-comment'), 'a second click confirms');

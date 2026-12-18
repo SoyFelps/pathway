@@ -610,10 +610,10 @@
     return (data || []).map(row => ({ userId: row.user_id, email: row.email, isOwner: Boolean(row.is_owner), can_flows: row.can_flows, can_applicants: row.can_applicants, can_manage_team: row.can_manage_team, can_customize_stages: row.can_customize_stages, can_view_reports: row.can_view_reports, can_diversity: row.can_diversity, can_manage_companies: row.can_manage_companies, memberSince: row.member_since, firstName: row.first_name || '', lastName: row.last_name || '' }));
   }
   // Internal team comments: one list per candidate (same job + same e-mail address, so repeat applications share it).
-  const mapComment = row => ({ id: row.id, authorId: row.author_id || null, authorName: row.author_name, body: row.body, createdAt: row.created_at, mentions: Array.isArray(row.mentions) ? row.mentions.map(item => ({ userId: item.userId, name: String(item.name || '') })) : [] });
+  const mapComment = row => ({ id: row.id, authorId: row.author_id || null, authorName: row.author_name, body: row.body, createdAt: row.created_at, mentions: Array.isArray(row.mentions) ? row.mentions.map(item => ({ userId: item.userId, name: String(item.name || '') })) : [], kind: row.kind === 'referral' ? 'referral' : 'comment', referrerName: row.referrer_name || '', referrerEmail: row.referrer_email || '' });
   async function listApplicantComments(flowId, email) {
     await requireSession();
-    const { data, error } = await client.from('applicant_comments').select('id,author_id,author_name,body,created_at,mentions')
+    const { data, error } = await client.from('applicant_comments').select('id,author_id,author_name,body,created_at,mentions,kind,referrer_name,referrer_email')
       .eq('flow_id', flowId).eq('candidate_email', String(email || '').trim().toLowerCase()).order('created_at', { ascending: true }).limit(500);
     if (error) throw translatedError(error);
     return (data || []).map(mapComment);
@@ -626,6 +626,27 @@
     const { data, error } = await client.rpc('add_applicant_comment', { p_flow_id: flowId, p_candidate_email: email, p_body: text, p_mentions: mentionedUserIds });
     if (error) throw translatedError(error);
     return mapComment(data);
+  }
+  // Referral (2026-12-18): who referred the candidate, recorded by the team as a special comment. One per candidate.
+  async function addApplicantReferral(flowId, email, referrerName, referrerEmail) {
+    await requireSession();
+    const name = String(referrerName || '').trim().replace(/\s+/g, ' ');
+    const mail = String(referrerEmail || '').trim().toLowerCase();
+    if (!name) throw new Error(t('Enter the name of the person who referred the candidate.'));
+    if (name.length > 200) throw new Error(t('The name can have at most 200 characters.'));
+    if (mail && (mail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail))) throw new Error(t('Enter a valid e-mail address for the person who referred the candidate.'));
+    const { data, error } = await client.rpc('add_applicant_referral', { p_flow_id: flowId, p_candidate_email: email, p_referrer_name: name, p_referrer_email: mail || null });
+    if (error) throw translatedError(error);
+    return mapComment(data);
+  }
+  // The candidates (job + e-mail) of the workspace that have a referral, for the "Referral: Yes" line on the cards.
+  async function listReferredCandidates(workspaceId, flowId = '') {
+    await requireSession();
+    let query = client.from('applicant_comments').select('flow_id,candidate_email').eq('workspace_id', workspaceId).eq('kind', 'referral').limit(5000);
+    if (flowId) query = query.eq('flow_id', flowId);
+    const { data, error } = await query;
+    if (error) throw translatedError(error);
+    return (data || []).map(row => ({ flowId: row.flow_id, email: String(row.candidate_email || '').toLowerCase() }));
   }
   // In-app notifications for @mentions: unseen mentions of the signed-in person, and "seen" when they open that candidate.
   async function listCommentMentions(workspaceId) {
@@ -1792,7 +1813,7 @@
     getMyProfile,
     exportMyData,
     listApplicantComments,
-    addApplicantComment,
+    addApplicantComment, addApplicantReferral, listReferredCandidates,
     deleteApplicantComment,
     listCommentMentions,
     markCommentMentionsSeen,

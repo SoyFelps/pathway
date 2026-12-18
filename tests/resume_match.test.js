@@ -206,7 +206,7 @@ test('a window open over the board: the quick check keeps the result, and closin
   assert.equal(h.state.draws, 0, 'not redrawn under an open window');
   assert.equal(h.api.resumeMatchesChanged(), true, 'but the change is remembered');
   const builder = read('builder.js');
-  assert.ok(builder.includes("if (hook) hook(); if (root.querySelector('.applicants-page') && resumeMatchesChanged()) renderApplicantBoard(); }"), 'closing any window redraws the board when the analysis changed');
+  assert.ok(builder.includes("if (hook) hook(); if (root.querySelector('.applicants-page') && (resumeMatchesChanged() || referralsDirty)) renderApplicantBoard(); }"), 'closing any window redraws the board when the analysis changed');
   assert.ok(builder.includes('function renderApplicantBoard({ resetScroll = false } = {}) {\n    drawnMatchSignature = resumeMatchSignatureOf(resumeMatchMap.values());'), 'every drawing remembers what the cards show');
   // The candidate window reads the analysis by itself and writes it in the same map: the board sees the difference when it closes.
   const start = builder.indexOf('function mountResumeMatchPanel(');
