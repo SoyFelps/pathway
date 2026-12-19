@@ -244,7 +244,7 @@ test('the job description can be opened in a larger window (desktop only) that e
   assert.match(src, /id="expand-description" aria-label="\$\{t\('Open the job description in a larger window'\)\}"/);
   assert.match(src, /function openJobDescriptionEditor\(initial, onChange\) \{/);
   assert.match(src, /area\.addEventListener\('input', event => onChange\(event\.target\.value\)\);/, 'every key updates the job, like the small field');
-  assert.match(src, /openJobDescriptionEditor\(flow\.jobDescription \|\| '', value => \{ syncRole\('jobDescription', value\); const small = panel\.querySelector\('#role-description'\); if \(small\) small\.value = value; refreshLanguage\(\); \}\)/, 'the small field follows the large one, and the language is detected again');
+  assert.match(src, /openJobDescriptionEditor\(flow\.jobDescription \|\| '', value => \{ syncRole\('jobDescription', value\); const small = panel\.querySelector\('#role-description'\); if \(small\) small\.value = value; refreshLanguage\(\); requirementsField\?\.refresh\(\); \}\)/, 'the small field follows the large one, the language is detected again and the requirements see the new description');
   assert.ok(src.includes(`const wideModal = html.includes('id="job-description-modal"') || html.includes('id="ai-questions-modal"') || html.includes('id="resume-req-modal"') || html.includes('id="ai-usage-modal"') || html.includes('id="culture-answer-box"');`), 'the interview questions and requirements windows are as wide as the description window');
   assert.match(css, /@media\(max-width:760px\)\{\.expand-btn\{display:none\}\}/, 'not on phones');
   assert.match(css, /\.modal\.modal-wide\{width:min\(100%,820px\)\}/);

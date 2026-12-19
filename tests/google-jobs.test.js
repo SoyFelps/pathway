@@ -113,8 +113,20 @@ test('the "Where to publish" window: Google on by default for new jobs only, loc
   assert.ok(builder.includes("const googleOn = canGoogle && (careerOn || (editing || flow.publishedAt ? flow.googleJobs === true : true));"));
   assert.ok(builder.includes("if (canGoogle && careerBox.checked) { googleBox.checked = true; googleBox.disabled = true; }"));
   assert.ok(builder.includes("if (options.googleJobs && googleJobsProblem(flow)) { paintGoogle();"));
-  assert.ok(builder.includes("if (flow.googleJobs) tags.push('<span class=\"flow-pub-tag\">' + esc(t('Google')) + '</span>');"));
+  assert.ok(builder.includes("if (flow.googleJobs) items.push(item(PUB_ICONS.google, t('Listed on Google Jobs'), ''));"));
   const backend = read('backend.js');
   assert.ok(backend.includes("if ('googleJobs' in options) columns.google_jobs = options.googleJobs === true;"));
   assert.ok(backend.includes('googleJobs: row.google_jobs === true'));
+});
+
+test('owner fixes of 2026-12-19: hidden field errors stay hidden, the big description window refreshes the requirements, quiet card icons', () => {
+  const css = read('styles.css');
+  assert.ok(css.includes('.field-error[hidden]{display:none}'), '.field-error{display:block} must not beat the hidden attribute');
+  assert.ok(css.indexOf('.field-error[hidden]{display:none}') > css.indexOf('.field-error{display:block'));
+  assert.ok(css.includes('.remote-global-switch{margin-top:14px}'));
+  const builder = read('builder.js');
+  assert.ok(builder.includes('if (small) small.value = value; refreshLanguage(); requirementsField?.refresh(); }));'));
+  assert.ok(builder.includes("return items.length ? '<span class=\"flow-pub-info\">' + items.join('') + '</span>' : '';"));
+  assert.equal(builder.includes('flow-pub-tag'), false, 'the old pills are gone');
+  assert.ok(read('job-seo.js').includes("const title = clean(flow.jobTitle, 200).replace(/\\s+/g, ' ');"));
 });

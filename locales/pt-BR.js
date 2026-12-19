@@ -2886,7 +2886,6 @@
   'Closed on {date}': 'Encerrada em {date}',
   'Applications until {date}': 'Inscrições até {date}',
   'Closed': 'Encerrada',
-  'Until {date}': 'Até {date}',
   'Where to publish': 'Onde publicar',
   'Nellio job page': 'Página da vaga no Nellio',
   'Always on: the job link you share.': 'Sempre ligada: é o link da vaga que você compartilha.',
@@ -2956,4 +2955,6 @@
   'The job can show up in Google’s job search. It leaves Google when it closes or is unpublished.': 'A vaga pode aparecer na busca de vagas do Google. Ela sai do Google quando é encerrada ou despublicada.',
   'An active subscription is required to list jobs on Google.': 'É preciso um plano ativo para colocar vagas no Google.',
   'Invalid Google Jobs notice.': 'Aviso ao Google Vagas inválido.',
+  'Listed on the career page': 'Na página de carreira',
+  'Listed on Google Jobs': 'No Google Vagas',
 };

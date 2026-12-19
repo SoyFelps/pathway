@@ -57,7 +57,7 @@
   // The JobPosting object, or null when the job cannot be described to Google (no title, no description or no place).
   function jobPosting(flow, publishedFlowId) {
     const C = window.PathwayCore;
-    const title = clean(flow.jobTitle, 200);
+    const title = clean(flow.jobTitle, 200).replace(/\s+/g, ' ');
     const text = clean(flow.jobDescription, 20000);
     const profile = flow.companyProfile && typeof flow.companyProfile === 'object' ? flow.companyProfile : {};
     const company = clean(profile.name || flow.companyName, 200);

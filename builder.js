@@ -7507,7 +7507,7 @@ The {company} team`;
       });
       globalSwitch.addEventListener('change', () => setCountries(globalSwitch.checked ? [C.REMOTE_GLOBAL] : []));
     }
-    panel.querySelector('#expand-description')?.addEventListener('click', () => openJobDescriptionEditor(flow.jobDescription || '', value => { syncRole('jobDescription', value); const small = panel.querySelector('#role-description'); if (small) small.value = value; refreshLanguage(); }));
+    panel.querySelector('#expand-description')?.addEventListener('click', () => openJobDescriptionEditor(flow.jobDescription || '', value => { syncRole('jobDescription', value); const small = panel.querySelector('#role-description'); if (small) small.value = value; refreshLanguage(); requirementsField?.refresh(); }));
     const responsibleHost = panel.querySelector('#role-responsible');
     if (responsibleHost) mountResponsibleField(responsibleHost, 'role-responsible-label', () => flow.responsibleIds || [], ids => { flow.responsibleIds = ids; save({ internal: true }); });
     // Like the responsible people, the questions are never shown to candidates, so editing them does not count as an unpublished change.
@@ -7661,14 +7661,22 @@ The {company} team`;
     else if (flow.closesAt) parts.push(t('Applications until {date}', { date: shortDay(flow.closesAt) }));
     return parts.join(' · ');
   }
+  // The card shows the publication settings as one quiet line of small icons next to the status (owner, 2026-12-19: pills wrapped and
+  // looked broken): the closing date (calendar + day), the career page (building) and Google Jobs ("G"); the full text is the tooltip.
+  const PUB_ICONS = {
+    date: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg>',
+    career: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5V21M15 10h3.5a1.5 1.5 0 0 1 1.5 1.5V21M2.5 21h19M8 8h3M8 12h3M8 16h3"/></svg>',
+    google: '<span class="flow-pub-g" aria-hidden="true">G</span>'
+  };
   function publicationTagsHtml(flow) {
     if (flow.publicationStatus !== 'published') return '';
-    const tags = [];
-    if (flowIsClosed(flow)) tags.push('<span class="flow-pub-tag is-closed">' + esc(t('Closed')) + '</span>');
-    else if (flow.closesAt) tags.push('<span class="flow-pub-tag">' + esc(t('Until {date}', { date: shortDay(flow.closesAt) })) + '</span>');
-    if (flow.careerPage) tags.push('<span class="flow-pub-tag">' + esc(t('Career page')) + '</span>');
-    if (flow.googleJobs) tags.push('<span class="flow-pub-tag">' + esc(t('Google')) + '</span>');
-    return tags.join('');
+    const item = (icon, label, text, extra = '') => '<span class="flow-pub-item' + extra + '" title="' + esc(label) + '" aria-label="' + esc(label) + '" role="img">' + icon + (text ? '<span aria-hidden="true">' + esc(text) + '</span>' : '') + '</span>';
+    const items = [];
+    if (flowIsClosed(flow)) items.push(item(PUB_ICONS.date, t('Applications closed'), t('Closed'), ' is-closed'));
+    else if (flow.closesAt) items.push(item(PUB_ICONS.date, t('Applications until {date}', { date: shortDay(flow.closesAt) }), shortDay(flow.closesAt)));
+    if (flow.careerPage) items.push(item(PUB_ICONS.career, t('Listed on the career page'), ''));
+    if (flow.googleJobs) items.push(item(PUB_ICONS.google, t('Listed on Google Jobs'), ''));
+    return items.length ? '<span class="flow-pub-info">' + items.join('') + '</span>' : '';
   }
   // What Google Jobs still needs from this job ('' when nothing): a description, a work model and, on site, a place with a country.
   function googleJobsProblem(flow) {
