@@ -123,7 +123,7 @@ test('owner fixes of 2026-12-19: hidden field errors stay hidden, the big descri
   const css = read('styles.css');
   assert.ok(css.includes('.field-error[hidden]{display:none}'), '.field-error{display:block} must not beat the hidden attribute');
   assert.ok(css.indexOf('.field-error[hidden]{display:none}') > css.indexOf('.field-error{display:block'));
-  assert.ok(css.includes('.remote-global-switch{margin-top:14px}'));
+  assert.ok(css.includes('.field-group .remote-global-switch{margin-top:12px}'));
   const builder = read('builder.js');
   assert.ok(builder.includes('if (small) small.value = value; refreshLanguage(); requirementsField?.refresh(); }));'));
   assert.ok(builder.includes("return items.length ? '<span class=\"flow-pub-info\">' + items.join('') + '</span>' : '';"));

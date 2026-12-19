@@ -1765,7 +1765,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .remote-country-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.remote-country-chips:empty{display:none}
 .remote-country-chip{gap:6px;padding-right:5px}
 .remote-country-remove{border:0;background:transparent;color:inherit;font:inherit;font-size:14px;line-height:1;padding:0 3px;border-radius:999px;cursor:pointer}.remote-country-remove:hover{background:var(--line)}
-.remote-global-switch{margin-top:14px}
+.field-group .remote-global-switch{margin-top:12px}
 /* Publication settings (2026-12-18): the summary next to the job title in the editor, the tags on the job card and the "Where to publish" window. */
 .crumbs{flex-wrap:wrap}.crumb-publication{font-size:12px;color:var(--muted);white-space:nowrap}.crumb-publication.is-closed{color:var(--red);font-weight:600}
 .flow-pub-info{display:inline-flex;align-items:center;gap:10px;margin-left:10px;min-width:0;color:var(--muted)}.flow-pub-item{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;white-space:nowrap;color:var(--muted)}.flow-pub-item svg{flex-shrink:0}.flow-pub-item.is-closed{color:var(--red)}.flow-pub-g{display:inline-grid;place-items:center;width:14px;height:14px;border:1.6px solid currentColor;border-radius:50%;font:700 8px/1 var(--display)}
