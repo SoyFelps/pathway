@@ -109,7 +109,7 @@ test('Clear all failed counts candidates and says how many applications go with 
 test('a repeat application inherits the candidate\'s current stage, including Failed', () => {
   const source = read('supabase/functions/applications/index.ts');
   assert.match(source, /\.select\("status"\)\.eq\("flow_id", active\.flow\.id\)\.eq\("candidate_email", normalized\.email\)\s*\.order\("submitted_at", \{ ascending: false \}\)\.limit\(1\)/);
-  assert.ok(source.includes('const inheritedStatus = previousApplications?.[0]?.status;'));
+  assert.ok(source.includes('const inheritedStatus = previousApplications?.[0]?.status ?? documentMatch?.status;'));
   assert.ok(source.includes('const initialStatus = typeof inheritedStatus === "string" && inheritedStatus ? inheritedStatus : normalized.outcomeStatus;'));
   assert.ok(source.includes('status: initialStatus,'), 'the new row is saved with the inherited stage');
   assert.equal(/inheritedStatus === ["']failed["']/.test(source), false, 'a Failed candidate is not moved back to New');

@@ -2957,4 +2957,5 @@
   'Invalid Google Jobs notice.': 'Aviso ao Google Vagas inválido.',
   'Listed on the career page': 'Na página de carreira',
   'Listed on Google Jobs': 'No Google Vagas',
+  'Email used in this application': 'E-mail usado nesta candidatura',
 };

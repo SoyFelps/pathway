@@ -18,7 +18,9 @@
   ];
   // Details that employers can no longer ask for but that older applications may still hold: kept readable in the candidate panel.
   const LEGACY_FIELD_LABELS = { address: 'Address', workAuthorization: 'Work authorization', currentCountry: 'Current country' };
-  const infoFieldLabel = key => (OPTIONAL_FIELDS.find(field => field.key === key) || {}).label || LEGACY_FIELD_LABELS[key] || key;
+  // Not a form field: the e-mail typed in an application that joined a card because of the same CPF, SSN or passport (applications function).
+  const SYSTEM_FIELD_LABELS = { appliedEmail: 'Email used in this application' };
+  const infoFieldLabel = key => (OPTIONAL_FIELDS.find(field => field.key === key) || {}).label || LEGACY_FIELD_LABELS[key] || SYSTEM_FIELD_LABELS[key] || key;
   // CPF, SSN and passport: returns the cleaned value to store (CPF 123.456.789-09, SSN 123-45-6789, passport in capitals) or '' when it is not valid.
   // The edge function `applications` has the same rules (a test keeps them identical).
   function normalizeIdDocument(key, raw) {

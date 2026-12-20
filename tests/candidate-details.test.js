@@ -379,3 +379,17 @@ test('searchable country and city fields show the same chevron as the Pronouns s
   const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.match(css, /\.candidate-field\.combo input\[role="combobox"\]\{padding-right:38px;background-image:url\(/);
 });
+
+test('an application with the same CPF, SSN or passport on the same job joins that card under its e-mail (owner, 2026-12-20)', () => {
+  const source = read('supabase/functions/applications/index.ts');
+  const lookup = source.indexOf('for (const key of ["cpf", "ssn", "passport"])');
+  assert.ok(lookup > 0, 'the three documents are compared, each only with the same type');
+  assert.ok(source.includes('.eq("flow_id", active.flow.id).eq(`candidate_info->>${key}`, value)'), 'only on the same job');
+  assert.ok(source.indexOf('if (!previousError && (previousApplications?.length ?? 0) === 0) {') < lookup, 'the e-mail match still comes first');
+  assert.ok(source.includes('candidateEmail = earlier.candidate_email;'));
+  assert.ok(source.includes('normalized.candidateInfo.appliedEmail = normalized.email;'), 'the address typed this time is kept for the team');
+  assert.ok(source.includes('candidate_email: candidateEmail, candidate_info: normalized.candidateInfo,'));
+  assert.ok(source.includes('const firstForAddress = !previousError && (previousApplications?.length ?? 0) === 0 && !documentMatch;'), 'no second confirmation e-mail');
+  assert.ok(source.includes('const inheritedStatus = previousApplications?.[0]?.status ?? documentMatch?.status;'), 'it keeps the card stage');
+  assert.equal(loadCore().infoFieldLabel('appliedEmail'), 'Email used in this application');
+});

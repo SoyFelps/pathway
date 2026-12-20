@@ -439,8 +439,30 @@ async function submitApplicant(req: Request, form: FormData) {
   const { data: previousApplications, error: previousError } = await admin.from("applicants")
     .select("status").eq("flow_id", active.flow.id).eq("candidate_email", normalized.email)
     .order("submitted_at", { ascending: false }).limit(1);
-  const firstForAddress = !previousError && (previousApplications?.length ?? 0) === 0;
-  const inheritedStatus = previousApplications?.[0]?.status;
+  // Owner, 2026-12-20: the same CPF, SSN or passport (same type, already cleaned by normalizeIdDocument) on the same job is the same
+  // candidate, even with another e-mail. The application then joins that card: it is stored under the card's e-mail (the address the
+  // team, the interviews and the tests already use) and the address typed this time is kept as candidate_info.appliedEmail, shown in its
+  // tab. Only new applications are merged; nothing is told to the visitor.
+  let candidateEmail = normalized.email;
+  let documentMatch: { status?: string } | null = null;
+  if (!previousError && (previousApplications?.length ?? 0) === 0) {
+    for (const key of ["cpf", "ssn", "passport"]) {
+      const value = normalized.candidateInfo[key];
+      if (typeof value !== "string" || !value) continue;
+      const { data: sameDocument, error: documentError } = await admin.from("applicants")
+        .select("status, candidate_email").eq("flow_id", active.flow.id).eq(`candidate_info->>${key}`, value)
+        .order("submitted_at", { ascending: false }).limit(1);
+      const earlier = documentError ? null : sameDocument?.[0];
+      if (earlier && typeof earlier.candidate_email === "string" && earlier.candidate_email && earlier.candidate_email !== normalized.email) {
+        candidateEmail = earlier.candidate_email;
+        normalized.candidateInfo.appliedEmail = normalized.email;
+        documentMatch = earlier;
+        break;
+      }
+    }
+  }
+  const firstForAddress = !previousError && (previousApplications?.length ?? 0) === 0 && !documentMatch;
+  const inheritedStatus = previousApplications?.[0]?.status ?? documentMatch?.status;
   const initialStatus = typeof inheritedStatus === "string" && inheritedStatus ? inheritedStatus : normalized.outcomeStatus;
 
   const resumePath = `${active.flow.workspace_id}/${active.flow.id}/${submissionKey}.${MIME_EXTENSIONS[normalized.contentType]}`;
@@ -453,7 +475,7 @@ async function submitApplicant(req: Request, form: FormData) {
   const { error: insertError } = await admin.from("applicants").insert({
     id: submissionKey, submission_key: submissionKey,
     workspace_id: active.flow.workspace_id, flow_id: active.flow.id, published_flow_id: active.publication.id,
-    candidate_name: normalized.name, candidate_email: normalized.email, candidate_info: normalized.candidateInfo,
+    candidate_name: normalized.name, candidate_email: candidateEmail, candidate_info: normalized.candidateInfo,
     responses: normalized.answers, resume_path: resumePath, resume_filename: normalized.filename,
     resume_content_type: normalized.contentType, status: initialStatus,
     // Why the system moved a new candidate to Failed by the system, for the hiring team (a repeat application inherits the stage and keeps no reason of its own).
