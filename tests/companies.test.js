@@ -70,7 +70,7 @@ test('company cards have fixed height and truncate long descriptions', () => {
   assert.match(builder, /<p title="\$\{esc\(company\.description\)\}">\$\{esc\(company\.description\)\}<\/p>/);
   assert.match(styles, /\.company-card\{[^}]*height:260px;[^}]*display:flex;[^}]*flex-direction:column/);
   assert.match(styles, /\.company-card>p\{[^}]*-webkit-line-clamp:4[^}]*overflow:hidden/);
-  assert.match(styles, /\.company-card-actions\{[^}]*margin-top:auto/);
+  assert.match(styles, /\.company-card-status\{[^}]*margin-top:auto/);
 });
 
 test('edit modal defers logo removal until save and offers the confirmed company delete flow', () => {
@@ -102,9 +102,9 @@ test('company edits propagate atomically to linked drafts and active published s
   assert.match(backend, /rpc\('update_workspace_company_profile'/);
   assert.match(builder, /window\.PathwayBackend\.updateCompany/);
   assert.match(builder, /Company updated in its linked flows/);
-  assert.match(styles, /\.company-card-actions/);
-  assert.match(read('index.html'), /builder\.js\?v=mw3-20261221b/);
-  assert.match(read('apply.html'), /candidate\.js\?v=mw3-20261221b/);
+  assert.match(styles, /\.company-card-menu/);
+  assert.match(read('index.html'), /builder\.js\?v=mw3-20261221c/);
+  assert.match(read('apply.html'), /candidate\.js\?v=mw3-20261221c/);
 });
 
 test('company deletion requires all linked flows removed first and the UI confirms candidate-data loss', () => {

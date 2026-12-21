@@ -436,8 +436,10 @@
 
 
 /* Company profile edit and removal controls */
-.company-card-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:14px;border-top:1px solid var(--border-subtle)}
-.company-card-actions .btn{white-space:nowrap}
+.company-card-menu{margin-left:auto;align-self:flex-start;flex:0 0 auto}.company-card-heading .company-card-menu .iv-menu-panel{min-width:190px}.company-card-menu .iv-menu-item{white-space:nowrap}
+.company-card-status{margin-top:auto;padding-top:14px;border-top:1px solid var(--border-subtle)}
+.company-card{cursor:pointer}.company-card:hover{border-color:var(--green-line)}.company-card:focus-visible{outline:2px solid var(--green-line);outline-offset:2px}
+.company-culture-line.is-link{cursor:pointer;border-radius:6px}.company-culture-line.is-link:hover{color:var(--green-text)}.company-culture-line.is-link:focus-visible{outline:2px solid var(--green-line);outline-offset:2px}
 .company-logo-current,.company-logo-chosen{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0;color:var(--muted);font-size:11px}
 .company-logo-current[hidden],.company-logo-chosen[hidden],.company-logo-removal-pending[hidden]{display:none}
 .company-logo-current img,.company-logo-chosen img{width:48px;height:48px;object-fit:contain;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -448,9 +450,6 @@
 .company-edit-actions .company-delete-from-edit:hover{color:var(--red);background:var(--red-bg);border-color:var(--red-border)}
 .company-delete-flow-list{max-height:130px;overflow:auto;margin:10px 0 0;padding-left:22px;color:var(--muted);font-size:12px;line-height:1.7}
 .company-delete-flow-list li{overflow-wrap:anywhere}
-.company-card-actions .btn-danger{border-color:var(--red-border)}
-.company-card-actions .btn-danger:hover{color:var(--on-fill)}
-@media(max-width:760px){.company-card-actions{justify-content:flex-start}}
 
 /* Mobile apply page: job details, then the form, then company details; the Apply button jumps to the form. */
 .mobile-apply-cta{display:none}
@@ -1789,7 +1788,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .career-empty{color:var(--muted);padding:24px 0}
 @media(max-width:900px){.career-layout{grid-template-columns:minmax(0,1fr);gap:28px}.career-aside{position:static;max-height:none;overflow:visible;padding:0 0 22px;border-right:0;border-bottom:1px solid var(--line)}}
 @media(max-width:760px){.career-page{padding:33px 17px 42px}.career-hero{margin-bottom:28px}}
-.company-card{height:auto;min-height:260px}
+.company-card{height:auto;min-height:0}
 /* A button pushed to the left edge of a modal's action row (e.g. Cancel in "Where to publish"); reusable. */
 .modal-actions .modal-action-start{margin-right:auto}
 

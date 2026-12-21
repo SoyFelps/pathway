@@ -2664,7 +2664,10 @@ The {company} team`;
     });
   }
   function companyCardHtml(company) {
-    return `<article class="company-card"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div></div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-culture-line" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-culture-line company-rejection-line" data-company-rejection-line="${esc(company.id)}">${companyRejectionLine(company)}</div><div class="company-culture-line company-career-line">${companyCareerLine(company)}</div><div class="company-card-actions"><button type="button" class="btn btn-sm" data-edit-company="${esc(company.id)}">${t('Edit')}</button><button type="button" class="btn btn-sm" data-culture-company="${esc(company.id)}">${t('Culture')}</button><button type="button" class="btn btn-sm" data-rejection-company="${esc(company.id)}">${t('Rejection e-mail')}</button><button type="button" class="btn btn-sm" data-career-company="${esc(company.id)}">${t('Career page')}</button><button type="button" class="btn btn-sm btn-danger" data-delete-company="${esc(company.id)}">${t('Delete')}</button></div></article>`;
+    const menuId = 'company-menu-' + company.id;
+    const item = (attr, label, extra = '') => `<button type="button" role="menuitem" class="iv-menu-item${extra}" ${attr}="${esc(company.id)}">${esc(label)}</button>`;
+    const menu = `<div class="iv-menu company-card-menu"><button type="button" class="iv-menu-btn" data-company-menu aria-haspopup="menu" aria-expanded="false" aria-controls="${esc(menuId)}" aria-label="${esc(t('More actions'))}" title="${esc(t('More actions'))}">⋯</button><div class="iv-menu-panel" id="${esc(menuId)}" role="menu" hidden>${item('data-edit-company', t('Edit'))}${item('data-culture-company', t('Culture'))}${item('data-rejection-company', t('Rejection e-mail'))}${item('data-career-company', t('Career page'))}<div class="iv-menu-sep" role="separator"></div>${item('data-delete-company', t('Delete'), ' is-danger')}</div></div>`;
+    return `<article class="company-card" data-open-company="${esc(company.id)}" tabindex="0" role="button" aria-label="${esc(t('Edit {title}', { title: company.name }))}"><div class="company-card-heading">${company.logoUrl ? `<img class="company-card-logo" src="${esc(company.logoUrl)}" alt="${t('{company} logo', { company: esc(company.name) })}">` : `<span class="company-card-logo company-card-logo-fallback" aria-hidden="true">${esc(initials(company.name))}</span>`}<div><h2>${esc(company.name)}</h2><span>${t('Company profile')}</span></div>${menu}</div><p title="${esc(company.description)}">${esc(company.description)}</p><div class="company-card-status"><div class="company-culture-line is-link" role="button" tabindex="0" data-culture-company="${esc(company.id)}" data-company-culture="${esc(company.id)}">${companyCultureLine(company)}</div><div class="company-culture-line company-rejection-line is-link" role="button" tabindex="0" data-rejection-company="${esc(company.id)}" data-company-rejection-line="${esc(company.id)}">${companyRejectionLine(company)}</div><div class="company-culture-line company-career-line is-link" role="button" tabindex="0" data-career-company="${esc(company.id)}">${companyCareerLine(company)}</div></div></article>`;
   }
 
   function renderMyCompanies() {
@@ -2698,6 +2701,34 @@ The {company} team`;
       const company = companies.find(item => item.id === button.dataset.careerCompany);
       if (company) showCompanyCareer(company);
     }));
+    // The whole card opens "Edit"; the "⋯" menu holds the other actions; the status lines open their own settings.
+    const closeCompanyMenus = () => root.querySelectorAll('.company-card-menu .iv-menu-btn[aria-expanded="true"]').forEach(button => { button.setAttribute('aria-expanded', 'false'); button.nextElementSibling.hidden = true; });
+    root.querySelectorAll('.company-card').forEach(card => {
+      const inner = target => target.closest('.company-card-menu, .company-culture-line');
+      card.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-company-menu]');
+        if (toggle) {
+          const open = toggle.getAttribute('aria-expanded') !== 'true';
+          closeCompanyMenus();
+          toggle.setAttribute('aria-expanded', String(open)); toggle.nextElementSibling.hidden = !open;
+          if (open) toggle.nextElementSibling.querySelector('.iv-menu-item')?.focus();
+          return;
+        }
+        if (event.target.closest('.iv-menu-item')) { closeCompanyMenus(); return; }
+        if (inner(event.target)) return;
+        const company = companies.find(item => item.id === card.dataset.openCompany);
+        if (company) showEditCompany(company);
+      });
+      card.addEventListener('keydown', event => {
+        const toggle = card.querySelector('[data-company-menu]');
+        if (event.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true') { event.stopPropagation(); closeCompanyMenus(); toggle.focus(); return; }
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const line = event.target.closest('.company-culture-line.is-link');
+        if (line) { event.preventDefault(); line.click(); return; }
+        if (event.target === card) { event.preventDefault(); card.click(); }
+      });
+    });
+    root.querySelector('.companies-page')?.addEventListener('click', event => { if (!event.target.closest('.company-card-menu')) closeCompanyMenus(); });
     void loadCompanyCultures().then(paintCompanyCultureLines);
     void loadCompanyRejectionSettings().then(paintCompanyRejectionLines);
   }
