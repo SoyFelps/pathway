@@ -436,6 +436,7 @@
 
 
 /* Company profile edit and removal controls */
+.link-copy-row{display:flex;align-items:stretch;background:var(--bg-page);border:1px solid var(--line);border-radius:8px}.link-copy-row .publish-link{flex:1;min-width:0;display:flex;align-items:center;border:0;background:transparent}.link-copy-btn{flex:0 0 44px;display:grid;place-items:center;border:0;border-radius:0 8px 8px 0;background:transparent;color:var(--green-text);cursor:pointer}.link-copy-btn svg{width:18px;height:18px}.link-copy-btn:hover{background:var(--line)}.link-copy-btn:focus-visible{outline:2px solid var(--green-line);outline-offset:-2px}
 .company-card-menu{margin-left:auto;align-self:flex-start;flex:0 0 auto}.company-card-heading .company-card-menu .iv-menu-panel{min-width:190px}.company-card-menu .iv-menu-item{white-space:nowrap}
 .company-card-status{margin-top:auto;padding-top:14px;border-top:1px solid var(--border-subtle)}
 .company-card{cursor:pointer}.company-card:hover{border-color:var(--green-line)}.company-card:focus-visible{outline:2px solid var(--green-line);outline-offset:2px}
@@ -1791,6 +1792,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .company-card{height:auto;min-height:0}
 /* A button pushed to the left edge of a modal's action row (e.g. Cancel in "Where to publish"); reusable. */
 .modal-actions .modal-action-start{margin-right:auto}
+.modal-actions a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 /* Referral (2026-12-18): the referral comment has a stronger border in the primary colour; the start of the comment form holds "Add referral". */
 .comment.is-referral .comment-body{border:2px solid var(--green);padding:9px 11px}.comment.is-referral .referral-value{color:var(--green);font-weight:600}.comment-form-start{display:inline-flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}
