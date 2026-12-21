@@ -27,7 +27,7 @@ test('Settings has a "Download my data" link next to the legal line', () => {
   const settings = builder.slice(builder.indexOf('function renderSettings()'), builder.indexOf('window.PathwayAuth.start('));
   assert.ok(settings.includes('<div class="settings-footer-row"><p class="settings-legal-note">${legalNote}</p>') && settings.includes("t('Legal questions? Check our {terms} and {privacy}.'"));
   assert.ok(settings.includes("id=\"settings-download-data\">${t('Download my data')}</button>"));
-  assert.ok(settings.includes('window.PathwayBackend.exportMyData()') && settings.includes("'pathway-my-data-'"));
+  assert.ok(settings.includes('window.PathwayBackend.exportMyData()') && settings.includes("'nellio-my-data-'"));
   assert.ok(read('backend.js').includes("client.rpc('export_my_data')") && read('backend.js').includes('exportMyData,'));
 });
 
@@ -87,7 +87,7 @@ test('the candidate panel offers Export data next to Delete candidate', () => {
   assert.ok(ui.includes("id=\"export-candidate\">' + t('Export data') + '</button>") && ui.includes("id=\"delete-candidate\">' + t('Delete candidate') + '</button>"));
   assert.equal(ui.includes('listApplicantComments'), false, 'the export does not even read the comments');
   assert.ok(ui.includes('candidateDataToCsv({ person, items: group.items'));
-  assert.ok(ui.includes("'pathway-candidate-data-'"), 'the file name has no personal data');
+  assert.ok(ui.includes("'nellio-candidate-data-'"), 'the file name has no personal data');
 });
 
 test('the legal page explains the self-service data rights tools', () => {

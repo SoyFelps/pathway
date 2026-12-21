@@ -82,7 +82,7 @@ test('the page offers period and job filters, the four summary numbers, the char
   ['7 days', '30 days', '90 days', 'All time'].forEach(label => assert.ok(builder.includes(label), label));
   ['Page visits', 'Started applying', "card(t('Candidates'), reportNumber(totals.candidates)", 'Completion rate', 'Applications over time', 'Application funnel', 'Where candidates are now', 'Automatic screening'].forEach(label => assert.ok(builder.includes(label), label));
   assert.match(builder, /id="report-export"/);
-  assert.match(builder, /downloadTextFile\('pathway-report-'/);
+  assert.match(builder, /downloadTextFile\('nellio-report-'/);
   assert.match(builder, /can be inflated by anyone who knows the job link/);
   assert.match(builder, /if \(!hasPermission\('view_reports'\)\)/);
 });
@@ -108,9 +108,9 @@ test('report text coming from the database is escaped before it reaches the page
 test('the Reports styles exist and the changed files carry a new cache version', () => {
   const css = read('styles.css');
   ['.reports-page', '.rpt-stats', '.rpt-chart', '.rpt-table'].forEach(selector => assert.ok(css.includes(selector), selector));
-  assert.match(read('index.html'), /builder\.js\?v=mw3-20261220a/);
-  assert.match(read('index.html'), /backend\.js\?v=mw3-20261220a/);
-  assert.match(read('index.html'), /styles\.css\?v=mw3-20261220a/);
+  assert.match(read('index.html'), /builder\.js\?v=mw3-20261221a/);
+  assert.match(read('index.html'), /backend\.js\?v=mw3-20261221a/);
+  assert.match(read('index.html'), /styles\.css\?v=mw3-20261221a/);
 });
 
 const scaling = read('supabase/migrations/20261020230000_report_scaling_and_step_counts.sql');
@@ -383,4 +383,12 @@ test('the Reports job filter is typed into the field itself (like the other sear
   assert.equal(builder.includes('Keep typing to narrow it down'), false, 'no more "showing 8 of N" limit');
   assert.match(builder, /'ArrowDown'[\s\S]*'ArrowUp'[\s\S]*'Enter'[\s\S]*'Escape'/);
   assert.match(css, /\.rpt-picker-input\[aria-expanded="true"\] ~ \.job-combobox-chevron\{/);
+});
+
+test('every exported file is named after Nellio, never Pathway (owner, 2026-12-21)', () => {
+  const builder = fs.readFileSync(path.join(__dirname, '..', 'builder.js'), 'utf8');
+  for (const name of ['nellio-report-', 'nellio-diversity-', 'nellio-my-data-', 'nellio-candidate-data-', 'nellio-ai-credits-']) {
+    assert.ok(builder.includes("downloadTextFile('" + name), name);
+  }
+  assert.equal(/downloadTextFile\(\s*['"`]pathway/i.test(builder), false, 'no download keeps the old name');
 });

@@ -4329,7 +4329,7 @@ The {company} team`;
           if (!page.jobs.length || offset + 50 >= page.total) break;
         }
       }
-      downloadTextFile('pathway-report-' + new Date().toISOString().slice(0, 10) + '.csv', reportToCsv(data, reportScopeLabel(data), jobRows));
+      downloadTextFile('nellio-report-' + new Date().toISOString().slice(0, 10) + '.csv', reportToCsv(data, reportScopeLabel(data), jobRows));
       showToast(t('Report downloaded.'));
     } catch (error) {
       showToast(t('Could not prepare the report. Please try again.'));
@@ -4408,7 +4408,7 @@ The {company} team`;
     const select = root.querySelector('#diversity-job');
     const label = select && select.selectedOptions[0] ? select.selectedOptions[0].textContent : '';
     try {
-      downloadTextFile('pathway-diversity-' + new Date().toISOString().slice(0, 10) + '.csv', diversityToCsv(diversityData, label));
+      downloadTextFile('nellio-diversity-' + new Date().toISOString().slice(0, 10) + '.csv', diversityToCsv(diversityData, label));
       showToast(t('Diversity report downloaded.'));
     } catch (error) {
       showToast(t('Could not prepare the report. Please try again.'));
@@ -5152,7 +5152,7 @@ The {company} team`;
       button.disabled = true; button.textContent = t('Preparing…');
       try {
         const data = await window.PathwayBackend.exportMyData();
-        downloadTextFile('pathway-my-data-' + new Date().toISOString().slice(0, 10) + '.csv', myDataToCsv(data));
+        downloadTextFile('nellio-my-data-' + new Date().toISOString().slice(0, 10) + '.csv', myDataToCsv(data));
         showToast(t('Your data was downloaded.'));
       } catch (error) {
         showToast(t('Could not prepare your data. Please try again.'));
@@ -6560,7 +6560,7 @@ The {company} team`;
           const resumeMatches = {};
           try { (await window.PathwayBackend.listResumeMatches(workspace.id, flowId)).forEach(match => { resumeMatches[match.applicantId] = match; }); } catch (_) { group.items.forEach(item => { const known = resumeMatchFor(item.id); if (known) resumeMatches[item.id] = known; }); }
           const csv = candidateDataToCsv({ person, items: group.items.map(item => ({ ...item, status: applicantStageLabel(item.status) })), jobTitle, stage: applicantStageLabel(group.status), exportedAt: new Date().toISOString(), interview, resumeMatches });
-          downloadTextFile('pathway-candidate-data-' + new Date().toISOString().slice(0, 10) + '.csv', csv);
+          downloadTextFile('nellio-candidate-data-' + new Date().toISOString().slice(0, 10) + '.csv', csv);
           showToast(interviewMissing ? t('Candidate data downloaded, but the AI interview part could not be loaded. Try the export again to include it.') : t('Candidate data downloaded.'), interviewMissing ? 7000 : 2400);
         } catch (error) {
           showToast(t('Could not prepare the candidate data. Please try again.'));
