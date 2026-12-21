@@ -1775,8 +1775,11 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .flow-card-top{justify-content:flex-start}
 /* Company career page (careers.html, 2026-12-18) and the "See other jobs at ..." link on the job page. */
 .career-back-link{display:inline-flex;align-items:center;gap:6px;margin:0 0 18px;font:600 13px var(--sans);color:var(--green-text);text-decoration:none}.career-back-link:hover{text-decoration:underline}
-.career-page{max-width:880px;margin:0 auto;padding:58px 28px 70px}
-.career-hero{margin-bottom:40px}.career-about{color:var(--text-soft,var(--muted));font-size:15px;line-height:1.65;white-space:pre-line;max-width:680px;margin:0}
+.career-page{max-width:1180px;margin:0 auto;padding:58px 28px 70px}
+.career-hero{margin-bottom:32px}.career-about{color:var(--text-soft,var(--muted));font-size:15px;line-height:1.65;white-space:pre-line;margin:0}
+.career-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:48px;align-items:start}.career-layout.no-about{grid-template-columns:minmax(0,1fr)}
+.career-app .candidate-header{position:sticky;top:0;z-index:20}
+.career-aside{position:sticky;top:92px;max-height:calc(100vh - 116px);overflow-y:auto;padding:2px 28px 2px 0;border-right:1px solid var(--line)}.career-aside .career-about{font-size:14px}
 .career-jobs h2{font:700 18px var(--display);margin:0 0 16px}
 .career-filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}.career-filters .text-input{flex:1 1 180px;min-width:0}.career-filters input.text-input{flex:2 1 240px}
 .career-job-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
@@ -1784,6 +1787,7 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .career-job:hover,.career-job:focus-visible{border-color:var(--green-line);box-shadow:0 0 0 3px var(--ring-soft)}
 .career-job-title{font:700 16px var(--display);grid-column:1}.career-job-meta{grid-column:1;margin:0}.career-job-go{grid-column:2;grid-row:1/span 2;color:var(--green-text);font-size:18px}
 .career-empty{color:var(--muted);padding:24px 0}
+@media(max-width:900px){.career-layout{grid-template-columns:minmax(0,1fr);gap:28px}.career-aside{position:static;max-height:none;overflow:visible;padding:0 0 22px;border-right:0;border-bottom:1px solid var(--line)}}
 @media(max-width:760px){.career-page{padding:33px 17px 42px}.career-hero{margin-bottom:28px}}
 .company-card{height:auto;min-height:260px}
 /* A button pushed to the left edge of a modal's action row (e.g. Cancel in "Where to publish"); reusable. */

@@ -71,8 +71,8 @@
 
     const header = brand ? brand.headerHtml(view, t('Nellio home'), '') : '';
     const footer = brand ? brand.footerHtml('') : '';
-    root.innerHTML = `<div class="candidate-app">${header}<main class="career-page"><section class="career-hero"><div class="job-kicker">${esc(t('Careers'))}</div><h1 class="job-title">${esc(t('Jobs at {company}', { company: page.name || '' }))}</h1>${page.description ? `<p class="career-about">${esc(page.description)}</p>` : ''}</section>`
-      + `<section class="career-jobs" aria-labelledby="career-jobs-title"><h2 id="career-jobs-title">${esc(tn('{count} open job', '{count} open jobs', jobs.length))}</h2>${filtersHtml()}<div id="career-list">${listHtml()}</div></section></main><footer class="candidate-footer">${footer}</footer></div>`;
+    root.innerHTML = `<div class="candidate-app career-app">${header}<main class="career-page"><section class="career-hero"><div class="job-kicker">${esc(t('Careers'))}</div><h1 class="job-title">${esc(t('Jobs at {company}', { company: page.name || '' }))}</h1></section><div class="career-layout${page.description ? '' : ' no-about'}">${page.description ? `<aside class="career-aside" aria-label="${esc(t('About the company'))}"><p class="career-about">${esc(page.description)}</p></aside>` : ''}`
+      + `<section class="career-jobs" aria-labelledby="career-jobs-title"><h2 id="career-jobs-title">${esc(tn('{count} open job', '{count} open jobs', jobs.length))}</h2>${filtersHtml()}<div id="career-list">${listHtml()}</div></section></div></main><footer class="candidate-footer">${footer}</footer></div>`;
     const repaint = () => { root.querySelector('#career-list').innerHTML = listHtml(); };
     root.querySelector('#career-search')?.addEventListener('input', event => { state.search = event.target.value.trim(); repaint(); });
     root.querySelector('#career-mode')?.addEventListener('change', event => { state.mode = event.target.value; repaint(); });

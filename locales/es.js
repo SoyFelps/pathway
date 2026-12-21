@@ -2931,6 +2931,7 @@
   'Location': 'Ubicación',
   'All locations': 'Todas las ubicaciones',
   'Careers': 'Empleos',
+  'About the company': 'Sobre la empresa',
   '{count} open job is listed on this page now.': {'one':'{count} vacante abierta aparece en esta página ahora.','other':'{count} vacantes abiertas aparecen en esta página ahora.'},
   '{count} open job': {'one':'{count} vacante abierta','other':'{count} vacantes abiertas'},
   'Choose a company for this job to list it on a career page.': 'Elija una empresa para esta vacante para mostrarla en una página de empleo.',
