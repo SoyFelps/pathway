@@ -42,7 +42,7 @@ test('the team screen: Diversity is unticked by default, in the invitation and f
   assert.match(builder, /<input type="checkbox" data-invite-permission="diversity"><span>\$\{t\('Diversity'\)\}<\/span>/, 'no "checked" on the invitation checkbox');
   assert.match(builder, /p\.can_diversity && t\('Diversity'\)/);
   assert.match(builder, /'canDiversity'/);
-  assert.match(builder, /All are enabled by default, except Diversity\./);
+  assert.match(builder, /All are enabled by default, except Diversity and Workflows\./);
   assert.match(builder, /does not move candidates between stages/);
 });
 

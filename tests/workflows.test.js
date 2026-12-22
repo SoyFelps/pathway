@@ -61,3 +61,42 @@ test('a column used by a rule that is on is protected, with a translated message
   assert.ok(sql.includes(message));
   ['pt-BR', 'es'].forEach(code => assert.ok(read(`locales/${code}.js`).includes(`'${message}'`), code));
 });
+
+// ---- the screens (phase 2) ----
+const builder = read('builder.js');
+const backend = read('backend.js');
+
+test('the Workflows page needs both accesses, and the choice is off until somebody ticks it', () => {
+  assert.ok(builder.includes("const canUseWorkflows = () => hasPermission('workflows') && hasPermission('applicants');"));
+  assert.ok(builder.includes("${canUseWorkflows() ? `<button class=\"sidebar-link"));
+  assert.ok(builder.includes("requestedPage === 'workflows') void renderWorkflows()"));
+  assert.ok(builder.includes("permissions.can_workflows === true ? 'checked' : ''"));
+  assert.ok(builder.includes('data-invite-permission="workflows"><span>'), 'the invitation box starts unticked');
+  assert.ok(backend.includes('can_workflows: row.can_workflows'));
+});
+
+test('the browser only talks to the workflow functions, with the parameter names of the database', () => {
+  assert.ok(!/from\('workflow/.test(backend), 'never the tables');
+  ['list_workflows', 'get_workflow_options', 'save_workflow', 'set_workflow_enabled', 'delete_workflow', 'get_workflow_runs', 'workflow_fails_candidate', 'get_candidate_workflow_moves'].forEach(name => {
+    const call = backend.match(new RegExp(`workflowRpc\\('${name}', \\{([\\s\\S]*?)\\}\\)`));
+    assert.ok(call, name);
+    const signature = sql.match(new RegExp(`create function public\\.${name}\\(([\\s\\S]*?)\\)\\s*\\n?\\s*returns`))[1];
+    (call[1].match(/\bp_\w+(?=:)/g) || []).forEach(param => assert.ok(new RegExp(`\\b${param}\\b`).test(signature), name + ' has ' + param));
+  });
+});
+
+test('the editor offers Failed only for a negative team impression and never New, Offer, Withdrawn or Hired', () => {
+  assert.ok(builder.includes("const WF_NEVER = ['failed', 'new', 'offer', 'withdrawn', 'hired'];"));
+  assert.ok(builder.includes("if (signal === 'human_impression' && values.length === 1 && values[0] === 'negative') list.push("));
+});
+
+test('people without the Workflows access still see what the rules do', () => {
+  assert.ok(builder.includes('B.workflowFailsCandidate(row.id)'), 'notice in the Finalize interview window');
+  assert.equal((builder.match(/getCandidateWorkflowMoves\(group\.latest\.id\)/g) || []).length, 2, 'history and export');
+});
+
+test('the open board reloads when the person returns to the tab, but not over a drag, a window, a selection or a save', () => {
+  assert.ok(builder.includes("document.addEventListener('visibilitychange', () => { void refreshOpenBoard(); });"));
+  assert.ok(builder.includes("const boardIsBusy = () => Boolean(boardSaves || selectMode || modalRoot.innerHTML || root.querySelector('.applicant-card.dragging'));"));
+  assert.ok(builder.includes('boardSaveCount !== asked.saves'), 'a move saved meanwhile makes the answer old');
+});

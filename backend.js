@@ -607,7 +607,7 @@
     await requireSession();
     const { data, error } = await client.rpc('list_team_overview', { p_workspace_id: workspaceId });
     if (error) throw translatedError(error);
-    return (data || []).map(row => ({ userId: row.user_id, email: row.email, isOwner: Boolean(row.is_owner), can_flows: row.can_flows, can_applicants: row.can_applicants, can_manage_team: row.can_manage_team, can_customize_stages: row.can_customize_stages, can_view_reports: row.can_view_reports, can_diversity: row.can_diversity, can_manage_companies: row.can_manage_companies, memberSince: row.member_since, firstName: row.first_name || '', lastName: row.last_name || '' }));
+    return (data || []).map(row => ({ userId: row.user_id, email: row.email, isOwner: Boolean(row.is_owner), can_flows: row.can_flows, can_applicants: row.can_applicants, can_manage_team: row.can_manage_team, can_customize_stages: row.can_customize_stages, can_view_reports: row.can_view_reports, can_diversity: row.can_diversity, can_workflows: row.can_workflows, can_manage_companies: row.can_manage_companies, memberSince: row.member_since, firstName: row.first_name || '', lastName: row.last_name || '' }));
   }
   // Internal team comments: one list per candidate (same job + same e-mail address, so repeat applications share it).
   const mapComment = row => ({ id: row.id, authorId: row.author_id || null, authorName: row.author_name, body: row.body, createdAt: row.created_at, mentions: Array.isArray(row.mentions) ? row.mentions.map(item => ({ userId: item.userId, name: String(item.name || '') })) : [], kind: row.kind === 'referral' ? 'referral' : 'comment', referrerName: row.referrer_name || '', referrerEmail: row.referrer_email || '' });
@@ -1609,6 +1609,32 @@
     if (error) throw translatedError(error);
     return (data || []).map(row => ({ id: row.id, applicantId: row.applicant_id, from: row.from_status || null, to: row.to_status, kind: row.kind, changedAt: row.changed_at, changedBy: row.changed_by || null }));
   }
+  // ---- Workflows (plano-workflows.md): every rule is checked and stored by the database functions; the browser never touches the tables ----
+  async function workflowRpc(name, args) {
+    await requireSession();
+    const { data, error } = await client.rpc(name, args);
+    if (error) throw translatedError(error);
+    return data;
+  }
+  const listWorkflows = async workspaceId => (await workflowRpc('list_workflows', { p_workspace_id: workspaceId })) || [];
+  const getWorkflowOptions = async workspaceId => ({ jobs: [], companies: [], people: [], ...(await workflowRpc('get_workflow_options', { p_workspace_id: workspaceId })) });
+  /** Returns { saved, id, conflicts }; with a conflict nothing was saved. disableIds = the conflicting rules the person agreed to turn off. */
+  const saveWorkflow = (workspaceId, rule, disableIds = []) => workflowRpc('save_workflow', {
+    p_workspace_id: workspaceId, p_workflow_id: rule.id || null, p_all_jobs: rule.allJobs, p_flow_ids: rule.flowIds, p_signal: rule.signal,
+    p_values: rule.values, p_target: rule.target, p_enabled: rule.enabled, p_disable_ids: disableIds
+  });
+  const setWorkflowEnabled = (workspaceId, workflowId, enabled, disableIds = []) => workflowRpc('set_workflow_enabled', { p_workspace_id: workspaceId, p_workflow_id: workflowId, p_enabled: enabled, p_disable_ids: disableIds });
+  const deleteWorkflow = (workspaceId, workflowId) => workflowRpc('delete_workflow', { p_workspace_id: workspaceId, p_workflow_id: workflowId });
+  async function getWorkflowRuns(workspaceId, { job = '', responsible = '', company = '', search = '', rule = '', before = null, limit = 50 } = {}) {
+    const data = await workflowRpc('get_workflow_runs', {
+      p_workspace_id: workspaceId, p_flow_id: job || null, p_responsible: responsible || null, p_company_id: company || null, p_search: search.trim() || null,
+      p_workflow_id: rule || null, p_before: before ? before.at : null, p_before_id: before ? before.id : null, p_limit: limit
+    });
+    return { items: (data && data.items) || [], more: Boolean(data && data.more) };
+  }
+  // These two only need the Candidates access: whoever works with a candidate sees what the rules do to them.
+  const workflowFailsCandidate = async interviewId => (await workflowRpc('workflow_fails_candidate', { p_interview_id: interviewId })) === true;
+  const getCandidateWorkflowMoves = async applicantId => (await workflowRpc('get_candidate_workflow_moves', { p_applicant_id: applicantId })) || [];
   async function updateApplicantStatus(applicantId, status) {
     if (!isApplicantStatus(status)) throw new Error(t('Choose a valid applicant stage.'));
     await requireSession();
@@ -1944,6 +1970,14 @@
     listApplicants,
     countNewApplicants,
     listApplicantFlowLabels,
+    listWorkflows,
+    getWorkflowOptions,
+    saveWorkflow,
+    setWorkflowEnabled,
+    deleteWorkflow,
+    getWorkflowRuns,
+    workflowFailsCandidate,
+    getCandidateWorkflowMoves,
     listApplicantHistory,
     updateApplicantStatus,
     updateApplicantStatuses,

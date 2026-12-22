@@ -574,7 +574,7 @@ select.select-input,select.applicants-filter,select.applicant-status-select{-web
 .applicant-delete-row{margin:6px 0 18px;padding-top:14px;border-top:1px solid var(--border-subtle)}.applicant-delete-link{border:0;background:transparent;padding:0;font:inherit;font-size:12px;color:var(--red);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.applicant-delete-link:hover{filter:brightness(.85)}.applicant-delete-confirm{border:1px solid var(--line);border-radius:9px;padding:12px;background:var(--bg-page)}.applicant-delete-confirm p{margin:0 0 10px;font-size:12.5px;line-height:1.5;color:var(--text-body)}.applicant-delete-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.applicant-delete-status{font-size:12px;color:var(--text-subtle)}
 .applicant-row-actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.applicant-export-link{border:0;background:transparent;padding:0;font:inherit;font-size:12px;color:var(--green);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.applicant-export-link:hover{color:var(--green-hover)}.applicant-export-link:disabled{color:var(--text-subtle);cursor:default;text-decoration:none}
 /* Reports page: aggregated hiring numbers (colours come only from the :root tokens). */
-.reports-page,.diversity-page{flex:1;min-width:0;max-width:1180px;margin:0 auto;padding:42px clamp(18px,3vw,44px) 72px}
+.reports-page,.diversity-page,.workflows-page{flex:1;min-width:0;max-width:1180px;margin:0 auto;padding:42px clamp(18px,3vw,44px) 72px}
 /* All notifications page */
 .notifications-page{flex:1;min-width:0;max-width:820px;margin:0 auto;padding:42px clamp(18px,3vw,44px) 72px}
 .notif-section{margin:0 0 26px}
@@ -1237,14 +1237,14 @@ body:has(#canvas-stage) .toast{bottom:80px}
 /* Secondary screens (2026-11-18, owner decision): the same width (1180 px, centred), the same top and side spacing, and the same title and subtitle size, so the title always starts at the same place.
    The Dashboard and the Applicants page keep their own layout on purpose (they use all the room). Computer screens only: phones keep the rules of each screen. */
 @media(min-width:761px){
-  main.reports-page,main.diversity-page,main.my-team-page,main.companies-page,main.my-plan-page,main.settings-page,main.notifications-page{width:100%;max-width:1180px;margin:0 auto;padding:46px 44px 72px}
+  main.reports-page,main.diversity-page,main.workflows-page,main.my-team-page,main.companies-page,main.my-plan-page,main.settings-page,main.notifications-page{width:100%;max-width:1180px;margin:0 auto;padding:46px 44px 72px}
   .reports-heading h1,.my-team-heading h1,.companies-heading h1,.my-plan-heading h1,.settings-heading h1{font:700 40px/1.1 var(--display);letter-spacing:-1.3px;margin:7px 0 8px}
   .reports-heading p,.my-team-heading p,.companies-heading p,.my-plan-heading p,.settings-heading p{margin:0;font-size:14px;line-height:1.5}
   .reports-heading,.my-team-heading,.companies-heading,.my-plan-heading,.settings-heading{margin-bottom:22px}
 }
 /* The same on phones (2026-11-18): one top and side spacing and one title size for the secondary screens. */
 @media(max-width:760px){
-  main.reports-page,main.diversity-page,main.my-team-page,main.companies-page,main.my-plan-page,main.settings-page,main.notifications-page{width:100%;max-width:none;margin:0;padding:28px 16px 48px}
+  main.reports-page,main.diversity-page,main.workflows-page,main.my-team-page,main.companies-page,main.my-plan-page,main.settings-page,main.notifications-page{width:100%;max-width:none;margin:0;padding:28px 16px 48px}
   .reports-heading h1,.my-team-heading h1,.companies-heading h1,.my-plan-heading h1,.settings-heading h1{font:700 30px/1.1 var(--display);letter-spacing:-1px;margin:7px 0 8px}
   .reports-heading p,.my-team-heading p,.companies-heading p,.my-plan-heading p,.settings-heading p{margin:0;font-size:14px;line-height:1.5}
 }
@@ -1796,3 +1796,40 @@ body:has(#canvas-stage) .toast{bottom:80px}
 
 /* Referral (2026-12-18): the referral comment has a stronger border in the primary colour; the start of the comment form holds "Add referral". */
 .comment.is-referral .comment-body{border:2px solid var(--green);padding:9px 11px}.comment.is-referral .referral-value{color:var(--green);font-weight:600}.comment-form-start{display:inline-flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}
+
+/* Workflows (2026-12-22): the rules list (rows of the Interviews page), the rule window and the executions table (table of Reports). */
+.wf-row{grid-template-columns:minmax(0,1fr) auto}
+.wf-row .iv-actions{grid-column:auto;gap:14px;flex-wrap:nowrap}
+.wf-row .iv-switch-text{min-width:64px}
+.wf-row .wf-row-note{color:var(--amber-text);margin-top:3px}
+.wf-text{margin:0;font-size:13px;line-height:1.55;color:var(--text-body)}
+.wf-templates{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.wf-templates .form-label{flex:1 1 100%;margin:0}
+.wf-templates .btn{white-space:normal;text-align:left}
+.iv-empty .wf-templates{justify-content:center;margin:18px 0 0}
+.wf-values{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px}
+.wf-values:empty{display:none}
+.wf-values+.team-permission-hint{margin-top:8px}
+.wf-values label{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:500;color:var(--text-body);cursor:pointer}
+#wf-jobs{margin-top:10px}
+#wf-jobs[hidden]{display:none}
+.wf-job-list{margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:6px;max-height:210px;overflow-y:auto}
+.wf-notes .iv-note{margin:8px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.wf-conflicts{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:10px}
+.wf-conflicts li{display:grid;gap:4px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.5;color:var(--text-body);overflow-wrap:anywhere}
+.wf-conflicts strong{color:var(--text-heading)}
+.wf-conflict-actions{display:grid;gap:8px}
+.wf-conflict-actions .btn{width:100%;justify-content:center;white-space:normal}
+.wf-filters{margin:0 0 10px}
+.wf-filters .applicants-search{flex:1 1 200px;width:auto;min-width:0}
+.wf-help{margin:0 0 14px}
+.wf-one-rule{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;font-size:13px;color:var(--text-body)}
+.wf-table th,.wf-table td{text-align:left;white-space:normal;vertical-align:top}
+.wf-table tbody tr{cursor:default}
+@media(min-width:761px){.wf-table th.rpt-job-name{display:table-cell}}
+.rpt-table-wrap:has(>.wf-table){margin-top:0}
+.wf-table small{display:block;margin-top:2px;font-size:11px;color:var(--text-subtle)}
+.wf-table .settings-link-button{text-align:left;font-size:13px;font-weight:600}
+.wf-state{font-weight:600;color:var(--green-text)}
+.wf-state.is-failed{color:var(--red-text)}
+@media(max-width:760px){.wf-row{grid-template-columns:minmax(0,1fr)}.wf-row .iv-actions{justify-content:space-between}}

@@ -33,6 +33,7 @@
     node: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/><path d="M11 7h3a2 2 0 0 1 2 2v5"/></svg>',
     arrow: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 5l7 7-7 7"/></svg>',
     copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>',
+    workflows: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6H11a2.5 2.5 0 0 1 2.5 2.5v1A2.5 2.5 0 0 0 15.5 12M8.5 18H11a2.5 2.5 0 0 0 2.5-2.5v-1a2.5 2.5 0 0 1 2-2.5"/></svg>',
     reports: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 20.5h15"/><path d="M7.5 17v-5.5M12 17V6M16.5 17v-8"/></svg>',
     diversity: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.2A8.3 8.3 0 1 0 19.8 13H11z"/><path d="M14.2 3.9A8.3 8.3 0 0 1 20.1 9.8h-5.9z"/></svg>'
   };
@@ -855,6 +856,7 @@
           <div class="field-group"><span class="form-label" id="ivf-impression-label">${t('Your impression of the candidate')}</span><div class="iv-choices" role="group" aria-labelledby="ivf-impression-label">${choices('ivf-impression', impressionLabels)}</div></div>
           <div class="field-group"><label class="iv-switch"><input type="checkbox" id="ivf-recommend" role="switch"><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">${t('Recommend this candidate')}</span></label></div>
         </div>
+        <p class="iv-note" id="ivf-workflow" role="status" hidden>${t('On save, the candidate goes to {stage} because of a workflow rule.', { stage: esc(applicantStageLabel('failed')) })}</p>
         <div class="field-group"><label for="ivf-notes" id="ivf-notes-label">${t('Notes (optional)')}</label><textarea class="text-area" id="ivf-notes" rows="4" maxlength="1700">${esc(correcting ? row.resultNotes || '' : '')}</textarea><p class="team-permission-hint">${t('These notes are also added to the team comments.')}</p></div>
         <p class="settings-delete-error" id="ivf-error" role="alert" hidden></p>
         <div class="modal-actions"><button class="btn" type="button" data-close>${t('Cancel')}</button><button class="btn btn-primary" id="ivf-send" type="submit">${correcting ? t('Save correction') : t('Finalize interview')}</button></div>
@@ -862,11 +864,15 @@
     const form = modalRoot.querySelector('#finalize-interview-form');
     const field = id => form.querySelector('#' + id);
     const error = field('ivf-error');
+    // Is there a rule that sends a negative impression to Failed? Whoever gives the impression has to know before saving, with or without the Workflows access.
+    let failsOnNegative = false;
+    void B.workflowFailsCandidate(row.id).then(answer => { if (answer && form.isConnected) { failsOnNegative = true; sync(); } }).catch(() => { /* the window works without the notice */ });
     const sync = () => {
       form.querySelectorAll('[data-ivf-reason]').forEach(button => { const on = button.dataset.ivfReason === state.reason; button.classList.toggle('is-active', on); button.setAttribute('aria-pressed', String(on)); });
       form.querySelectorAll('[data-ivf-impression]').forEach(button => { const on = button.dataset.ivfImpression === state.impression; button.classList.toggle('is-active', on); button.setAttribute('aria-pressed', String(on)); });
       field('ivf-judgement').hidden = state.reason !== 'held' && state.reason !== 'other'; // a no-show has no impression and no recommendation
       field('ivf-recommend').checked = state.recommended;
+      field('ivf-workflow').hidden = !(failsOnNegative && state.impression === 'negative' && !field('ivf-judgement').hidden);
       field('ivf-notes-label').textContent = state.reason === 'other' ? t('Notes') : t('Notes (optional)');
     };
     sync();
@@ -910,6 +916,8 @@
           try { await B.addApplicantComment(row.flowId, row.email, text); } catch (failure) { commentFailed = true; }
         }
         showToast(commentFailed ? t('Saved, but the notes could not be added to the team comments.') : correcting ? t('Result corrected.') : t('Interview finalized.'));
+        // The result can make a workflow rule move the candidate: the board gets the new stage before the panel opens again.
+        if (judged && root.querySelector('.applicants-page')) { try { applicants = await B.listApplicants(workspace.id, applicantFilter); renderApplicantBoard(); } catch (failure) { /* Refresh still updates the board */ } }
         closeLayer(); // runs afterClose
         void refreshInterviewTags(true);
       } catch (failure) {
@@ -2456,7 +2464,7 @@
 
   function renderSidebar(active) {
     if (!workspace || frozenAt) return `<aside class="app-sidebar" aria-label="${t('Account navigation')}"><div class="sidebar-caption">${t('Account')}</div><button class="sidebar-link ${active === 'settings' ? 'active' : ''}" data-route="settings"><span class="sidebar-icon" aria-hidden="true">${ICONS.settings}</span>${t('Settings')}</button>${themeToggleHtml()}</aside>`;
-    return `<aside class="app-sidebar" aria-label="${t('Workspace navigation')}"><div class="sidebar-caption">${t('Workspace')}</div><button class="sidebar-link ${active === 'dashboard' ? 'active' : ''}" data-route="dashboard"><span class="sidebar-icon" aria-hidden="true">${ICONS.dashboard}</span>${t('Dashboard')}</button><button class="sidebar-link ${active === 'applicants' ? 'active' : ''}" data-route="applicants"><span class="sidebar-icon" aria-hidden="true">${ICONS.applicants}</span>${t('Applicants')}</button>${hasPermission('applicants') ? `<button class="sidebar-link ${active === 'interviews' ? 'active' : ''}" data-route="interviews"><span class="sidebar-icon" aria-hidden="true">${ICONS.interviews}</span>${t('Interviews')}</button>` : ''}${hasPermission('view_reports') ? `<button class="sidebar-link ${active === 'reports' ? 'active' : ''}" data-route="reports"><span class="sidebar-icon" aria-hidden="true">${ICONS.reports}</span>${t('Reports')}</button>` : ''}${hasPermission('diversity') ? `<button class="sidebar-link ${active === 'diversity' ? 'active' : ''}" data-route="diversity"><span class="sidebar-icon" aria-hidden="true">${ICONS.diversity}</span>${t('Diversity')}</button>` : ''}${isOwner || teamMember ? `<button class="sidebar-link ${active === 'my-team' ? 'active' : ''}" data-route="my-team"><span class="sidebar-icon" aria-hidden="true">${ICONS.workspace}</span>${t('Workspace')}</button>` : ''}${hasPermission('manage_companies') ? `<button class="sidebar-link ${active === 'my-companies' ? 'active' : ''}" data-route="my-companies"><span class="sidebar-icon" aria-hidden="true">${ICONS.companies}</span>${t('Companies')}</button>` : ''}${isOwner ? `<button class="sidebar-link ${active === 'my-plan' ? 'active' : ''}" data-route="my-plan"><span class="sidebar-icon" aria-hidden="true">${ICONS.plan}</span>${t('My Plan')}</button>` : ''}${themeToggleHtml()}</aside>`;
+    return `<aside class="app-sidebar" aria-label="${t('Workspace navigation')}"><div class="sidebar-caption">${t('Workspace')}</div><button class="sidebar-link ${active === 'dashboard' ? 'active' : ''}" data-route="dashboard"><span class="sidebar-icon" aria-hidden="true">${ICONS.dashboard}</span>${t('Dashboard')}</button><button class="sidebar-link ${active === 'applicants' ? 'active' : ''}" data-route="applicants"><span class="sidebar-icon" aria-hidden="true">${ICONS.applicants}</span>${t('Applicants')}</button>${hasPermission('applicants') ? `<button class="sidebar-link ${active === 'interviews' ? 'active' : ''}" data-route="interviews"><span class="sidebar-icon" aria-hidden="true">${ICONS.interviews}</span>${t('Interviews')}</button>` : ''}${canUseWorkflows() ? `<button class="sidebar-link ${active === 'workflows' ? 'active' : ''}" data-route="workflows"><span class="sidebar-icon" aria-hidden="true">${ICONS.workflows}</span>${t('Workflows')}</button>` : ''}${hasPermission('view_reports') ? `<button class="sidebar-link ${active === 'reports' ? 'active' : ''}" data-route="reports"><span class="sidebar-icon" aria-hidden="true">${ICONS.reports}</span>${t('Reports')}</button>` : ''}${hasPermission('diversity') ? `<button class="sidebar-link ${active === 'diversity' ? 'active' : ''}" data-route="diversity"><span class="sidebar-icon" aria-hidden="true">${ICONS.diversity}</span>${t('Diversity')}</button>` : ''}${isOwner || teamMember ? `<button class="sidebar-link ${active === 'my-team' ? 'active' : ''}" data-route="my-team"><span class="sidebar-icon" aria-hidden="true">${ICONS.workspace}</span>${t('Workspace')}</button>` : ''}${hasPermission('manage_companies') ? `<button class="sidebar-link ${active === 'my-companies' ? 'active' : ''}" data-route="my-companies"><span class="sidebar-icon" aria-hidden="true">${ICONS.companies}</span>${t('Companies')}</button>` : ''}${isOwner ? `<button class="sidebar-link ${active === 'my-plan' ? 'active' : ''}" data-route="my-plan"><span class="sidebar-icon" aria-hidden="true">${ICONS.plan}</span>${t('My Plan')}</button>` : ''}${themeToggleHtml()}</aside>`;
   }
 
   function bindSidebar() {
@@ -2464,6 +2472,7 @@
     root.querySelector('[data-route="my-companies"]')?.addEventListener('click', renderMyCompanies);
     root.querySelector('[data-route="applicants"]')?.addEventListener('click', () => { void renderApplicants(); });
     root.querySelector('[data-route="interviews"]')?.addEventListener('click', () => { void renderInterviews(); });
+    root.querySelector('[data-route="workflows"]')?.addEventListener('click', () => { void renderWorkflows(); });
     root.querySelector('[data-route="reports"]')?.addEventListener('click', () => { void renderReports(); });
     root.querySelector('[data-route="diversity"]')?.addEventListener('click', () => { void renderDiversity(); });
     root.querySelector('[data-route="my-plan"]')?.addEventListener('click', renderMyPlan);
@@ -3459,6 +3468,48 @@ The {company} team`;
     return { sync };
   }
 
+  // The open board follows what happened meanwhile (workflow rules, teammates, new candidates): it reloads when the person comes back to the
+  // browser tab. Never while a card is being dragged or saved, a window is open or candidates are being selected.
+  const BOARD_REFRESH_MS = 15000;
+  let boardLoadedAt = 0;
+  let boardSaves = 0;
+  let boardSaveCount = 0; // a move saved while the list was on its way makes that list old
+  async function savingBoard(request) { boardSaves++; boardSaveCount++; try { return await request; } finally { boardSaves--; } }
+  const boardIsBusy = () => Boolean(boardSaves || selectMode || modalRoot.innerHTML || root.querySelector('.applicant-card.dragging'));
+  async function refreshOpenBoard() {
+    if (document.visibilityState !== 'visible' || !workspace || !root.querySelector('.applicants-page .kanban-board') || boardIsBusy() || Date.now() - boardLoadedAt < BOARD_REFRESH_MS) return;
+    boardLoadedAt = Date.now();
+    const asked = { workspace: workspace.id, filter: applicantFilter, saves: boardSaveCount, list: applicants };
+    try {
+      const loaded = await loadBoardData();
+      if (!workspace || workspace.id !== asked.workspace || applicantFilter !== asked.filter || applicants !== asked.list || boardSaveCount !== asked.saves || !root.querySelector('.applicants-page') || boardIsBusy()) { boardLoadedAt = 0; return; }
+      applyBoardData(loaded);
+      renderApplicantBoard();
+    } catch (error) { /* the board on screen stays; Refresh is still there */ }
+  }
+  document.addEventListener('visibilitychange', () => { void refreshOpenBoard(); });
+  const loadBoardData = () => Promise.all([
+    window.PathwayBackend.listApplicants(workspace.id, applicantFilter),
+    window.PathwayBackend.getBoardConfig(workspace.id).catch(() => null),
+    window.PathwayBackend.listAiInterviews(workspace.id, applicantFilter).catch(() => null),
+    window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null),
+    window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null),
+    window.PathwayBackend.listCultureTests(workspace.id, applicantFilter).catch(() => null),
+    window.PathwayBackend.listBehaviorTests(workspace.id, applicantFilter).catch(() => null),
+    window.PathwayBackend.listReferredCandidates(workspace.id, applicantFilter).catch(() => null)
+  ]);
+  function applyBoardData([loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture, loadedBehavior, loadedReferrals]) {
+    boardLoadedAt = Date.now();
+    applicants = loadedApplicants;
+    if (loadedMatches) setResumeMatches(loadedMatches);
+    if (loadedCulture) setCultureTests(loadedCulture);
+    if (loadedBehavior) setBehaviorTests(loadedBehavior);
+    if (loadedReferrals) referredSet = new Set(loadedReferrals.map(row => referralKey(row.flowId, row.email)));
+    if (loadedBoardConfig) boardConfig = loadedBoardConfig;
+    if (loadedInterviews) setAiInterviews(loadedInterviews);
+    if (loadedHumanInterviews) setInterviews(loadedHumanInterviews);
+  }
+
   async function renderApplicants() {
     if (!hasPermission('applicants')) return renderAccessMessage('applicants');
     setRoute('applicants');
@@ -3486,24 +3537,7 @@ The {company} team`;
         if (!root.querySelector('.applicants-page')) return;
         jobCombobox.sync();
       }
-      const [loadedApplicants, loadedBoardConfig, loadedInterviews, loadedHumanInterviews, loadedMatches, loadedCulture, loadedBehavior, loadedReferrals] = await Promise.all([
-        window.PathwayBackend.listApplicants(workspace.id, applicantFilter),
-        window.PathwayBackend.getBoardConfig(workspace.id).catch(() => null),
-        window.PathwayBackend.listAiInterviews(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listCandidateInterviews(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listResumeMatches(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listCultureTests(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listBehaviorTests(workspace.id, applicantFilter).catch(() => null),
-        window.PathwayBackend.listReferredCandidates(workspace.id, applicantFilter).catch(() => null)
-      ]);
-      applicants = loadedApplicants;
-      if (loadedMatches) setResumeMatches(loadedMatches);
-      if (loadedCulture) setCultureTests(loadedCulture);
-      if (loadedBehavior) setBehaviorTests(loadedBehavior);
-      if (loadedReferrals) referredSet = new Set(loadedReferrals.map(row => referralKey(row.flowId, row.email)));
-      if (loadedBoardConfig) boardConfig = loadedBoardConfig;
-      if (loadedInterviews) setAiInterviews(loadedInterviews);
-      if (loadedHumanInterviews) setInterviews(loadedHumanInterviews);
+      applyBoardData(await loadBoardData());
       if (!root.querySelector('.applicants-page')) return;
       renderApplicantBoard();
       if (pendingCandidateOpen) {
@@ -3880,6 +3914,377 @@ The {company} team`;
       }
     });
     await loadInterviewsPage();
+  }
+
+  // ---- Workflows (plano-workflows.md): rules that move NEW candidates between stages by themselves ---------------------------------------
+  // Two views: Rules (create, turn on/off, edit, delete) and Executions (what the rules did). The database decides and checks everything
+  // (permission, plan, conflicts, stages); this page only asks. A rule only acts on people who apply after it was turned on.
+  const WF_SIGNALS = () => ({ new_candidate: t('New candidate'), resume_level: t('Resume level'), ai_impression: t('AI interview impression'), culture_fit: t('Culture fit'), human_impression: t('Team interview impression') });
+  const WF_VALUES = () => ({ high: t('High'), medium: t('Medium'), low: t('Low'), positive: t('Positive'), mixed: t('Mixed'), negative: t('Negative') });
+  const WF_LEVELS = ['high', 'medium', 'low'];
+  const WF_IMPRESSIONS = ['positive', 'mixed', 'negative'];
+  const WF_SIGNAL_VALUES = { new_candidate: [], resume_level: WF_LEVELS, ai_impression: WF_IMPRESSIONS, culture_fit: WF_LEVELS, human_impression: WF_IMPRESSIONS };
+  // The stage a rule starts from is fixed by its condition: a candidate somebody already moved is never touched.
+  const WF_ORIGIN = { new_candidate: 'new', resume_level: 'new', ai_impression: 'ai_interview', culture_fit: 'team_fit', human_impression: 'interview' };
+  const WF_NEVER = ['failed', 'new', 'offer', 'withdrawn', 'hired'];
+  const WF_TEMPLATES = [
+    { signal: 'new_candidate', values: [], target: 'screening' },
+    { signal: 'resume_level', values: ['high'], target: 'ai_interview' },
+    { signal: 'ai_impression', values: ['positive'], target: 'interview' }
+  ];
+  const WF_PAGE_SIZE = 50;
+  const canUseWorkflows = () => hasPermission('workflows') && hasPermission('applicants');
+  let wfView = 'rules';
+  let wfRules = [];
+  let wfOptions = { jobs: [], companies: [], people: [] };
+  let wfRequestId = 0;
+  let wfRunsRequestId = 0;
+  let wfRuns = { items: [], more: false };
+  let wfFilters = { job: '', responsible: '', company: '', search: '', rule: '' };
+  let wfBoxes = [];
+  const wfSortedValues = (signal, values) => (WF_SIGNAL_VALUES[signal] || []).filter(value => (values || []).includes(value));
+  const wfConditionText = (signal, values) => {
+    const list = wfSortedValues(signal, values).map(value => WF_VALUES()[value]);
+    return (WF_SIGNALS()[signal] || signal) + (list.length ? ': ' + list.join(', ') : '');
+  };
+  /** The sentence that identifies a rule (rules have no name). A run keeps the name its custom stage had at the time, in `targetName`. */
+  const wfStageText = (key, name) => (String(key).startsWith('custom:') && !allApplicantStages().some(stage => stage.key === key) && name ? name : reportStageLabel(key));
+  const wfRuleText = rule => wfConditionText(rule.signal, rule.values) + ' → ' + wfStageText(rule.target, rule.targetName);
+  const wfJob = id => wfOptions.jobs.find(job => job.id === id);
+  const wfJobTitle = id => { const job = wfJob(id); return (job && job.title) || t('Untitled role'); };
+  function wfJobsText(allJobs, flowIds) {
+    if (allJobs) return t('All jobs');
+    if (!flowIds.length) return t('No job');
+    return flowIds.length === 1 ? wfJobTitle(flowIds[0]) : tn('{count} job', '{count} jobs', flowIds.length);
+  }
+  function wfNames(names) {
+    const list = [...new Set(names)];
+    return list.length > 6 ? list.slice(0, 6).join(', ') + ' +' + (list.length - 6) : list.join(', ');
+  }
+  /** Where a rule may send people: the stages that are on the board, never the one it starts from. Failed only for a negative team impression. */
+  function wfTargets(signal, values) {
+    const list = orderedApplicantStages().filter(stage => applicantStageEnabled(stage) && !WF_NEVER.includes(stage.key) && stage.key !== WF_ORIGIN[signal]);
+    if (signal === 'human_impression' && values.length === 1 && values[0] === 'negative') list.push(allApplicantStages().find(stage => stage.key === 'failed'));
+    return list;
+  }
+  const wfTemplates = () => WF_TEMPLATES.filter(item => wfTargets(item.signal, item.values).some(stage => stage.key === item.target));
+  const wfTemplatesHtml = () => {
+    const list = wfTemplates();
+    return list.length ? '<div class="wf-templates"><span class="form-label">' + t('Start from a ready-made rule') + '</span>' + list.map(item => '<button type="button" class="btn btn-sm" data-wf-template="' + item.signal + '">' + esc(wfRuleText(item)) + '</button>').join('') + '</div>' : '';
+  };
+
+  async function renderWorkflows() {
+    if (!hasPermission('workflows')) return renderAccessMessage('workflows');
+    if (!hasPermission('applicants')) return renderAccessMessage('applicants');
+    setRoute('workflows');
+    currentId = null; selectedId = null;
+    wfView = 'rules'; wfRules = []; wfBoxes = [];
+    wfFilters = { job: '', responsible: '', company: '', search: '', rule: '' };
+    root.innerHTML = `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('workflows')}<main class="workflows-page"><div class="companies-heading"><div><h1>${t('Workflows')}</h1><p>${t('Rules that move new candidates between stages by themselves.')}</p></div><button class="btn btn-primary" id="wf-new" type="button" disabled>${t('New rule')}</button></div><div class="iv-toolbar"><div class="iv-scope" role="group" aria-label="${t('Workflows')}"><button type="button" class="iv-scope-btn" data-wf-view="rules">${t('Rules')}</button><button type="button" class="iv-scope-btn" data-wf-view="runs">${t('Executions')}</button></div></div><div id="wf-content" aria-live="polite" aria-busy="true"></div></main></div></div>`;
+    bindSidebar(); bindPlanControl();
+    root.querySelector('#brand-home')?.addEventListener('click', event => { event.preventDefault(); hasPermission('flows') ? renderDashboard() : renderAccessMessage('flows'); });
+    root.querySelector('#wf-new').addEventListener('click', () => openWorkflowEditor());
+    const page = root.querySelector('.workflows-page');
+    page.addEventListener('keydown', event => { if (event.key === 'Escape') ivCloseMenus(page); });
+    page.addEventListener('click', onWorkflowsClick);
+    page.addEventListener('change', event => {
+      const input = event.target.closest('[data-wf-switch]');
+      if (input) void switchWorkflow(input);
+    });
+    paintWorkflowTabs();
+    await loadWorkflows();
+  }
+  function paintWorkflowTabs() {
+    root.querySelectorAll('[data-wf-view]').forEach(button => { const on = button.dataset.wfView === wfView; button.classList.toggle('is-active', on); button.setAttribute('aria-pressed', String(on)); });
+  }
+  function wfLoadError(message, retry) {
+    const content = root.querySelector('#wf-content');
+    content.setAttribute('aria-busy', 'false');
+    content.innerHTML = '<div class="auth-error show" role="alert">' + esc(t('Could not load the workflows: {reason}', { reason: message || t('check your connection and try again') })) + '</div><button class="btn" id="wf-retry" style="margin-top:12px">' + t('Try again') + '</button>';
+    content.querySelector('#wf-retry').addEventListener('click', retry);
+  }
+  async function loadWorkflows() {
+    const requestId = ++wfRequestId;
+    const current = () => requestId === wfRequestId && root.querySelector('.workflows-page');
+    try {
+      const [rules, options] = await Promise.all([window.PathwayBackend.listWorkflows(workspace.id), window.PathwayBackend.getWorkflowOptions(workspace.id), reloadBoardConfig()]);
+      if (!current()) return;
+      wfRules = rules; wfOptions = options;
+    } catch (error) {
+      if (current()) wfLoadError(error.message, () => { void loadWorkflows(); });
+      return;
+    }
+    root.querySelector('#wf-new').disabled = workspaceIsFree();
+    if (wfView === 'rules') renderWorkflowRules();
+  }
+
+  // ---- Rules ----
+  function wfRuleRowHtml(rule) {
+    const locked = workspaceIsFree();
+    const menuId = 'wf-menu-' + rule.id;
+    const item = (action, label, extra = '', off = '') => '<button type="button" role="menuitem" class="iv-menu-item' + extra + '" data-wf-action="' + action + '" data-wf-id="' + esc(rule.id) + '"' + off + '>' + esc(label) + '</button>';
+    const jobs = wfJobsText(rule.allJobs, rule.flowIds);
+    const note = !rule.allJobs && !rule.flowIds.length ? t('The jobs of this rule were deleted, so it does nothing. Edit it to choose others.')
+      : !rule.stagesAvailable ? t('A stage of this rule is off on the board, so it does nothing.') : '';
+    return '<article class="iv-row wf-row"><div class="iv-who"><strong>' + esc(wfRuleText(rule)) + '</strong><span' + (rule.flowIds.length > 1 ? ' title="' + esc(rule.flowIds.map(wfJobTitle).join(', ')) + '"' : '') + '>' + esc(jobs) + '</span>' + (note ? '<span class="wf-row-note">' + esc(note) + '</span>' : '') + '</div>'
+      + '<div class="iv-actions"><label class="iv-switch"><input type="checkbox" role="switch" data-wf-switch="' + esc(rule.id) + '" aria-label="' + esc(wfRuleText(rule)) + '"' + (rule.enabled ? ' checked' : '') + (locked && !rule.enabled ? ' disabled' : '') + '><span class="iv-switch-track" aria-hidden="true"></span><span class="iv-switch-text">' + (rule.enabled ? t('On') : t('Off')) + '</span></label>'
+      + '<div class="iv-menu"><button type="button" class="iv-menu-btn" data-wf-menu aria-haspopup="menu" aria-expanded="false" aria-controls="' + esc(menuId) + '" aria-label="' + esc(t('More actions')) + '" title="' + esc(t('More actions')) + '">⋯</button><div class="iv-menu-panel" id="' + esc(menuId) + '" role="menu" hidden>'
+      + item('edit', t('Edit'), '', locked ? ' disabled' : '') + item('runs', t('See executions')) + '<div class="iv-menu-sep" role="separator"></div>' + item('delete', t('Delete'), ' is-danger') + '</div></div></div></article>';
+  }
+  function renderWorkflowRules() {
+    const content = root.querySelector('#wf-content');
+    if (!content) return;
+    content.setAttribute('aria-busy', 'false');
+    const free = workspaceIsFree();
+    content.innerHTML = (free ? '<p class="iv-note">' + t('You can see the rules, but none of them acts without an active plan.') + '</p>' : '')
+      + (wfRules.length ? '<div class="iv-list">' + wfRules.map(wfRuleRowHtml).join('') + '</div>'
+        : '<div class="iv-empty"><p>' + t('No rules yet. A rule moves each new candidate to the next stage when something happens, for example when the resume level is high.') + '</p>' + (free ? '' : wfTemplatesHtml()) + '</div>');
+  }
+  async function onWorkflowsClick(event) {
+    const page = root.querySelector('.workflows-page');
+    const menuButton = event.target.closest('[data-wf-menu]');
+    const wasOpen = menuButton && menuButton.getAttribute('aria-expanded') === 'true';
+    ivCloseMenus(page);
+    if (menuButton) { if (!wasOpen) { menuButton.setAttribute('aria-expanded', 'true'); menuButton.nextElementSibling.hidden = false; } return; }
+    const view = event.target.closest('[data-wf-view]');
+    if (view) { wfFilters.rule = ''; showWorkflowView(view.dataset.wfView); return; }
+    const template = event.target.closest('[data-wf-template]');
+    if (template) { openWorkflowEditor(null, WF_TEMPLATES.find(item => item.signal === template.dataset.wfTemplate)); return; }
+    const candidate = event.target.closest('[data-wf-candidate]');
+    if (candidate) {
+      const run = wfRuns.items.find(item => item.id === candidate.dataset.wfCandidate);
+      if (!run) return;
+      pendingCandidateOpen = { flowId: run.flowId, email: String(run.candidateEmail || '').trim().toLowerCase() };
+      applicantFilter = run.flowId; applicantSearch = '';
+      void renderApplicants();
+      return;
+    }
+    if (event.target.closest('#wf-clear-rule')) { wfFilters.rule = ''; void loadWorkflowRuns(); return; }
+    if (event.target.closest('#wf-more')) { void loadWorkflowRuns(true); return; }
+    const control = event.target.closest('[data-wf-action]');
+    const rule = control && wfRules.find(item => item.id === control.dataset.wfId);
+    if (!rule) return;
+    if (control.dataset.wfAction === 'edit') openWorkflowEditor(rule);
+    else if (control.dataset.wfAction === 'runs') { wfFilters = { job: '', responsible: '', company: '', search: '', rule: rule.id }; showWorkflowView('runs'); }
+    else if (control.dataset.wfAction === 'delete') confirmDeleteWorkflow(rule);
+  }
+  function showWorkflowView(view) {
+    wfView = view === 'runs' ? 'runs' : 'rules';
+    wfRunsRequestId++; // an answer still on its way belongs to the view that was left
+    paintWorkflowTabs();
+    if (wfView === 'rules') renderWorkflowRules(); else renderWorkflowRunsView();
+  }
+  async function switchWorkflow(input) {
+    const rule = wfRules.find(item => item.id === input.dataset.wfSwitch);
+    if (!rule) return;
+    const enabled = input.checked;
+    input.disabled = true;
+    try {
+      const result = await window.PathwayBackend.setWorkflowEnabled(workspace.id, rule.id, enabled);
+      if (!result.saved) { renderWorkflowRules(); openWorkflowConflict({ ...rule, enabled: true }, result.conflicts, disableIds => window.PathwayBackend.setWorkflowEnabled(workspace.id, rule.id, true, disableIds)); return; }
+      showToast(enabled ? t('Rule on. It applies to whoever applies from now on.') : t('Rule off.'), enabled ? 4000 : 2400);
+    } catch (error) { showToast(error.message || t('Something went wrong. Try again.'), 6000, 'error'); }
+    await loadWorkflows();
+  }
+  function confirmDeleteWorkflow(rule) {
+    setModal('<div class="modal-head"><div><h2>' + t('Delete this rule?') + '</h2><p>' + esc(wfRuleText(rule)) + ' · ' + esc(wfJobsText(rule.allJobs, rule.flowIds)) + '</p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><p class="wf-text">' + t('Candidates it already moved stay where they are, and what it did stays in Executions.') + '</p><p class="settings-delete-error" id="wf-delete-error" role="alert" hidden></p><div class="modal-actions"><button class="btn" data-close>' + t('Cancel') + '</button><button class="btn btn-danger" id="wf-delete">' + t('Delete') + '</button></div>');
+    const button = modalRoot.querySelector('#wf-delete');
+    button.addEventListener('click', async () => {
+      button.disabled = true; button.textContent = t('Deleting…');
+      try {
+        await window.PathwayBackend.deleteWorkflow(workspace.id, rule.id);
+        closeModal(); showToast(t('Rule deleted.')); void loadWorkflows();
+      } catch (error) {
+        const box = modalRoot.querySelector('#wf-delete-error');
+        if (box) { box.textContent = error.message || t('Something went wrong. Try again.'); box.hidden = false; }
+        button.disabled = false; button.textContent = t('Delete');
+      }
+    });
+  }
+
+  /** The window of one rule: In (jobs) + When (condition and values) + Move to (stage). `start` fills a new rule from a ready-made one. */
+  function openWorkflowEditor(rule = null, start = null) {
+    const known = rule ? rule.flowIds.filter(wfJob) : [];
+    const state = { allJobs: rule ? rule.allJobs : true, flowIds: new Set(known), signal: 'new_candidate', values: [], target: '', search: '' };
+    if (rule || start) { const from = rule || start; state.signal = from.signal; state.values = from.values.slice(); state.target = from.target; }
+    const enabled = rule ? rule.enabled : true;
+    setModal('<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">' + t('Workflows') + '</div><h2>' + (rule ? t('Edit rule') : t('New rule')) + '</h2></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div>'
+      + '<form id="wf-form" novalidate>' + (rule ? '' : wfTemplatesHtml())
+      + '<div class="field-group"><span class="form-label" id="wf-jobs-label">' + t('In') + '</span><div class="iv-scope" role="group" aria-labelledby="wf-jobs-label"><button type="button" class="iv-scope-btn" data-wf-all="1">' + t('All jobs') + '</button><button type="button" class="iv-scope-btn" data-wf-all="0">' + t('Chosen jobs') + '</button></div><p class="team-permission-hint" id="wf-all-hint">' + t('Includes the jobs you create later.') + '</p>'
+      + '<div id="wf-jobs" hidden><input class="text-input" id="wf-job-search" type="search" autocomplete="off" placeholder="' + t('Search jobs') + '" aria-label="' + t('Search jobs') + '"><div class="multi-select wf-job-list" id="wf-job-list" role="group" aria-labelledby="wf-jobs-label"></div></div></div>'
+      + '<div class="field-group"><label for="wf-signal">' + t('When') + '</label><select class="select-input" id="wf-signal">' + Object.entries(WF_SIGNALS()).map(([key, label]) => '<option value="' + key + '">' + esc(label) + '</option>').join('') + '</select><div class="wf-values" id="wf-values" role="group" aria-label="' + t('Results') + '"></div><p class="team-permission-hint" id="wf-origin"></p></div>'
+      + '<div class="field-group"><label for="wf-target">' + t('Move to') + '</label><select class="select-input" id="wf-target"></select></div>'
+      + '<div class="wf-notes" id="wf-notes" aria-live="polite"></div>'
+      + '<p class="settings-delete-error" id="wf-error" role="alert" hidden></p>'
+      + '<div class="modal-actions"><button class="btn" type="button" data-close>' + t('Cancel') + '</button><button class="btn btn-primary" id="wf-save" type="submit">' + t('Save') + '</button></div></form>');
+    const form = modalRoot.querySelector('#wf-form');
+    const field = id => form.querySelector('#' + id);
+    const refuse = text => { field('wf-error').textContent = text; field('wf-error').hidden = !text; };
+    const paintJobs = () => {
+      const needle = state.search.trim().toLowerCase();
+      const jobs = wfOptions.jobs.filter(job => !needle || ((job.title || '') + ' ' + (job.companyName || '')).toLowerCase().includes(needle));
+      field('wf-job-list').innerHTML = jobs.length ? jobs.map(job => '<label class="multi-select-option"><input type="checkbox" class="check" value="' + esc(job.id) + '"' + (state.flowIds.has(job.id) ? ' checked' : '') + '><span class="multi-select-person"><span class="multi-select-name">' + esc(job.title || t('Untitled role')) + '</span>' + (job.companyName ? '<small class="multi-select-email">' + esc(job.companyName) + '</small>' : '') + '</span></label>').join('') : '<p class="team-permission-hint">' + t('No jobs match') + '</p>';
+    };
+    const notes = () => {
+      const list = [t('It applies to whoever applies from now on. What the rule does cannot be undone here.')];
+      if (rule && rule.enabled && (rule.signal !== state.signal || rule.target !== state.target || rule.allJobs !== state.allJobs || wfSortedValues(rule.signal, rule.values).join() !== wfSortedValues(state.signal, state.values).join())) list.push(t('With this change the rule starts again: candidates who already applied stay as they are.'));
+      const jobs = state.allJobs ? wfOptions.jobs.filter(job => job.status === 'published') : wfOptions.jobs.filter(job => state.flowIds.has(job.id));
+      const title = job => job.title || t('Untitled role');
+      if (state.target === 'ai_interview') {
+        list.push(t('The candidate receives an AI interview invitation by e-mail.'));
+        const missing = jobs.filter(job => !job.hasQuestions || !job.hasLanguage);
+        if (missing.length) list.push(t('These jobs have no interview questions or no interview language. The candidate is moved, but the invitation only goes out after the job is completed: {jobs}', { jobs: wfNames(missing.map(title)) }));
+      } else if (state.target === 'team_fit') {
+        list.push(t('The candidate receives the culture fit test by e-mail.'));
+        const companiesWithout = jobs.filter(job => job.companyId && !job.hasCulture).map(job => job.companyName);
+        if (companiesWithout.length) list.push(t('These companies have not described their culture yet, so the test waits until they do: {companies}', { companies: wfNames(companiesWithout) }));
+        const noCompany = jobs.filter(job => !job.companyId);
+        if (noCompany.length) list.push(t('These jobs have no company, so there is no culture to compare with: {jobs}', { jobs: wfNames(noCompany.map(title)) }));
+      } else if (state.target === 'behavioral') list.push(t('The candidate receives the behavioral profile test by e-mail.'));
+      else if (state.target === 'interview') list.push(t('Your team still needs to schedule the interview.'));
+      else if (state.target === 'failed') list.push(t('Whoever finalizes the interview sees a notice before saving. If the company’s rejection e-mail is on, it goes out 24 hours later. Correcting the result later does not bring the candidate back.'));
+      field('wf-notes').innerHTML = list.map((text, index) => '<p class="' + (index ? 'iv-note' : 'team-permission-hint') + '">' + esc(text) + '</p>').join('');
+    };
+    const paintTarget = () => {
+      const targets = wfTargets(state.signal, state.values);
+      if (!targets.some(stage => stage.key === state.target)) state.target = '';
+      field('wf-target').innerHTML = '<option value="">' + t('Choose a stage') + '</option>' + targets.map(stage => '<option value="' + esc(stage.key) + '">' + esc(stage.label) + '</option>').join('');
+      field('wf-target').value = state.target;
+    };
+    const paint = () => {
+      form.querySelectorAll('[data-wf-all]').forEach(button => { const on = (button.dataset.wfAll === '1') === state.allJobs; button.classList.toggle('is-active', on); button.setAttribute('aria-pressed', String(on)); });
+      field('wf-jobs').hidden = state.allJobs; field('wf-all-hint').hidden = !state.allJobs;
+      field('wf-signal').value = state.signal;
+      field('wf-values').innerHTML = WF_SIGNAL_VALUES[state.signal].map(value => '<label><input type="checkbox" class="check" value="' + value + '"' + (state.values.includes(value) ? ' checked' : '') + '><span>' + esc(WF_VALUES()[value]) + '</span></label>').join('');
+      field('wf-origin').textContent = t('Only acts while the candidate is in {stage}.', { stage: reportStageLabel(WF_ORIGIN[state.signal]) });
+      paintTarget(); notes();
+    };
+    paintJobs(); paint();
+    form.addEventListener('click', event => {
+      const all = event.target.closest('[data-wf-all]');
+      if (all) { state.allJobs = all.dataset.wfAll === '1'; refuse(''); paint(); return; }
+      const template = event.target.closest('[data-wf-template]');
+      if (template) { const item = WF_TEMPLATES.find(entry => entry.signal === template.dataset.wfTemplate); state.signal = item.signal; state.values = item.values.slice(); state.target = item.target; refuse(''); paint(); }
+    });
+    field('wf-job-search').addEventListener('input', event => { state.search = event.target.value; paintJobs(); });
+    field('wf-job-search').addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+    form.addEventListener('change', event => {
+      const input = event.target;
+      refuse('');
+      if (input.id === 'wf-signal') { state.signal = input.value; state.values = []; paint(); }
+      else if (input.id === 'wf-target') { state.target = input.value; notes(); }
+      else if (input.closest('#wf-values')) { state.values = input.checked ? [...state.values, input.value] : state.values.filter(value => value !== input.value); paintTarget(); notes(); }
+      else if (input.closest('#wf-job-list')) { if (input.checked) state.flowIds.add(input.value); else state.flowIds.delete(input.value); notes(); }
+    });
+    const saveButton = field('wf-save');
+    const setBusy = busy => { saveButton.disabled = busy; saveButton.textContent = busy ? t('Saving…') : t('Save'); };
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saveButton.disabled) return;
+      refuse('');
+      if (!state.allJobs && !state.flowIds.size) { refuse(t('Choose at least one job.')); return; }
+      if (WF_SIGNAL_VALUES[state.signal].length && !state.values.length) { refuse(t('Choose at least one result.')); return; }
+      if (!state.target) { refuse(t('Choose the stage the candidate moves to.')); return; }
+      const draft = { id: rule ? rule.id : null, allJobs: state.allJobs, flowIds: state.allJobs ? [] : [...state.flowIds], signal: state.signal, values: wfSortedValues(state.signal, state.values), target: state.target, enabled };
+      setBusy(true);
+      try {
+        const result = await window.PathwayBackend.saveWorkflow(workspace.id, draft);
+        if (!result.saved) { setBusy(false); openWorkflowConflict(draft, result.conflicts, disableIds => window.PathwayBackend.saveWorkflow(workspace.id, draft, disableIds)); return; }
+        closeModal(); showToast(t('Rule saved.')); void loadWorkflows();
+      } catch (error) { setBusy(false); refuse(error.message || t('Something went wrong. Try again.')); }
+    });
+  }
+
+  /** Two rules that would act on the same candidate in the same stage: nothing was saved, and the person chooses the way out (section 3.4). */
+  function openWorkflowConflict(draft, conflicts, turnOffOthers) {
+    const shared = new Set(conflicts.flatMap(item => item.sharedFlowIds));
+    const left = draft.allJobs ? [] : draft.flowIds.filter(id => !shared.has(id));
+    const reason = item => item.reason === 'same_result' ? t('Both act on the same candidates.')
+      : draft.signal === 'new_candidate' ? t('With “New candidate”, everyone would leave New before the resume is analyzed, and the other rule would never act.')
+        : t('The other rule takes everyone out of New before the resume is analyzed, so this one would never act.');
+    const items = conflicts.map(item => '<li><strong>' + esc(wfRuleText(item)) + '</strong><span>' + esc(t('Jobs in conflict: {jobs}', { jobs: item.sharedAllJobs ? t('All jobs') : wfNames(item.sharedFlowIds.map(wfJobTitle)) })) + '</span><span>' + esc(reason(item)) + '</span><span>' + esc(t('If you turn it off, it stops in: {jobs}', { jobs: item.allJobs ? t('All jobs') : wfNames(item.otherFlowIds.map(wfJobTitle)) })) + '</span></li>').join('');
+    setLayer('<div class="modal-head"><div><h2>' + t('This rule conflicts with another one') + '</h2><p>' + esc(wfRuleText(draft)) + '</p></div><button class="modal-x" data-close aria-label="' + t('Close') + '">×</button></div><ul class="wf-conflicts">' + items + '</ul><p class="settings-delete-error" id="wf-conflict-error" role="alert" hidden></p>'
+      + '<div class="wf-conflict-actions"><button class="btn btn-primary" type="button" id="wf-conflict-off">' + tn('Turn off the other rule and turn this one on', 'Turn off the other rules and turn this one on', conflicts.length) + '</button>'
+      + (left.length ? '<button class="btn" type="button" id="wf-conflict-remove">' + t('Remove the jobs in conflict from this rule') + '</button>' : '')
+      + '<button class="btn" type="button" data-close>' + t('Go back') + '</button></div>');
+    const layer = modalRoot.querySelector('#modal-layer');
+    const run = async (request, nextDraft, nextTurnOff) => {
+      const buttons = layer.querySelectorAll('button');
+      buttons.forEach(button => { button.disabled = true; });
+      try {
+        const result = await request();
+        if (!result.saved) { openWorkflowConflict(nextDraft, result.conflicts, nextTurnOff); return; } // somebody changed a rule meanwhile
+        closeLayer(); closeModal(); showToast(t('Rule saved.')); void loadWorkflows();
+      } catch (error) {
+        buttons.forEach(button => { button.disabled = false; });
+        const box = layer.querySelector('#wf-conflict-error');
+        box.textContent = error.message || t('Something went wrong. Try again.'); box.hidden = false;
+      }
+    };
+    layer.querySelector('#wf-conflict-off').addEventListener('click', () => { void run(() => turnOffOthers(conflicts.map(item => item.workflowId)), draft, turnOffOthers); });
+    layer.querySelector('#wf-conflict-remove')?.addEventListener('click', () => {
+      const smaller = { ...draft, flowIds: left };
+      const save = disableIds => window.PathwayBackend.saveWorkflow(workspace.id, smaller, disableIds);
+      void run(() => save([]), smaller, save);
+    });
+  }
+
+  // ---- Executions ----
+  const wfJobOptions = () => [{ value: '', label: t('All jobs') }, ...wfOptions.jobs.map(job => ({ value: job.id, label: (job.title || t('Untitled role')) + (job.companyName ? ' · ' + job.companyName : '') }))];
+  const wfCompanyOptions = () => [{ value: '', label: t('All companies') }, ...wfOptions.companies.map(company => ({ value: company.id, label: company.name }))];
+  const wfPeopleOptions = () => [{ value: '', label: t('All responsibles') }, ...wfOptions.people.map(person => ({ value: person.userId, label: personLabel(person, wfOptions.people) }))];
+  const WF_ERRORS = () => ({ rules_in_conflict: t('rules in conflict'), stage_not_available: t('the stage is off or was deleted') });
+  function renderWorkflowRunsView() {
+    const content = root.querySelector('#wf-content');
+    content.innerHTML = '<div class="iv-tools wf-filters"><input id="wf-search" class="applicants-search" type="search" placeholder="' + t('Search candidates') + '" aria-label="' + t('Search candidates') + '" value="' + esc(wfFilters.search) + '">' + ivComboboxHtml('wf-job-filter', t('Filter by job'), t('Search jobs')) + ivComboboxHtml('wf-responsible-filter', t('Filter by responsible'), t('All responsibles')) + ivComboboxHtml('wf-company-filter', t('Filter by company'), t('All companies')) + '</div><p class="team-permission-hint wf-help">' + t('To correct a mistake, open the candidate and move the card yourself. Moving the card does not cancel an AI interview invitation that was already sent: cancel the interview too.') + '</p><div id="wf-runs"></div>';
+    const box = (name, key, options, all, empty) => mountApplicantCombobox(root, { inputId: 'wf-' + name + '-filter', listId: 'wf-' + name + '-filter-list', idPrefix: 'wf-' + name + '-opt', options, value: () => wfFilters[key], label: () => ivLabelOf(options, wfFilters[key], all), empty, filter: true }, value => { wfFilters[key] = value; wfBoxes.forEach(item => item.refresh()); void loadWorkflowRuns(); });
+    wfBoxes = [box('job', 'job', wfJobOptions, t('All jobs'), t('No jobs match')), box('responsible', 'responsible', wfPeopleOptions, t('All responsibles'), t('No people match')), box('company', 'company', wfCompanyOptions, t('All companies'), t('No companies match'))];
+    wfBoxes.forEach(item => item.refresh());
+    let timer = null;
+    root.querySelector('#wf-search').addEventListener('input', event => { wfFilters.search = event.target.value; clearTimeout(timer); timer = setTimeout(() => { if (root.querySelector('#wf-runs')) void loadWorkflowRuns(); }, 300); });
+    void loadWorkflowRuns();
+  }
+  async function loadWorkflowRuns(more = false) {
+    const requestId = ++wfRunsRequestId;
+    const host = root.querySelector('#wf-runs');
+    if (!host) return;
+    if (!more) wfRuns = { items: [], more: false };
+    root.querySelector('#wf-content').setAttribute('aria-busy', 'true');
+    const button = host.querySelector('#wf-more');
+    if (more && button) { button.disabled = true; button.textContent = t('Loading…'); }
+    const last = more ? wfRuns.items[wfRuns.items.length - 1] : null;
+    try {
+      const page = await window.PathwayBackend.getWorkflowRuns(workspace.id, { ...wfFilters, before: last, limit: WF_PAGE_SIZE });
+      if (requestId !== wfRunsRequestId || !host.isConnected) return;
+      wfRuns = { items: more ? [...wfRuns.items, ...page.items] : page.items, more: page.more };
+      renderWorkflowRuns();
+    } catch (error) {
+      if (requestId !== wfRunsRequestId || !host.isConnected) return;
+      if (more) { renderWorkflowRuns(); showToast(error.message || t('Something went wrong. Try again.'), 6000, 'error'); return; }
+      host.innerHTML = '<div class="auth-error show" role="alert">' + esc(t('Could not load the executions: {reason}', { reason: error.message || t('check your connection and try again') })) + '</div>';
+      root.querySelector('#wf-content').setAttribute('aria-busy', 'false');
+    }
+  }
+  function wfRunRowHtml(run) {
+    const cell = (label, value) => '<td data-label="' + esc(label) + '">' + value + '</td>';
+    const failed = run.state !== 'moved';
+    const values = run.value ? [run.value] : [];
+    return '<tr><th scope="row" class="rpt-job-name"><button type="button" class="settings-link-button" data-wf-candidate="' + esc(run.id) + '">' + esc(run.candidateName || run.candidateEmail) + '</button></th>'
+      + cell(t('Job'), esc(run.jobTitle || t('Untitled role')) + (run.companyName ? '<small>' + esc(run.companyName) + '</small>' : ''))
+      + cell(t('Reason'), esc(wfConditionText(run.rule.signal, values)))
+      + cell(t('Move'), esc(wfStageText(run.from)) + ' → ' + esc(wfStageText(run.to, run.rule.targetName)))
+      + cell(t('When'), esc(window.PathwayI18n.formatDate(run.at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })))
+      + cell(t('Status'), '<span class="wf-state' + (failed ? ' is-failed' : '') + '">' + (failed ? t('Not moved') : t('Moved')) + '</span>' + (failed ? '<small>' + esc(WF_ERRORS()[run.error] || t('unexpected error')) + '</small>' : '')) + '</tr>';
+  }
+  function renderWorkflowRuns() {
+    const host = root.querySelector('#wf-runs');
+    if (!host) return;
+    root.querySelector('#wf-content').setAttribute('aria-busy', 'false');
+    const rule = wfFilters.rule && wfRules.find(item => item.id === wfFilters.rule);
+    const filtered = Object.values(wfFilters).some(value => String(value).trim());
+    host.innerHTML = (rule ? '<p class="wf-one-rule"><span>' + esc(t('Only this rule: {rule}', { rule: wfRuleText(rule) })) + '</span> <button type="button" class="btn btn-sm" id="wf-clear-rule">' + t('See all rules') + '</button></p>' : '')
+      + (wfRuns.items.length ? '<section class="rpt-card"><div class="rpt-table-wrap"><table class="rpt-table wf-table"><thead><tr>' + [t('Candidate'), t('Job'), t('Reason'), t('Move'), t('When'), t('Status')].map(label => '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' + wfRuns.items.map(wfRunRowHtml).join('') + '</tbody></table></div></section>' + (wfRuns.more ? '<div class="iv-more"><button type="button" class="btn btn-sm" id="wf-more">' + t('Show more') + '</button></div>' : '')
+        : '<div class="iv-empty">' + (filtered ? t('No executions match your filters.') : t('Nothing here yet. Each time a rule moves a candidate, it shows here.')) + '</div>');
   }
 
   // ---- Reports ------------------------------------------------------------------------------------------------------------
@@ -4545,7 +4950,7 @@ The {company} team`;
 
   function renderAccessMessage(section) {
     currentId = null; selectedId = null;
-    const area = section === 'flows' ? t('Jobs') : section === 'manage_companies' ? t('Companies') : section === 'view_reports' ? t('Reports') : section === 'diversity' ? t('Diversity') : t('Applicants');
+    const area = section === 'flows' ? t('Jobs') : section === 'manage_companies' ? t('Companies') : section === 'view_reports' ? t('Reports') : section === 'diversity' ? t('Diversity') : section === 'workflows' ? t('Workflows') : t('Applicants');
     const permitted = Boolean(teamMember?.[`can_${section}`]);
     const message = !subscription?.active
       ? t('The workspace plan is inactive. Access to shared workspace data is paused until the owner restores it.')
@@ -4617,7 +5022,7 @@ The {company} team`;
   // Dates in My Team follow the interface language.
   const teamDate = value => window.PathwayI18n.formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' });
   function teamPermissionControls(permissions = {}, disabled = false) {
-    return `<div class="perm-multi"><button type="button" class="perm-multi-btn" aria-haspopup="true" aria-expanded="false" aria-label="${t('Choose what this person can access')}"><span class="perm-multi-summary"></span>${CHEVRON}</button><div class="perm-multi-panel" role="group" aria-label="${t('Access')}" hidden><div class="perm-multi-busy" role="status" aria-live="polite" hidden>${t('Applying changes, please wait.')}</div><label><input type="checkbox" data-permission="flows" ${permissions.can_flows !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Jobs')}</span></label><label><input type="checkbox" data-permission="companies" ${permissions.can_manage_companies !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Companies')}</span></label><label><input type="checkbox" data-permission="applicants" ${permissions.can_applicants !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Candidates')}</span></label><label><input type="checkbox" data-permission="team" ${permissions.can_manage_team !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Workspace')}</span></label><label><input type="checkbox" data-permission="stages" ${permissions.can_customize_stages !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Customize stages')}</span></label><label><input type="checkbox" data-permission="reports" ${permissions.can_view_reports !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Reports')}</span></label><label><input type="checkbox" data-permission="diversity" ${permissions.can_diversity === true ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Diversity')}</span></label></div></div>`;
+    return `<div class="perm-multi"><button type="button" class="perm-multi-btn" aria-haspopup="true" aria-expanded="false" aria-label="${t('Choose what this person can access')}"><span class="perm-multi-summary"></span>${CHEVRON}</button><div class="perm-multi-panel" role="group" aria-label="${t('Access')}" hidden><div class="perm-multi-busy" role="status" aria-live="polite" hidden>${t('Applying changes, please wait.')}</div><label><input type="checkbox" data-permission="flows" ${permissions.can_flows !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Jobs')}</span></label><label><input type="checkbox" data-permission="companies" ${permissions.can_manage_companies !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Companies')}</span></label><label><input type="checkbox" data-permission="applicants" ${permissions.can_applicants !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Candidates')}</span></label><label><input type="checkbox" data-permission="team" ${permissions.can_manage_team !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Workspace')}</span></label><label><input type="checkbox" data-permission="stages" ${permissions.can_customize_stages !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Customize stages')}</span></label><label><input type="checkbox" data-permission="reports" ${permissions.can_view_reports !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Reports')}</span></label><label><input type="checkbox" data-permission="diversity" ${permissions.can_diversity === true ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Diversity')}</span></label><label><input type="checkbox" data-permission="workflows" ${permissions.can_workflows === true ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span>${t('Workflows')}</span></label></div></div>`;
   }
 
   // Name on top and e-mail below it (the e-mail always stays visible in My Team). Without a known name only the e-mail shows.
@@ -4868,14 +5273,14 @@ The {company} team`;
 
   function renderMyTeamMarkup(data) {
     const manager = Boolean(data.canManage);
-    const describe = p => [p.can_flows && t('Jobs'), p.can_manage_companies && t('Companies'), p.can_applicants && t('Candidates'), p.can_manage_team && t('Workspace'), p.can_customize_stages && t('Customize stages'), p.can_view_reports && t('Reports'), p.can_diversity && t('Diversity')].filter(Boolean).join(' · ') || t('No access');
+    const describe = p => [p.can_flows && t('Jobs'), p.can_manage_companies && t('Companies'), p.can_applicants && t('Candidates'), p.can_manage_team && t('Workspace'), p.can_customize_stages && t('Customize stages'), p.can_view_reports && t('Reports'), p.can_diversity && t('Diversity'), p.can_workflows && t('Workflows')].filter(Boolean).join(' · ') || t('No access');
     const since = value => t('Member since {date}', { date: esc(teamDate(value)) });
     const members = manager ? (data.members || []).map(member => `<article class="team-person" data-member-id="${esc(member.user_id)}"><div class="team-person-heading"><div>${teamPersonLines(member.user_id, member.member_email)}<span>${since(member.created_at)}</span></div><button class="btn btn-danger btn-sm" data-remove-member="${esc(member.user_id)}">${t('Remove')}</button></div>${teamPermissionControls(member)}<span class="team-save-status" aria-live="polite"></span></article>`).join('') : data.readOnlyTeam ? data.readOnlyTeam.filter(person => !person.isOwner).map(person => `<article class="team-person${person.userId === user.id ? ' team-self' : ''}"><div class="team-person-heading"><div>${teamPersonLines(person.userId, person.email)}<span>${person.userId === user.id ? t('You') + ' · ' : ''}${since(person.memberSince)}</span></div></div><div class="team-permission-summary">${esc(describe(person))}</div></article>`).join('') : teamMember ? `<article class="team-person team-self"><div class="team-person-heading"><div>${teamPersonLines(user.id, teamMember.email || user.email)}<span>${t('You')} · ${data.premiumActive ? t('Team member') : t('Workspace access paused')}</span></div></div><div class="team-permission-summary">${esc(describe(teamMember))}</div></article>` : '';
     const pending = manager ? (data.invitations || []).map(invite => `<article class="team-invite-item" data-invitation-id="${esc(invite.id)}"><div class="team-person-heading"><div><strong>${esc(invite.invited_email)}</strong><span>${t('Expires {date}', { date: esc(teamDate(invite.expires_at)) })}</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${data.premiumActive ? `<button class="btn btn-sm" data-resend-invitation="${esc(invite.id)}">${t('Re-send e-mail')}</button>` : ''}<button class="btn btn-sm" data-revoke-invitation="${esc(invite.id)}">${t('Revoke')}</button></div></div>${teamPermissionControls(invite)}<span class="team-save-status" aria-live="polite"></span></article>`).join('') : '';
     const paused = !subscription?.active;
     // Everyone on the team can see who owns the workspace (managers get it with the team data, members from the team overview).
     const ownerEmail = data.owner?.email || teamDirectory.find(person => person.isOwner)?.email || data.readOnlyTeam?.find(person => person.isOwner)?.email || (isOwner ? user.email : '');
-    return `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('my-team')}<main class="my-team-page"><div class="my-team-heading"><div><h1>${teamPageTitle()}</h1><p>${manager ? t('Manage access to {workspace}. Your plan includes up to {count} additional members at no extra seat charge.', { count: data.seatLimit || 3, workspace: esc(workspaceLabel(workspace)) }) : t('See who has access to {workspace}.', { workspace: esc(workspaceLabel(workspace)) })}</p>${isOwner ? `<button class="btn btn-sm team-rename" type="button" data-ws-rename="${esc(workspace.id)}">${t('Rename workspace')}</button>` : ''}</div>${manager ? `<div class="team-seat-count"><strong>${data.seatsUsed || 0}<span> / ${data.seatLimit || 3}</span></strong><small>${t('member seats in use')}</small></div>` : ''}</div>${paused ? `<section class="team-notice is-paused"><strong>${t('No team access')}</strong><p>${t('The workspace needs an active plan to restore member access to flows and candidates. Members can still leave, and the owner can remove members.')}</p>${isOwner ? `<button class="btn btn-primary" id="team-upgrade">${t('Choose a plan')}</button>` : ''}</section>` : ''}${!manager && !paused ? `<section class="team-notice"><strong>${t('View only')}</strong><p>${t('You can see who is on the team and what each person can access. Inviting, removing and changing permissions needs the Workspace permission: ask a team manager.')}</p></section>` : ''}${manager ? `<section class="team-card"><div class="team-card-heading"><div><h2>${t('Invite a teammate')}</h2><p>${t('Nellio e-mails a private invitation to this address. It works only for that e-mail, can be used once and expires in 7 days.')}</p></div></div>${paused ? `<div class="team-inline-notice">${t('An active plan is required to invite additional members.')}</div>` : data.seatsUsed >= (data.seatLimit || 3) ? `<div class="team-inline-notice">${t('All {count} member seats are in use. Remove a member or revoke an invitation to free a seat.', { count: data.seatLimit || 3 })}</div>` : `<form id="team-invite-form"><div class="field-group"><label for="team-invite-email">${t('Work email')}</label><input class="text-input" id="team-invite-email" type="email" autocomplete="email" maxlength="254" required placeholder="${t('teammate@company.com')}"></div><div class="team-permission-label">${t('Access for this teammate')} <small>${t('All are enabled by default, except Diversity.')}</small></div><div class="perm-multi"><button type="button" class="perm-multi-btn" aria-haspopup="true" aria-expanded="false" aria-label="${t('Choose what this person can access')}"><span class="perm-multi-summary"></span>${CHEVRON}</button><div class="perm-multi-panel" role="group" aria-label="${t('Access')}" hidden><div class="perm-multi-busy" role="status" aria-live="polite" hidden>${t('Applying changes, please wait.')}</div><label><input type="checkbox" data-invite-permission="flows" checked><span>${t('Jobs')}</span></label><label><input type="checkbox" data-invite-permission="companies" checked><span>${t('Companies')}</span></label><label><input type="checkbox" data-invite-permission="applicants" checked><span>${t('Candidates')}</span></label><label><input type="checkbox" data-invite-permission="team" checked><span>${t('Workspace')}</span></label><label><input type="checkbox" data-invite-permission="stages" checked><span>${t('Customize stages')}</span></label><label><input type="checkbox" data-invite-permission="reports" checked><span>${t('Reports')}</span></label><label><input type="checkbox" data-invite-permission="diversity"><span>${t('Diversity')}</span></label></div></div><p class="team-permission-hint">${t('Diversity shows combined percentages from candidates’ voluntary self-identification answers. It is off by default; give it to someone who does not move candidates between stages.')}</p><button class="btn btn-primary" id="create-team-invite" type="submit">${t('Send invitation')}</button><p class="team-form-error" id="team-form-error" role="alert" hidden></p></form>`}</section>` : ''}<section class="team-card"><div class="team-card-heading"><div><h2>${t('People')}</h2><p>${manager ? t('The workspace owner cannot be removed. Members keep their own accounts when they leave.') : t('Your account stays yours if you leave this workspace.')}</p></div></div>${ownerEmail ? `<article class="team-person team-owner"><div class="team-person-heading"><div>${teamPersonLines(teamDirectory.find(person => person.isOwner)?.userId || (isOwner ? user.id : ''), ownerEmail)}<span>${t('Workspace owner · cannot be removed')}</span></div><span class="team-owner-badge">${t('Owner')}</span></div><div class="team-permission-summary">${t('Full workspace access · Billing owner')}</div></article>` : ''}${members || `<p class="team-empty-copy">${t('No other team members to show here.')}</p>`}</section>${manager && data.invitations?.length ? `<section class="team-card"><div class="team-card-heading"><div><h2>${t('Pending invitations')}</h2><p>${t('Invitation links expire after 7 days and can be revoked at any time.')}</p></div></div><div class="team-invitation-list">${pending}</div></section>` : ''}<div class="team-leave-wrap">${!data.isOwner ? `<button class="btn btn-danger" id="leave-team">${t('Leave this team')}</button>` : ''}</div></main></div></div>`;
+    return `<div class="app-shell"><header class="topbar"><a class="brand" href="#" id="brand-home"><img class="brand-logo logo-light" src="brand/nellio-logo.svg" alt="Nellio"><img class="brand-logo logo-dark" src="brand/nellio-logo-white.svg" alt="" aria-hidden="true"></a><div class="top-actions">${workspaceSwitcherHtml()}${renderPlanControl()}${headerUserHtml()}</div></header><div class="workspace-body">${renderSidebar('my-team')}<main class="my-team-page"><div class="my-team-heading"><div><h1>${teamPageTitle()}</h1><p>${manager ? t('Manage access to {workspace}. Your plan includes up to {count} additional members at no extra seat charge.', { count: data.seatLimit || 3, workspace: esc(workspaceLabel(workspace)) }) : t('See who has access to {workspace}.', { workspace: esc(workspaceLabel(workspace)) })}</p>${isOwner ? `<button class="btn btn-sm team-rename" type="button" data-ws-rename="${esc(workspace.id)}">${t('Rename workspace')}</button>` : ''}</div>${manager ? `<div class="team-seat-count"><strong>${data.seatsUsed || 0}<span> / ${data.seatLimit || 3}</span></strong><small>${t('member seats in use')}</small></div>` : ''}</div>${paused ? `<section class="team-notice is-paused"><strong>${t('No team access')}</strong><p>${t('The workspace needs an active plan to restore member access to flows and candidates. Members can still leave, and the owner can remove members.')}</p>${isOwner ? `<button class="btn btn-primary" id="team-upgrade">${t('Choose a plan')}</button>` : ''}</section>` : ''}${!manager && !paused ? `<section class="team-notice"><strong>${t('View only')}</strong><p>${t('You can see who is on the team and what each person can access. Inviting, removing and changing permissions needs the Workspace permission: ask a team manager.')}</p></section>` : ''}${manager ? `<section class="team-card"><div class="team-card-heading"><div><h2>${t('Invite a teammate')}</h2><p>${t('Nellio e-mails a private invitation to this address. It works only for that e-mail, can be used once and expires in 7 days.')}</p></div></div>${paused ? `<div class="team-inline-notice">${t('An active plan is required to invite additional members.')}</div>` : data.seatsUsed >= (data.seatLimit || 3) ? `<div class="team-inline-notice">${t('All {count} member seats are in use. Remove a member or revoke an invitation to free a seat.', { count: data.seatLimit || 3 })}</div>` : `<form id="team-invite-form"><div class="field-group"><label for="team-invite-email">${t('Work email')}</label><input class="text-input" id="team-invite-email" type="email" autocomplete="email" maxlength="254" required placeholder="${t('teammate@company.com')}"></div><div class="team-permission-label">${t('Access for this teammate')} <small>${t('All are enabled by default, except Diversity and Workflows.')}</small></div><div class="perm-multi"><button type="button" class="perm-multi-btn" aria-haspopup="true" aria-expanded="false" aria-label="${t('Choose what this person can access')}"><span class="perm-multi-summary"></span>${CHEVRON}</button><div class="perm-multi-panel" role="group" aria-label="${t('Access')}" hidden><div class="perm-multi-busy" role="status" aria-live="polite" hidden>${t('Applying changes, please wait.')}</div><label><input type="checkbox" data-invite-permission="flows" checked><span>${t('Jobs')}</span></label><label><input type="checkbox" data-invite-permission="companies" checked><span>${t('Companies')}</span></label><label><input type="checkbox" data-invite-permission="applicants" checked><span>${t('Candidates')}</span></label><label><input type="checkbox" data-invite-permission="team" checked><span>${t('Workspace')}</span></label><label><input type="checkbox" data-invite-permission="stages" checked><span>${t('Customize stages')}</span></label><label><input type="checkbox" data-invite-permission="reports" checked><span>${t('Reports')}</span></label><label><input type="checkbox" data-invite-permission="diversity"><span>${t('Diversity')}</span></label><label><input type="checkbox" data-invite-permission="workflows"><span>${t('Workflows')}</span></label></div></div><p class="team-permission-hint">${t('Diversity shows combined percentages from candidates’ voluntary self-identification answers. It is off by default; give it to someone who does not move candidates between stages.')}</p><p class="team-permission-hint">${t('Workflows lets the person create rules that move candidates by themselves. It also needs the Candidates access.')}</p><button class="btn btn-primary" id="create-team-invite" type="submit">${t('Send invitation')}</button><p class="team-form-error" id="team-form-error" role="alert" hidden></p></form>`}</section>` : ''}<section class="team-card"><div class="team-card-heading"><div><h2>${t('People')}</h2><p>${manager ? t('The workspace owner cannot be removed. Members keep their own accounts when they leave.') : t('Your account stays yours if you leave this workspace.')}</p></div></div>${ownerEmail ? `<article class="team-person team-owner"><div class="team-person-heading"><div>${teamPersonLines(teamDirectory.find(person => person.isOwner)?.userId || (isOwner ? user.id : ''), ownerEmail)}<span>${t('Workspace owner · cannot be removed')}</span></div><span class="team-owner-badge">${t('Owner')}</span></div><div class="team-permission-summary">${t('Full workspace access · Billing owner')}</div></article>` : ''}${members || `<p class="team-empty-copy">${t('No other team members to show here.')}</p>`}</section>${manager && data.invitations?.length ? `<section class="team-card"><div class="team-card-heading"><div><h2>${t('Pending invitations')}</h2><p>${t('Invitation links expire after 7 days and can be revoked at any time.')}</p></div></div><div class="team-invitation-list">${pending}</div></section>` : ''}<div class="team-leave-wrap">${!data.isOwner ? `<button class="btn btn-danger" id="leave-team">${t('Leave this team')}</button>` : ''}</div></main></div></div>`;
   }
 
   function renderMyTeamLoadingMarkup() {
@@ -5031,7 +5436,7 @@ The {company} team`;
   function myDataToCsv(data) {
     const rows = [exportHeader()];
     // The database returns keys sorted by length; this puts the fields in a natural reading order.
-    const ORDER = ['exportedAt', 'note', 'userId', 'email', 'firstName', 'lastName', 'name', 'workspaceName', 'title', 'company', 'job', 'status', 'text', 'writtenAt', 'canManageFlows', 'canReviewCandidates', 'canManageTeam', 'canCustomizeStages', 'canViewReports', 'canDiversity', 'memberSince', 'planStatus', 'planCurrentPeriodEnd', 'planCancelAtPeriodEnd', 'createdAt', 'updatedAt', 'emailConfirmedAt', 'lastSignInAt'];
+    const ORDER = ['exportedAt', 'note', 'userId', 'email', 'firstName', 'lastName', 'name', 'workspaceName', 'title', 'company', 'job', 'status', 'text', 'writtenAt', 'canManageFlows', 'canReviewCandidates', 'canManageTeam', 'canCustomizeStages', 'canViewReports', 'canDiversity', 'canWorkflows', 'memberSince', 'planStatus', 'planCurrentPeriodEnd', 'planCancelAtPeriodEnd', 'createdAt', 'updatedAt', 'emailConfirmedAt', 'lastSignInAt'];
     const rank = field => { const i = ORDER.indexOf(field); return i < 0 ? ORDER.length : i; };
     const add = (section, record, object) => Object.entries(object || {}).sort((x, y) => rank(x[0]) - rank(y[0])).forEach(([field, value]) => rows.push([section, record, field, value]));
     add('export', '', { exportedAt: data?.exportedAt, note: t('Your account, profile, workspace and plan details and the jobs you created. Candidate details belong to the employer and are not included. A leading apostrophe on a value (for example a phone number starting with +) is added so spreadsheets do not treat it as a formula.') });
@@ -5043,7 +5448,7 @@ The {company} team`;
     return rowsToCsv(rows);
   }
   // "Export data" for one candidate: everything Pathway holds about them for this job, as the same flat CSV.
-  function candidateDataToCsv({ person, items, jobTitle, stage, exportedAt, interview = null, resumeMatches = {} }) {
+  function candidateDataToCsv({ person, items, jobTitle, stage, exportedAt, interview = null, resumeMatches = {}, ruleMoves = [] }) {
     const rows = [exportHeader()];
     const add = (section, record, object) => Object.entries(object || {}).forEach(([field, value]) => { if (value !== null && value !== undefined && value !== '') rows.push([section, record, field, value]); });
     add('export', '', { exportedAt, note: t('The application data Nellio holds about this candidate for this job. The resume file is not inside this CSV: download it from the candidate panel. A leading apostrophe on a value (for example a phone number starting with +) is added so spreadsheets do not treat it as a formula.') });
@@ -5062,6 +5467,8 @@ The {company} team`;
         ((result.description && result.description.points) || []).forEach((line, position) => add('resumeAnalysisDescriptionPoint', record + '.' + (position + 1), { point: line.text, verdict: line.verdict, evidence: line.evidence }));
       }
     });
+    // The moves a workflow rule made by itself, with the rule as it was at that moment.
+    ruleMoves.forEach((move, index) => add('automaticMove', String(index + 1), { movedAt: move.at, from: reportStageLabel(move.from), to: wfStageText(move.to, move.rule.targetName), rule: wfRuleText(move.rule), result: WF_VALUES()[move.value] || '' }));
     // The AI interview (kept by Witcher, Pathway's interview provider): every interview of this candidate for this job (state and dates),
     // and for the latest finished one the impression, the evaluation and the transcript. The audio is never stored anywhere.
     if (interview && interview.rows.length) {
@@ -6148,7 +6555,7 @@ The {company} team`;
     for (let index = 0; index < members.length; index += BULK_REQUEST_IDS) {
       const slice = members.slice(index, index + BULK_REQUEST_IDS);
       try {
-        const rows = await window.PathwayBackend.updateApplicantStatuses(slice.map(member => member.id), status);
+        const rows = await savingBoard(window.PathwayBackend.updateApplicantStatuses(slice.map(member => member.id), status));
         rows.forEach(row => updatedRows.set(row.id, row));
       } catch (error) { /* the ones of this request stay where they were; they are reported as not moved */ }
     }
@@ -6305,7 +6712,7 @@ The {company} team`;
     let orderError = null;
     try {
       if (!sameColumn) {
-        const updated = await window.PathwayBackend.updateApplicantStatuses(members.map(member => member.id), status);
+        const updated = await savingBoard(window.PathwayBackend.updateApplicantStatuses(members.map(member => member.id), status));
         if (updated.length !== members.length) { boardOutOfDate = true; throw new Error(t('some applications could not be updated')); }
         updated.forEach(row => {
           const member = members.find(item => item.id === row.id);
@@ -6319,7 +6726,7 @@ The {company} team`;
       if (positionOf.size) {
         // The stage is already saved here; if only the order fails, the card stays in its new stage and the order goes back to what it was.
         try {
-          await window.PathwayBackend.setApplicantOrder([...positionOf].flatMap(([item, position]) => item.items.map(member => ({ id: member.id, position }))));
+          await savingBoard(window.PathwayBackend.setApplicantOrder([...positionOf].flatMap(([item, position]) => item.items.map(member => ({ id: member.id, position })))));
         } catch (error) {
           orderError = error;
           touched.forEach(member => { member.board_position = !sameColumn && members.includes(member) ? null : before.get(member).position; });
@@ -6590,7 +6997,8 @@ The {company} team`;
           } catch (interviewError) { interviewMissing = true; }
           const resumeMatches = {};
           try { (await window.PathwayBackend.listResumeMatches(workspace.id, flowId)).forEach(match => { resumeMatches[match.applicantId] = match; }); } catch (_) { group.items.forEach(item => { const known = resumeMatchFor(item.id); if (known) resumeMatches[item.id] = known; }); }
-          const csv = candidateDataToCsv({ person, items: group.items.map(item => ({ ...item, status: applicantStageLabel(item.status) })), jobTitle, stage: applicantStageLabel(group.status), exportedAt: new Date().toISOString(), interview, resumeMatches });
+          const ruleMoves = await window.PathwayBackend.getCandidateWorkflowMoves(group.latest.id);
+          const csv = candidateDataToCsv({ person, items: group.items.map(item => ({ ...item, status: applicantStageLabel(item.status) })), jobTitle, stage: applicantStageLabel(group.status), exportedAt: new Date().toISOString(), interview, resumeMatches, ruleMoves });
           downloadTextFile('nellio-candidate-data-' + new Date().toISOString().slice(0, 10) + '.csv', csv);
           showToast(interviewMissing ? t('Candidate data downloaded, but the AI interview part could not be loaded. Try the export again to include it.') : t('Candidate data downloaded.'), interviewMissing ? 7000 : 2400);
         } catch (error) {
@@ -6643,7 +7051,7 @@ The {company} team`;
     const I18N = window.PathwayI18n;
     host.innerHTML = `<p class="applicant-logs-empty">${t('Loading the history…')}</p>`;
     try {
-      const [history] = await Promise.all([window.PathwayBackend.listApplicantHistory(group.items.map(item => item.id)), refreshPeople()]);
+      const [history, , ruleMoves] = await Promise.all([window.PathwayBackend.listApplicantHistory(group.items.map(item => item.id)), refreshPeople(), window.PathwayBackend.getCandidateWorkflowMoves(group.latest.id).catch(() => [])]);
       if (!host.isConnected) return;
       const events = [];
       group.items.forEach(item => events.push({ at: item.submitted_at, tone: 'start', title: t('Application submitted'), detail: '' }));
@@ -6659,6 +7067,9 @@ The {company} team`;
             const person = people.find(item => item.userId === entry.changedBy);
             parts.push(t('By {name}', { name: esc(person ? personLabel(person) : t('a former team member')) }));
           }
+          // A rule and the move it made are written together, so they carry the same time.
+          const byRule = ruleMoves.find(move => move.from === entry.from && move.to === entry.to && Math.abs(new Date(move.at) - new Date(entry.changedAt)) < 2000);
+          if (byRule) parts.push(t('By the workflow rule: {rule}', { rule: esc(wfRuleText(byRule.rule)) }));
           events.push({ at: entry.changedAt, tone: 'move', title: t('Moved to {stage}', { stage: esc(reportStageLabel(entry.to)) }), detail: parts.join(' · ') });
         } else if (entry.kind === 'submitted' && entry.to === 'failed') {
           const reason = (group.items.find(item => item.id === entry.applicantId) || {}).auto_fail_reason || '';
@@ -7923,6 +8334,7 @@ The {company} team`;
       applicantFilter = /^[0-9a-f-]{36}$/i.test(jobId) ? jobId : ''; void renderApplicants();
     }
     else if (requestedPage === 'interviews') void renderInterviews();
+    else if (requestedPage === 'workflows') void renderWorkflows();
     else if (requestedPage === 'reports') void renderReports();
     else if (requestedPage === 'diversity') void renderDiversity();
     else if (requestedPage === 'notifications') void renderNotifications();
