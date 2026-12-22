@@ -22,7 +22,7 @@ test('legal.html holds the Terms of Use, Privacy Policy, Data Processing Terms a
   const html = read('legal.html');
   for (const id of ['terms', 'privacy', 'processing', 'subprocessors']) assert.ok(html.includes(`<article id="${id}"`), `section ${id}`);
   assert.ok(html.includes('<title>Terms of Use and Privacy Policy · Nellio</title>'));
-  assert.ok(html.includes('Version 2026-12-17-v16'));
+  assert.ok(html.includes('Version 2026-12-22-v17'));
 });
 
 test('the legal text covers the points that protect the company and the data subjects', () => {
@@ -50,9 +50,9 @@ test('the published legal pages have no placeholders: the company details are fi
 });
 
 const LEGAL_PAGES = [
-  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-17-v16' },
-  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-17-v16' },
-  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-17-v16' },
+  { file: 'legal.html', lang: 'en', version: 'Version 2026-12-22-v17' },
+  { file: 'legal-pt.html', lang: 'pt-BR', version: 'Versão 2026-12-22-v17' },
+  { file: 'legal-es.html', lang: 'es', version: 'Versión 2026-12-22-v17' },
 ];
 const count = (html, re) => (html.match(re) || []).length;
 
@@ -104,4 +104,18 @@ test('the legal text covers the AI features, assessments, meetings and Google', 
     'An idle session is signed out',
   ];
   assert.deepEqual(required.filter(text => !html.includes(text)), []);
+});
+
+test('the three legal pages explain the Workflow rules and the optional rejection e-mail', () => {
+  const required = {
+    'legal.html': ['<strong>Workflows.</strong>', '<strong>Rejection e-mail.</strong>', 'because of an AI Feature or an Assessment', '24 hours after a Candidate enters “Failed”', 'the record of moves made by rules', 'the rules the Customer creates'],
+    'legal-pt.html': ['<strong>Workflows.</strong>', '<strong>E-mail de recusa.</strong>', 'por causa de um Recurso de IA ou de uma Avaliação', '24 horas depois de o Candidato entrar em “Reprovados”', 'o registro dos movimentos feitos por regras', 'as regras que o Cliente cria'],
+    'legal-es.html': ['<strong>Workflows.</strong>', '<strong>Correo de rechazo.</strong>', 'por una Función de IA o una Evaluación', '24 horas después de que el Candidato entra en “Rechazados”', 'el registro de los movimientos hechos por reglas', 'las reglas que el Cliente crea'],
+  };
+  const outdated = /never moves, rejects|nunca move, reprova|nunca mueve, rechaza|não envia mensagens automáticas|no envía mensajes automáticos/;
+  for (const [file, texts] of Object.entries(required)) {
+    const html = read(file);
+    assert.deepEqual(texts.filter(text => !html.includes(text)), [], file);
+    assert.equal(outdated.test(html), false, `${file}: no outdated promise`);
+  }
 });
