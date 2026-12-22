@@ -1833,3 +1833,16 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .wf-state{font-weight:600;color:var(--green-text)}
 .wf-state.is-failed{color:var(--red-text)}
 @media(max-width:760px){.wf-row{grid-template-columns:minmax(0,1fr)}.wf-row .iv-actions{justify-content:space-between}}
+
+/* New job: from scratch or from a template (reuses .type-picker / .type-choice) */
+.new-job-choice .type-choice{padding:18px 16px}.new-job-choice .type-choice strong,.job-template-list .type-choice strong{font-size:14px;overflow-wrap:anywhere}.new-job-choice .type-choice span,.job-template-list .type-choice span{font-size:12px}
+.modal:has(#job-templates-modal),.modal:has(#job-template-modal){width:min(100%,820px)}
+.job-template-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.2fr);gap:9px;margin-bottom:14px}
+.job-template-list{align-content:start;height:min(46vh,430px);overflow:auto;padding:2px}
+.job-template-empty{grid-column:1/-1;text-align:center;padding:36px 12px}.job-template-empty .btn{margin-top:14px}
+#job-template-modal h3{font:700 14px/1.3 var(--sans);margin:18px 0 8px}#job-template-modal h3:first-child{margin-top:0}
+.job-template-questions{margin:0;padding-left:22px;display:grid;gap:11px;font-size:13px;line-height:1.5;color:var(--text-body)}
+.job-template-questions strong,.job-template-questions small{display:block}.job-template-questions strong{color:var(--ink)}.job-template-questions small{font-size:12px;color:var(--green-text);font-weight:600}.job-template-questions li>span{font-size:12px;color:var(--text-subtle)}
+.job-template-questions .is-extra{margin-left:18px}
+#job-template-modal .field-help{margin-top:16px}
+@media(max-width:560px){.new-job-choice,.job-template-list,.job-template-filters{grid-template-columns:minmax(0,1fr)}}

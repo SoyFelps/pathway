@@ -1371,6 +1371,7 @@
     await saveFlow(flow, workspace);
     const session = await requireSession();
     const { cloudId, workspaceId, createdBy, companyId, publicationStatus, activePublishedFlowId, publishedAt, closesAt, careerPage, googleJobs, responsibleIds, interviewQuestions, interviewLanguage, interviewLanguageManual, resumeRequirements, resumeWeightsManual, ...flowData } = flow;
+    delete flowData.templateId; // which ready-made template the job came from is private
     const { data, error } = await client.from('published_flows').insert({
       workspace_id: workspace.id,
       flow_id: flow.cloudId,

@@ -1927,6 +1927,7 @@
       let note;
       if (!chosen) note = t('We could not tell the language of the job description. Choose it manually. Until then the job page and the confirmation e-mail are in English, and AI interviews are not sent.');
       else if (flow.interviewLanguageManual) { const found = L.detect(text()); note = t('Chosen by you.') + (found.code && found.code !== chosen ? ' ' + t('The description looks like {language}.', { language: L.NAMES[found.code] }) : ''); }
+      else if (flow.templateId && !L.detect(text()).code) note = t('It comes from the template you chose.');
       else note = t('Detected from the job description.');
       help.textContent = chosen ? note + ' ' + t('The job page, the confirmation e-mail and the AI interview use this language; the AI expects the answers in it.') : note;
       help.classList.toggle('is-warning', !chosen);
@@ -7490,15 +7491,66 @@ The {company} team`;
     catch (error) { showToast(t('Could not sign out: {reason}', { reason: error.message || t('please retry') })); }
   }
 
+  // New job (2026-12-22): from scratch or from a ready-made template (job-templates.js). Both end in the same small form and in a draft.
   function showNewFlow() {
     root.querySelector('.app-shell')?.classList.add('is-creating-flow');
-    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Start with the role')}</div><h2>${t('Create a new application flow')}</h2><p>${t('Add the job description and the AI interview questions inside the flow.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><form id="new-flow-form">${companies.length ? `<div class="field-group"><label for="new-company-id">${t('Company')}</label><select class="select-input" id="new-company-id" name="companyId">${companyOptionsHtml()}</select></div>` : `<p class="field-help">${t('This job will use your workspace name: {name}. Add a company profile from Companies to choose another.', { name: esc(workspace.name) })}</p>`}<div class="field-group"><label for="new-title">${t('Job title')}</label><input class="text-input" id="new-title" name="jobTitle" placeholder="${t('e.g. Senior Product Designer')}" required></div><div class="field-group"><span class="form-label" id="new-responsible-label">${t('Responsible')}</span><div id="new-responsible"></div></div><div class="modal-actions"><button class="btn" type="button" data-close>${t('Cancel')}</button><button class="btn btn-primary" type="submit">${t('Create flow')}</button></div></form>`);
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('New job')}</div><h2>${t('How do you want to start?')}</h2><p>${t('You can change everything later in the editor.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div class="type-picker new-job-choice"><button class="type-choice" type="button" id="new-job-template"><strong>${t('From a template')}</strong><span>${t('Pick a profession and get its questions ready.')}</span></button><button class="type-choice" type="button" id="new-job-blank"><strong>${t('From scratch')}</strong><span>${t('Build your own questions, step by step.')}</span></button></div>`);
+    modalRoot.querySelector('#new-job-template').addEventListener('click', () => showJobTemplates());
+    modalRoot.querySelector('#new-job-blank').addEventListener('click', () => showNewFlowForm());
+    modalRoot.querySelector('#new-job-template').focus();
+  }
+
+  // The country decides the questions (OAB is not a bar admission), so each template belongs to one country and is in its language.
+  const TEMPLATE_COUNTRY_KEY = 'pathway_template_country';
+  const templateAreaLabel = area => ({ health: t('Health'), office: t('Office, legal and finance'), sales: t('Sales, support and marketing'), services: t('Restaurants, cleaning and security'), operations: t('Logistics, construction and maintenance'), technology: t('Technology and engineering') })[area] || area;
+  const templateCountryLabel = code => (code === 'BR' ? t('Brazil') : t('United States'));
+  function templateCountry() {
+    let saved = '';
+    try { saved = localStorage.getItem(TEMPLATE_COUNTRY_KEY) || ''; } catch { /* a convenience only */ }
+    if (window.PathwayJobTemplates.COUNTRIES.some(item => item.code === saved)) return saved;
+    return window.PathwayI18n.language === 'pt-BR' ? 'BR' : 'US';
+  }
+  function showJobTemplates(state = {}) {
+    const T = window.PathwayJobTemplates;
+    const view = { country: templateCountry(), area: '', query: '', ...state };
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('New job')}</div><h2>${t('Choose a template')}</h2><p>${t('Each template is written in the language of its country.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div id="job-templates-modal"><div class="job-template-filters"><input class="text-input" type="search" id="job-template-search" autocomplete="off" placeholder="${t('Search professions')}" aria-label="${t('Search professions')}" value="${esc(view.query)}"><select class="select-input" id="job-template-country" aria-label="${t('Country')}">${T.COUNTRIES.map(item => `<option value="${item.code}"${item.code === view.country ? ' selected' : ''}>${templateCountryLabel(item.code)}</option>`).join('')}</select><select class="select-input" id="job-template-area" aria-label="${t('Area')}"><option value="">${t('All areas')}</option>${T.AREAS.map(area => `<option value="${area}"${area === view.area ? ' selected' : ''}>${templateAreaLabel(area)}</option>`).join('')}</select></div><div class="type-picker job-template-list" id="job-template-list" aria-live="polite"></div></div><div class="modal-actions"><button class="btn" type="button" id="job-template-back">${t('Back')}</button></div>`);
+    const list = modalRoot.querySelector('#job-template-list');
+    const paint = () => {
+      const found = T.search(view.country, view.area, view.query);
+      list.innerHTML = found.length
+        ? found.map(item => `<button class="type-choice" type="button" data-template="${item.id}"><strong lang="${item.language}">${esc(item.name)}</strong><span>${templateAreaLabel(item.area)} · ${tn('{count} question', '{count} questions', T.questions(item).length)}</span></button>`).join('')
+        : `<div class="job-template-empty"><p>${t('No template matches your search.')}</p><button class="btn" type="button" id="job-template-blank">${t('Start from scratch')}</button></div>`;
+      list.querySelectorAll('[data-template]').forEach(button => button.addEventListener('click', () => showJobTemplate(T.find(button.dataset.template), view)));
+      list.querySelector('#job-template-blank')?.addEventListener('click', () => showNewFlowForm(null, view.query.trim()));
+    };
+    const search = modalRoot.querySelector('#job-template-search');
+    search.addEventListener('input', () => { view.query = search.value; paint(); });
+    modalRoot.querySelector('#job-template-country').addEventListener('change', event => { view.country = event.target.value; try { localStorage.setItem(TEMPLATE_COUNTRY_KEY, view.country); } catch { /* a convenience only */ } paint(); });
+    modalRoot.querySelector('#job-template-area').addEventListener('change', event => { view.area = event.target.value; paint(); });
+    modalRoot.querySelector('#job-template-back').addEventListener('click', showNewFlow);
+    paint();
+    search.focus();
+  }
+  // The questions of one template, before deciding.
+  function showJobTemplate(template, view) {
+    const T = window.PathwayJobTemplates;
+    const kind = step => (step.type === 'singleChoice' ? t('Choose one') : step.type === 'multiChoice' ? t('Choose many') : step.numericOnly ? t('Numbers only') : t('Short answer'));
+    const questions = T.questions(template).map(({ step, answer }) => `<li${answer ? ' class="is-extra"' : ''}>${answer ? `<small>${t('Only for the answer “{answer}”', { answer: esc(answer) })}</small>` : ''}<strong lang="${template.language}">${esc(step.label)}</strong><span>${kind(step)}${step.options ? `: <span lang="${template.language}">${esc(step.options.join(', '))}</span>` : ''}</span></li>`).join('');
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${templateCountryLabel(template.country)} · ${templateAreaLabel(template.area)}</div><h2 lang="${template.language}">${esc(template.name)}</h2><p>${t('The candidate also sends name, email, resume and: {fields}.', { fields: template.fields.map(key => t(C.infoFieldLabel(key))).join(', ') })}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><div id="job-template-modal"><h3>${t('Questions for the candidate')}</h3><ol class="job-template-questions">${questions}</ol><h3>${t('AI interview questions')}</h3><ul class="job-template-questions">${template.interviewQuestions.map(text => `<li lang="${template.language}">${esc(text)}</li>`).join('')}</ul><p class="field-help">${t('Review the questions before you publish. You are responsible for what you ask, and Nellio does not check license numbers.')}</p></div><div class="modal-actions"><button class="btn" type="button" id="job-template-back">${t('Back')}</button><button class="btn btn-primary" type="button" id="job-template-use">${t('Use this template')}</button></div>`);
+    modalRoot.querySelector('#job-template-back').addEventListener('click', () => showJobTemplates(view));
+    modalRoot.querySelector('#job-template-use').addEventListener('click', () => showNewFlowForm(template));
+    modalRoot.querySelector('#job-template-use').focus({ preventScroll: true });
+  }
+
+  function showNewFlowForm(template = null, title = '') {
+    setModal(`<div class="modal-head"><div><div class="eyebrow" style="margin-bottom:8px">${t('Start with the role')}</div><h2>${t('Create a new application flow')}</h2><p>${template ? t('The questions are ready. Add the job description in the editor.') : t('Add the job description and the AI interview questions inside the flow.')}</p></div><button class="modal-x" data-close aria-label="${t('Close')}">×</button></div><form id="new-flow-form">${companies.length ? `<div class="field-group"><label for="new-company-id">${t('Company')}</label><select class="select-input" id="new-company-id" name="companyId">${companyOptionsHtml()}</select></div>` : `<p class="field-help">${t('This job will use your workspace name: {name}. Add a company profile from Companies to choose another.', { name: esc(workspace.name) })}</p>`}<div class="field-group"><label for="new-title">${t('Job title')}</label><input class="text-input" id="new-title" name="jobTitle" placeholder="${t('e.g. Senior Product Designer')}" value="${esc(template ? template.name : title)}" required></div><div class="field-group"><span class="form-label" id="new-responsible-label">${t('Responsible')}</span><div id="new-responsible"></div></div><div class="modal-actions"><button class="btn" type="button" data-close>${t('Cancel')}</button><button class="btn btn-primary" type="submit">${t('Create flow')}</button></div></form>`);
     let newResponsible = [];
     mountResponsibleField(modalRoot.querySelector('#new-responsible'), 'new-responsible-label', () => newResponsible, ids => { newResponsible = ids; });
     modalRoot.querySelector('#new-flow-form').addEventListener('submit', event => {
       event.preventDefault(); const data = new FormData(event.currentTarget);
       const company = companies.find(item => item.id === data.get('companyId')) || null;
       const flow = C.createFlow(company?.name || workspace.name, data.get('jobTitle').trim(), '');
+      if (template) window.PathwayJobTemplates.applyTo(flow, template);
       flow.companyId = company?.id || null; flow.companyProfile = companySnapshot(company);
       flow.responsibleIds = currentResponsibleIds(newResponsible);
       flows.unshift(flow); closeModal(); openFlow(flow.id); save();
