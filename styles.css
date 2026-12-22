@@ -1835,7 +1835,10 @@ body:has(#canvas-stage) .toast{bottom:80px}
 @media(max-width:760px){.wf-row{grid-template-columns:minmax(0,1fr)}.wf-row .iv-actions{justify-content:space-between}}
 
 /* New job: from scratch or from a template (reuses .type-picker / .type-choice) */
-.new-job-choice .type-choice{padding:18px 16px}.new-job-choice .type-choice strong,.job-template-list .type-choice strong{font-size:14px;overflow-wrap:anywhere}.new-job-choice .type-choice span,.job-template-list .type-choice span{font-size:12px}
+.new-job-choice .type-choice{padding:10px 10px 16px}.new-job-choice .type-choice>strong,.new-job-choice .type-choice>span{padding:0 6px}
+.new-job-art{display:block;width:100%;height:112px;margin-bottom:14px;padding:12px;border-radius:7px;background:var(--tint);stroke-width:1.5}
+.new-job-art .step{fill:var(--surface);stroke:var(--green-line)}.new-job-art .empty{stroke:var(--green-line);stroke-dasharray:4 4}.new-job-art .wire{stroke:var(--green-line)}.new-job-art .text{stroke:var(--border-strong);stroke-width:3}.new-job-art .dot{fill:var(--tint);stroke:var(--green)}.new-job-art .check{stroke:var(--green);stroke-width:1.8}
+.new-job-choice .type-choice strong,.job-template-list .type-choice strong{font-size:14px;overflow-wrap:anywhere}.new-job-choice .type-choice span,.job-template-list .type-choice span{font-size:12px}
 .modal:has(#job-templates-modal),.modal:has(#job-template-modal){width:min(100%,820px)}
 .job-template-filters{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1.2fr);gap:9px;margin-bottom:14px}
 .job-template-list{align-content:start;height:min(46vh,430px);overflow:auto;padding:2px}
