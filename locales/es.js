@@ -2250,6 +2250,8 @@
   'Met': 'Cumple',
   'Partly met': 'Cumple en parte',
   'Not found': 'No encontrado',
+  'The name on the resume does not match the application': 'El nombre del currículum no coincide con la candidatura',
+  'Name on the resume: {name}': 'Nombre en el currículum: {name}',
   'Resume analysis': 'Análisis del currículum',
   'Analyzing…': 'Analizando…',
   'Not analyzed': 'Sin analizar',

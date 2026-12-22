@@ -2250,6 +2250,8 @@
   'Met': 'Atende',
   'Partly met': 'Atende em parte',
   'Not found': 'Não encontrado',
+  'The name on the resume does not match the application': 'O nome no currículo não combina com a candidatura',
+  'Name on the resume: {name}': 'Nome no currículo: {name}',
   'Resume analysis': 'Análise do currículo',
   'Analyzing…': 'Analisando…',
   'Not analyzed': 'Não analisado',

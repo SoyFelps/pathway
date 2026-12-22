@@ -133,12 +133,12 @@
   }
   const mapResumeMatch = row => ({
     id: row.id, applicantId: row.applicant_id, flowId: row.flow_id, state: row.state, skipReason: row.skip_reason || null, level: row.level || null,
-    result: row.result || null, language: row.language || null, requestedBy: row.requested_by || null, evaluatedAt: row.evaluated_at || null, updatedAt: row.updated_at || null
+    nameMismatch: row.resume_name_mismatch || '', result: row.result || null, language: row.language || null, requestedBy: row.requested_by || null, evaluatedAt: row.evaluated_at || null, updatedAt: row.updated_at || null
   });
   // The resume match of the candidates this person may review (the database policy decides which). The internal score never reaches the browser.
   async function listResumeMatches(workspaceId, flowId = '') {
     await requireSession();
-    let query = client.from('resume_matches').select('id,applicant_id,flow_id,state,skip_reason,level,result,language,requested_by,evaluated_at,updated_at')
+    let query = client.from('resume_matches').select('id,applicant_id,flow_id,state,skip_reason,level,result,language,resume_name_mismatch,requested_by,evaluated_at,updated_at')
       .eq('workspace_id', workspaceId).limit(5000);
     if (flowId) query = query.eq('flow_id', flowId);
     const { data, error } = await query;
@@ -163,7 +163,7 @@
     let payload = {};
     try { payload = await result.json(); } catch (_) { /* the code below covers it */ }
     if (!result.ok) { const error = new Error(payload.error ? t(payload.error) : t('The AI could not answer right now. Try again in a moment.')); error.code = payload.code || 'ai_unavailable'; throw error; }
-    return payload.match ? mapResumeMatch({ ...payload.match, applicant_id: payload.match.applicantId, skip_reason: payload.match.skipReason, requested_by: payload.match.requestedBy, evaluated_at: payload.match.evaluatedAt }) : null;
+    return payload.match ? mapResumeMatch({ ...payload.match, applicant_id: payload.match.applicantId, skip_reason: payload.match.skipReason, resume_name_mismatch: payload.match.nameMismatch, requested_by: payload.match.requestedBy, evaluated_at: payload.match.evaluatedAt }) : null;
   }
   const mapAiInterview = row => ({
     id: row.id, workspaceId: row.workspace_id, flowId: row.flow_id, email: row.candidate_email, applicantId: row.applicant_id || null,

@@ -1849,3 +1849,5 @@ body:has(#canvas-stage) .toast{bottom:80px}
 .job-template-questions .is-extra{margin-left:18px}
 #job-template-modal .field-help{margin-top:16px}
 @media(max-width:560px){.new-job-choice,.job-template-list,.job-template-filters{grid-template-columns:minmax(0,1fr)}}
+/* Resume analysis: the resume is in another name (plano-conferencia-curriculo.md) */
+.match-name-alert{width:fit-content;max-width:100%;margin:0 0 16px;overflow-wrap:anywhere}.match-name-alert strong,.match-name-alert span{display:block}

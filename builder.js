@@ -1271,6 +1271,7 @@
         const description = result.description && Array.isArray(result.description.points) ? result.description : null;
         body = '<div class="match-head-chip">' + resumeMatchChip(match, false) + '</div>'
           + (result.summary ? '<p class="match-summary">' + esc(result.summary) + '</p>' : '')
+          + (match.nameMismatch ? '<div class="ai-note is-warn match-name-alert" role="note"><strong>' + t('The name on the resume does not match the application') + '</strong><span>' + t('Name on the resume: {name}', { name: esc(match.nameMismatch) }) + '</span></div>' : '') // only an alert: it never changes the match
           + (requirements.length ? '<h4 class="match-section-title">' + t('Requirements') + '</h4><ul class="match-criteria">' + requirements.map(item => resumeMatchCriterionHtml(item, item.weight)).join('') + '</ul>' : '')
           + (description ? '<h4 class="match-section-title">' + t('Fit with the job description') + ' <small class="match-weight">' + esc(String(description.weight)) + '%</small></h4><ul class="match-criteria">' + description.points.map(item => resumeMatchCriterionHtml(item)).join('') + '</ul>' : '')
           + '<p class="match-disclaimer">' + t('AI analysis. It may contain errors and it is not a decision.') + '</p>';

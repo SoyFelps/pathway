@@ -7,6 +7,7 @@ import {
   buildMatchRequest, buildPointsRequest, cleanDescription, computeOutcome, criteriaFor, descriptionIsUsable, docxXmlToText, effectiveLines, fileKind, looksLikePdf,
   MAX_ATTEMPTS, parseMatch, parsePoints, pointsSource, retryDelaySeconds, type ResumeInput,
 } from "./logic.ts";
+import { buildNameRequest, NAME_MODELS, namesDiffer, parseName } from "./name-check.ts";
 
 // Resume match (plano-avaliacao-curriculo.md). Two ways in, JWT verification OFF on purpose (this function authenticates the person itself):
 //  1. {"action":"tick"}: the database job `resume-match-tick` wakes it every 10 seconds while a row of resume_matches is pending. It evaluates up to
@@ -14,6 +15,8 @@ import {
 //  2. {"action":"redo","applicantId"}: a signed-in person with access to Applicants asks for a new evaluation of one application (it waits for the answer).
 //     A redo replaces the stored result only when it ends with a result (or an unreadable file); other refusals (no credits, no criteria…) leave it as it was.
 // Every Gemini answer goes to the AI credits ledger (tokens only). The Gemini key is the project secret GEMINI_API_CHECK_RESUME (one per project).
+// Next to the match, a separate check reads the name written on the resume (name-check.ts, plano-conferencia-curriculo.md): a clearly different name is kept for
+// an alert in the panel. It never changes the match, and when it fails the match is saved as always.
 // Never logged: the resume, the job text, the model's answer, the key.
 
 const APP_ORIGINS = new Set([
@@ -61,7 +64,7 @@ const fail = (req: Request, status: number, code: string, message: string) => re
 
 type Skip = "no_criteria" | "ai_disabled" | "no_credits" | "no_plan" | "unsupported_file" | "unreadable_file";
 type Evaluation =
-  | { kind: "done"; score: number; level: string; result: unknown; language: string }
+  | { kind: "done"; score: number; level: string; result: unknown; language: string; nameMismatch?: string | null }
   | { kind: "skipped"; reason: Skip };
 
 interface MatchRow { id: string; workspace_id: string; flow_id: string; applicant_id: string; attempts: number }
@@ -84,11 +87,11 @@ async function sha256(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function recordUsage(workspaceId: string, feature: string, sourceId: string, runId: string, reports: UsageReport[]) {
+async function recordUsage(workspaceId: string, feature: string, sourceId: string, runId: string, reports: UsageReport[], label = "") {
   for (const [index, report] of reports.entries()) {
     try {
       const { error } = await admin!.rpc("ai_record_usage", {
-        p_workspace_id: workspaceId, p_feature: feature, p_source_id: sourceId, p_part: `${runId}:${index + 1}`, p_model: report.model,
+        p_workspace_id: workspaceId, p_feature: feature, p_source_id: sourceId, p_part: `${runId}:${label}${index + 1}`, p_model: report.model,
         p_input_text: report.inputText, p_input_audio: report.inputAudio, p_output: report.output,
       });
       if (error) console.error("resume-match: usage not recorded", error.message);
@@ -132,10 +135,25 @@ async function readResume(path: string, kind: "pdf" | "docx"): Promise<ResumeInp
   }
 }
 
+/** The name on the resume when it clearly is not the candidate's, null when it matches (or is not there), undefined when the check failed. Never throws. */
+async function checkName(row: MatchRow, candidateName: string, resume: ResumeInput, runId: string): Promise<string | null | undefined> {
+  const reports: UsageReport[] = [];
+  try {
+    const answer = await callGemini(buildNameRequest(resume), { apiKey: geminiKey, models: NAME_MODELS, onUsage: (report) => reports.push(report) });
+    const found = parseName(answer, resume.kind === "text" ? resume.text : undefined);
+    return found && namesDiffer(candidateName, found) ? found : null;
+  } catch {
+    console.error("resume-match: name check failed");
+    return undefined;
+  } finally {
+    await recordUsage(row.workspace_id, "resume_match", row.applicant_id, runId, reports, "name"); // same run = same line of the usage history
+  }
+}
+
 /** Everything one evaluation needs, in the order that spends nothing until it has to. Throws only on a real problem (to be tried again). */
 async function evaluate(row: MatchRow, runId: string): Promise<Evaluation> {
   const [{ data: applicant, error: applicantError }, { data: flow, error: flowError }] = await Promise.all([
-    admin!.from("applicants").select("id,published_flow_id,resume_path,resume_content_type").eq("id", row.applicant_id).maybeSingle(),
+    admin!.from("applicants").select("id,candidate_name,published_flow_id,resume_path,resume_content_type").eq("id", row.applicant_id).maybeSingle(),
     admin!.from("application_flows").select("id,job_title,resume_requirements,interview_language,active_published_flow_id").eq("id", row.flow_id).maybeSingle(),
   ]);
   if (applicantError) throw applicantError;
@@ -167,6 +185,7 @@ async function evaluate(row: MatchRow, runId: string): Promise<Evaluation> {
   }
   const language = ["en", "pt", "es"].includes(String(flow.interview_language)) ? String(flow.interview_language) : "en";
   const criteria = criteriaFor(lines, points);
+  const nameCheck = checkName(row, String(applicant.candidate_name || ""), resume, runId); // at the same time as the match
   const reports: UsageReport[] = [];
   let data: unknown;
   try {
@@ -177,18 +196,19 @@ async function evaluate(row: MatchRow, runId: string): Promise<Evaluation> {
     throw error;
   } finally {
     await recordUsage(row.workspace_id, "resume_match", row.applicant_id, runId, reports);
+    await nameCheck; // its tokens are recorded even when the match fails
   }
   const parsed = parseMatch(data, criteria, resume.kind === "text" ? resume.text : undefined);
   if (!parsed.readable) return { kind: "skipped", reason: "unreadable_file" };
   const outcome = computeOutcome(lines, points, parsed);
-  return { kind: "done", score: outcome.score, level: outcome.level, result: outcome.result, language };
+  return { kind: "done", score: outcome.score, level: outcome.level, result: outcome.result, language, nameMismatch: await nameCheck };
 }
 
 function storedFields(evaluation: Evaluation, runId: string) {
   const base = { run_id: runId, lease_until: null, last_error: null, evaluated_at: new Date().toISOString() };
   return evaluation.kind === "done"
-    ? { ...base, state: "done", skip_reason: null, level: evaluation.level, score: evaluation.score, result: evaluation.result, language: evaluation.language }
-    : { ...base, state: "skipped", skip_reason: evaluation.reason, level: null, score: null, result: null };
+    ? { ...base, state: "done", skip_reason: null, level: evaluation.level, score: evaluation.score, result: evaluation.result, language: evaluation.language, resume_name_mismatch: evaluation.nameMismatch ?? null }
+    : { ...base, state: "skipped", skip_reason: evaluation.reason, level: null, score: null, result: null, resume_name_mismatch: null };
 }
 
 // ---------------------------------------------------------------------------------------------------------------- the queue
@@ -265,7 +285,7 @@ const REDO_REFUSALS: Partial<Record<Skip, [number, string]>> = {
 
 const publicMatch = (row: Record<string, unknown> | null) => row && ({
   id: row.id, applicantId: row.applicant_id, state: row.state, skipReason: row.skip_reason || null, level: row.level || null, result: row.result || null,
-  language: row.language || null, requestedBy: row.requested_by || null, evaluatedAt: row.evaluated_at || null,
+  language: row.language || null, nameMismatch: row.resume_name_mismatch || null, requestedBy: row.requested_by || null, evaluatedAt: row.evaluated_at || null,
 });
 
 async function redo(req: Request, userId: string, applicantId: string): Promise<Response> {
@@ -302,7 +322,7 @@ async function redo(req: Request, userId: string, applicantId: string): Promise<
   }
   const { data: saved, error: saveError } = await admin!.from("resume_matches")
     .update({ ...storedFields(evaluation, runId), attempts: 0, next_at: now, requested_by: userId }).eq("id", leased.id)
-    .select("id,applicant_id,state,skip_reason,level,result,language,requested_by,evaluated_at").single();
+    .select("id,applicant_id,state,skip_reason,level,result,language,resume_name_mismatch,requested_by,evaluated_at").single();
   if (saveError) throw saveError;
   return response(req, 200, { match: publicMatch(saved) });
 }
