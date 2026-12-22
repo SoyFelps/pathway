@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const builder = fs.readFileSync(path.join(__dirname, '..', 'builder.js'), 'utf8');
 
-test('Published flows metric has its own icon, different from Jobs', () => {
+test('Published jobs metric has its own icon, different from Jobs', () => {
   const published = builder.match(/<span class="stat-icon">\$\{ICONS\.(\w+)\}<\/span><div><strong>\$\{published\}<\/strong>/)?.[1];
   const flows = builder.match(/<span class="stat-icon">\$\{ICONS\.(\w+)\}<\/span><div><strong>\$\{count\}<\/strong>/)?.[1];
   assert.equal(published, 'published');

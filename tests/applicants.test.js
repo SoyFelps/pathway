@@ -273,7 +273,7 @@ test('dashboard shows new applicant and published-flow counts without loading ap
   assert.ok(dashboardStart >= 0 && dashboardEnd > dashboardStart);
   assert.match(dashboard, /id="dashboard-new-applicant-count"/);
   assert.ok(dashboard.includes("<span>${t('New applicants')}</span>"));
-  assert.ok(dashboard.includes("<span>${t('Published flows')}</span>"));
+  assert.ok(dashboard.includes("<span>${t('Published jobs')}</span>"));
   assert.match(dashboard, /if \(hasPermission\('applicants'\)\) void loadDashboardNewApplicantCount/);
   assert.doesNotMatch(dashboard, /Steps in your journeys|Saved to Supabase/);
   assert.ok(css.includes('.draft-tag{color:var(--slate-text)}.draft-tag .status-dot{background:var(--slate)'));
