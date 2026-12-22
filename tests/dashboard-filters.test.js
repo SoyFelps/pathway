@@ -9,7 +9,7 @@ test('the dashboard no longer has the Workspace details button or its modal', ()
   const builder = read('builder.js');
   assert.equal(builder.includes('workspace-details'), false);
   assert.equal(builder.includes('showWorkspaceDetails'), false);
-  assert.ok(builder.includes('id="new-flow"'), 'the New flow button stays');
+  assert.ok(builder.includes('id="new-flow"'), 'the New job button stays');
 });
 
 test('the dashboard has a search box and company and responsible filters above the flow grid', () => {
