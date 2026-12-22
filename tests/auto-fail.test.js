@@ -126,7 +126,7 @@ test('the legal page explains answer-based auto-fail and keeps human responsibil
   assert.equal(html.includes('does not send automatic rejection messages'), false, 'the rejection e-mail exists since 2026-12-17');
   assert.ok(html.includes('automatically place an application in a “Failed” list'));
   assert.ok(html.includes('LGPD art. 20 and GDPR art. 22'));
-  assert.ok(html.includes('Version 2026-12-22-v17'));
+  assert.ok(html.includes('Version 2026-12-22-v18'));
 });
 
 test('an older job whose "Not a match this time" ending hung on an answer keeps rejecting: the rejection moves to Auto-fail on that answer', () => {
