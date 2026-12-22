@@ -85,6 +85,8 @@ function normalizePermissions(value: unknown) {
     can_diversity: typeof permissions.diversity === "boolean" ? permissions.diversity : null,
     // Companies (2026-12-04): null (not sent by an older client) means "ON for a new invitation, untouched for an existing member".
     can_manage_companies: typeof permissions.companies === "boolean" ? permissions.companies : null,
+    // Workflows (2026-12-21): OFF unless explicitly ticked, like Diversity; null leaves a member's current value untouched.
+    can_workflows: typeof permissions.workflows === "boolean" ? permissions.workflows : null,
   };
 }
 async function sha256Hex(value: string): Promise<string> {
@@ -144,7 +146,7 @@ async function getWorkspaceContext(userId: string, requestedId = "") {
   const [{ data: owned, error: ownedError }, { data: memberships, error: membershipsError }, { data: profile, error: profileError }] = await Promise.all([
     admin.from("workspaces").select("id,name,created_at,owner_id").eq("owner_id", userId).order("created_at").order("id"),
     admin.from("workspace_members")
-      .select("id,workspace_id,user_id,member_email,can_flows,can_applicants,can_manage_team,can_customize_stages,can_view_reports,can_diversity,can_manage_companies,created_at")
+      .select("id,workspace_id,user_id,member_email,can_flows,can_applicants,can_manage_team,can_customize_stages,can_view_reports,can_diversity,can_manage_companies,can_workflows,created_at")
       .eq("user_id", userId).order("created_at").order("id"),
     admin.from("profiles").select("last_workspace_id").eq("user_id", userId).maybeSingle(),
   ]);
@@ -186,6 +188,7 @@ async function getWorkspaceContext(userId: string, requestedId = "") {
     can_view_reports: member.can_view_reports,
     can_diversity: member.can_diversity,
     can_manage_companies: member.can_manage_companies,
+    can_workflows: member.can_workflows,
     created_at: member.created_at,
   };
   return { workspace: workspace ? { id: workspace.id, name: workspace.name, created_at: workspace.created_at, owner_id: workspace.owner_id } : null, isOwner: false, member: safeMember, premiumActive, plan: premiumActive ? String(subscription?.plan || "") : "free" };
@@ -342,6 +345,7 @@ async function handle(req: Request): Promise<Response> {
         p_can_view_reports: permissions.can_view_reports,
         p_can_diversity: permissions.can_diversity,
         p_can_manage_companies: permissions.can_manage_companies,
+        p_can_workflows: permissions.can_workflows,
       });
       if (error) return fail(req, 400, error.message || "The invitation could not be created.");
       const invitation = (Array.isArray(data) ? data[0] : data) as { invitation_id?: string; expires_at?: string } | null;
@@ -408,8 +412,8 @@ async function handle(req: Request): Promise<Response> {
         });
       }
       const [membersResult, invitesResult, ownerResult] = await Promise.all([
-        admin.from("workspace_members").select("id,user_id,member_email,can_flows,can_applicants,can_manage_team,can_customize_stages,can_view_reports,can_diversity,can_manage_companies,created_at").eq("workspace_id", workspaceId).order("created_at"),
-        admin.from("workspace_invitations").select("id,invited_email,can_flows,can_applicants,can_manage_team,can_customize_stages,can_view_reports,can_diversity,can_manage_companies,status,expires_at,created_at").eq("workspace_id", workspaceId).eq("status", "pending").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
+        admin.from("workspace_members").select("id,user_id,member_email,can_flows,can_applicants,can_manage_team,can_customize_stages,can_view_reports,can_diversity,can_manage_companies,can_workflows,created_at").eq("workspace_id", workspaceId).order("created_at"),
+        admin.from("workspace_invitations").select("id,invited_email,can_flows,can_applicants,can_manage_team,can_customize_stages,can_view_reports,can_diversity,can_manage_companies,can_workflows,status,expires_at,created_at").eq("workspace_id", workspaceId).eq("status", "pending").gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }),
         isOwner ? Promise.resolve({ data: { user: { email: user.email || null } }, error: null }) : admin.auth.admin.getUserById(context.workspace.owner_id),
       ]);
       if (membersResult.error || invitesResult.error) return fail(req, 503, "Team members could not be loaded.");
@@ -435,7 +439,7 @@ async function handle(req: Request): Promise<Response> {
       const { data, error } = await userClient.rpc("update_team_member_permissions", {
         p_workspace_id: workspaceId, p_member_id: memberId,
         p_can_flows: p.can_flows, p_can_applicants: p.can_applicants, p_can_manage_team: p.can_manage_team,
-        p_can_customize_stages: p.can_customize_stages, p_can_view_reports: p.can_view_reports, p_can_diversity: p.can_diversity, p_can_manage_companies: p.can_manage_companies,
+        p_can_customize_stages: p.can_customize_stages, p_can_view_reports: p.can_view_reports, p_can_diversity: p.can_diversity, p_can_manage_companies: p.can_manage_companies, p_can_workflows: p.can_workflows,
       });
       if (error) return fail(req, 400, error.message || "Permissions could not be saved.");
       return response(req, 200, { updated: Boolean(data) });
@@ -451,6 +455,7 @@ async function handle(req: Request): Promise<Response> {
         can_flows: p.can_flows, can_applicants: p.can_applicants, can_manage_team: p.can_manage_team, can_customize_stages: p.can_customize_stages, can_view_reports: p.can_view_reports,
         ...(p.can_diversity === null ? {} : { can_diversity: p.can_diversity }),
         ...(p.can_manage_companies === null ? {} : { can_manage_companies: p.can_manage_companies }),
+        ...(p.can_workflows === null ? {} : { can_workflows: p.can_workflows }),
       }).eq("id", invitationId).eq("workspace_id", workspaceId).eq("status", "pending").select("id").maybeSingle();
       if (error || !data) return fail(req, 400, "Pending invitation could not be updated.");
       return response(req, 200, { updated: true });

@@ -23,7 +23,7 @@ test('"Reports" is a team permission: on by default, in invitations, members, th
   assert.match(edge, /can_view_reports: permissions\.reports !== false/);
   assert.match(edge, /p_can_view_reports: permissions\.can_view_reports/);
   assert.match(edge, /p_can_view_reports: p\.can_view_reports/);
-  assert.match(edge, /can_view_reports: p\.can_view_reports,\s*(\.\.\.\(p\.can_diversity[^\n]*\n\s*)?(\.\.\.\(p\.can_manage_companies[^\n]*\n\s*)?\}\)\.eq\("id", invitationId\)/);
+  assert.match(edge, /can_view_reports: p\.can_view_reports,\s*(\.\.\.\(p\.can_diversity[^\n]*\n\s*)?(\.\.\.\(p\.can_manage_companies[^\n]*\n\s*)?(\.\.\.\(p\.can_workflows[^\n]*\n\s*)?\}\)\.eq\("id", invitationId\)/);
   assert.equal((edge.match(/can_customize_stages,can_view_reports/g) || []).length >= 3, true, 'members and invitations are read with the new column');
   assert.match(read('backend.js'), /can_view_reports: row\.can_view_reports/);
 });
